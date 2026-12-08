@@ -1,0 +1,93 @@
+from __future__ import annotations
+
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.core.config import settings
+from app.db import init_db
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s %(message)s",
+)
+logger = logging.getLogger("app.main")
+
+# Routers
+from app.api.admin import router as admin_router
+from app.api.auth import router as auth_router
+from app.api.conversations import router as conversations_router
+from app.api.executions import router as executions_router
+from app.api.health import router as health_router
+from app.api.models_registry import router as models_router
+from app.api.projects import router as projects_router
+from app.api.providers import router as providers_router
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    try:
+        init_db()
+        logger.info("Database initialized")
+    except Exception as exc:
+        logger.warning("init_db failed: %s", exc)
+    # worker recovery hook
+    for modname in ("app.workers.runner", "workers.runner"):
+        try:
+            mod = __import__(modname, fromlist=["*"])
+            fn = getattr(mod, "recovery_on_startup", None)
+            if callable(fn):
+                try:
+                    from app.db import SessionLocal
+
+                    store_cls = getattr(mod, "SqlAlchemyExecutionStore", None)
+                    if store_cls is not None:
+                        store = store_cls(SessionLocal)
+                        fn(store)
+                    else:
+                        # fallback: in-memory store
+                        store_cls2 = getattr(mod, "InMemoryExecutionStore", None)
+                        if store_cls2 is not None:
+                            fn(store_cls2())
+                except Exception as exc:
+                    logger.debug("Worker recovery call failed: %s", exc)
+                logger.info("Worker recovery hook completed via %s", modname)
+            break
+        except Exception as exc:
+            logger.debug("Worker recovery hook unavailable (%s): %s", modname, exc)
+    yield
+
+
+app = FastAPI(
+    title=settings.APP_NAME,
+    version="0.1.0",
+    docs_url="/docs",
+    openapi_url="/openapi.json",
+    lifespan=lifespan,
+)
+
+# CORS
+origins = [o.strip() for o in settings.CORS_ORIGINS.split(",")] if settings.CORS_ORIGINS else ["*"]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(health_router)
+app.include_router(auth_router)
+app.include_router(projects_router)
+app.include_router(conversations_router)
+app.include_router(providers_router)
+app.include_router(models_router)
+app.include_router(executions_router)
+app.include_router(admin_router)
+
+
+@app.get("/")
+def root():
+    return {"name": settings.APP_NAME, "status": "ok"}

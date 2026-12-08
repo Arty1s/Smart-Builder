@@ -1,0 +1,53 @@
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any, Optional
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class ConversationCreate(BaseModel):
+    title: str | None = None
+    project_id: int | None = None
+    context: dict[str, Any] | None = None
+
+
+class ConversationUpdate(BaseModel):
+    title: str | None = None
+    context: dict[str, Any] | None = None
+
+
+class ConversationRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    title: str | None = None
+    project_id: int | None = None
+    organization_id: int | None = None
+    user_id: int | None = None
+    context: dict[str, Any] | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+class MessageCreate(BaseModel):
+    role: str = Field(default="user")
+    content: str | None = None
+    model_id: int | None = None
+    provider_id: int | None = None
+
+
+class MessageRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    conversation_id: int
+    role: str
+    content: str | None = None
+    tokens_in: int | None = None
+    tokens_out: int | None = None
+    model_id: int | None = None
+    provider_id: int | None = None
+    execution_id: int | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
