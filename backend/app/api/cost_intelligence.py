@@ -16,6 +16,7 @@ from app.models import (
     CompetitorSubscription,
     EfficiencyReport,
     Execution,
+    ExecutionStatus,
     MonthlyReport,
     UsageRecord,
 )
@@ -504,11 +505,13 @@ def monthly_report(
 
     start, end = _month_bounds(month)
 
-    # stored efficiency reports for org in month
+    # stored efficiency reports for org in month — only terminal COMPLETED
+    # executions count as completed tasks (queued/created must not inflate it)
     reports = (
         db.query(EfficiencyReport)
         .join(Execution, EfficiencyReport.execution_id == Execution.id)
         .filter(Execution.organization_id == org_id)
+        .filter(Execution.status == ExecutionStatus.COMPLETED)
         .filter(EfficiencyReport.created_at >= start)
         .filter(EfficiencyReport.created_at < end)
         .all()

@@ -9,6 +9,8 @@ const COLORS: Record<string, string> = {
   CALCULATED_ESTIMATE: "bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-900/60 dark:text-amber-300 dark:border-amber-700",
   OBSERVED: "bg-purple-100 text-purple-800 border-purple-300 dark:bg-purple-900/60 dark:text-purple-300 dark:border-purple-700",
   UNKNOWN: "bg-gray-200 text-gray-600 border-gray-300 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700",
+  UNVERIFIED: "bg-gray-200 text-gray-600 border-gray-300 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700",
+  SIMULATED: "bg-yellow-100 text-yellow-800 border-yellow-300 dark:bg-yellow-900/60 dark:text-yellow-300 dark:border-yellow-700",
 };
 
 export default function EvidenceBadge({ evidence }: { evidence: EvidenceLevel | string }) {

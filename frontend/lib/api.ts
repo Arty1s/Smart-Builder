@@ -72,7 +72,13 @@ export async function apiFetch<T = unknown>(
       } catch {
         // ignore
       }
-      if (!window.location.pathname.startsWith("/login")) {
+      const p = window.location.pathname || "/";
+      const isPublic =
+        p === "/" ||
+        p.startsWith("/pricing") ||
+        p.startsWith("/faq") ||
+        p.startsWith("/login");
+      if (!isPublic && !p.startsWith("/login")) {
         try {
           window.location.replace("/login");
         } catch {

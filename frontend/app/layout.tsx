@@ -2,8 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { AuthProvider } from "@/lib/auth";
 import { ThemeProvider } from "@/lib/theme";
-import Sidebar from "@/components/layout/Sidebar";
-import MainColumn from "@/components/layout/MainColumn";
+import AppShell from "@/components/layout/AppShell";
 
 export const metadata: Metadata = {
   title: "Skept",
@@ -23,8 +22,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-screen flex bg-[var(--bg)] text-[var(--text)]">
         <ThemeProvider defaultTheme="dark">
           <AuthProvider>
-            <Sidebar />
-            <MainColumn>{children}</MainColumn>
+            <AppShell>{children}</AppShell>
           </AuthProvider>
         </ThemeProvider>
       </body>

@@ -88,7 +88,7 @@ export default function ExecutionDetailPage() {
   const [artifacts, setArtifacts] = useState<any[]>([]);
   const [artifactContent, setArtifactContent] = useState<Record<number, string>>({});
   const [showDetails, setShowDetails] = useState(false);
-  const [showRightPanel, setShowRightPanel] = useState(true);
+  const [showRightPanel, setShowRightPanel] = useState(false);
   const [editPrompt, setEditPrompt] = useState("");
   const abortRef = useRef<AbortController | null>(null);
 
@@ -244,7 +244,7 @@ export default function ExecutionDetailPage() {
   const verification = verificationOf(events);
 
   return (
-    <div className="flex gap-4">
+    <div className="relative flex gap-4 min-w-0">
       <div className="flex-1 space-y-6 min-w-0">
         <div className="flex items-center justify-between">
           <h1 className="text-2xl font-semibold">Execution {id}</h1>
@@ -351,7 +351,7 @@ export default function ExecutionDetailPage() {
       </div>
 
       <aside
-        className={`shrink-0 space-y-4 ${showRightPanel ? "w-80" : "w-10"} hidden lg:block`}
+        className={`hidden lg:block absolute right-4 top-4 z-20 space-y-4 ${showRightPanel ? "w-80" : "w-10"}`}
       >
         <button
           type="button"

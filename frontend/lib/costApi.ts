@@ -1,4 +1,4 @@
-import { api } from "./api";
+import { api, ApiError } from "./api";
 
 export type EvidenceLevel =
   | "MEASURED"
@@ -67,7 +67,7 @@ export interface MonthlyReport {
   year_month: string;
   tasks_completed: number;
   models_used?: unknown;
-  total_cost_usd: number;
+  total_cost_usd: number | null;
   savings_vs_reference?: unknown;
   aggregates?: unknown;
   created_at?: string | null;
@@ -82,6 +82,11 @@ export async function getEfficiencyDetailed(executionId: number): Promise<Detail
   return api.get<DetailedEfficiencyReport>(`/executions/${executionId}/efficiency/detailed`);
 }
 
-export async function getMonthlyReport(month: string): Promise<MonthlyReport> {
-  return api.get<MonthlyReport>(`/reports/monthly?month=${encodeURIComponent(month)}`);
+export async function getMonthlyReport(month: string): Promise<MonthlyReport | null> {
+  try {
+    return await api.get<MonthlyReport>(`/reports/monthly?month=${encodeURIComponent(month)}`);
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return null;
+    throw e;
+  }
 }

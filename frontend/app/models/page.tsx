@@ -8,12 +8,97 @@ import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
 import EmptyState from "@/components/ui/EmptyState";
+import Dialog from "@/components/ui/Dialog";
 import EvidenceBadge from "@/components/efficiency/EvidenceBadge";
 import type { Model, Provider } from "@/lib/types";
 
-function evidenceFor(value: unknown, verified?: boolean): string {
-  if (value === null || value === undefined || value === false || value === "") return "UNKNOWN";
-  return verified ? "MEASURED" : "DECLARED";
+function providerBrand(provider?: Provider | null) {
+  const name = (provider?.name || "").toLowerCase();
+  if (name.includes("anthropic") || name.includes("claude")) return { initial: "A", color: "#d97706" };
+  if (name.includes("openai") || name.includes("gpt") || name.includes("codex")) return { initial: "O", color: "#10a37f" };
+  if (name.includes("google") || name.includes("gemini")) return { initial: "G", color: "#4285f4" };
+  if (name.includes("deepseek")) return { initial: "D", color: "#4d6bfe" };
+  return { initial: (provider?.name || "?").charAt(0).toUpperCase() || "?", color: "#6b7280" };
+}
+
+function formatContext(ctx?: number | null) {
+  if (!ctx) return "Not published";
+  if (ctx >= 1000) return `${Math.round(ctx / 1000)}k tokens`;
+  return `${ctx} tokens`;
+}
+
+function pricingOf(model: Model) {
+  const ex = (model.extra || {}) as Record<string, unknown>;
+  const input =
+    (ex.input_cost_per_1m as number | undefined) ??
+    (ex.inputCostPer1M as number | undefined) ??
+    ((ex.pricing as any)?.input as number | undefined) ??
+    ((model as any).input_cost_per_1m as number | undefined);
+  const output =
+    (ex.output_cost_per_1m as number | undefined) ??
+    (ex.outputCostPer1M as number | undefined) ??
+    ((ex.pricing as any)?.output as number | undefined) ??
+    ((model as any).output_cost_per_1m as number | undefined);
+  if (input == null && output == null) return null;
+  return { input, output };
+}
+
+function formatPricing(model: Model) {
+  const p = pricingOf(model);
+  if (!p) return "Not published";
+  const inStr = p.input != null ? `$${Number(p.input).toFixed(2)}` : "n/a";
+  const outStr = p.output != null ? `$${Number(p.output).toFixed(2)}` : "n/a";
+  return `${inStr} / ${outStr} per 1M`;
+}
+
+function capabilityDescriptions(model: Model) {
+  const caps: string[] = [];
+  if (model.supports_tools) caps.push("Writes and edits code");
+  if (model.supports_vision) caps.push("Understands images");
+  if (model.context_window && model.context_window >= 32000) caps.push("Follows multi-step instructions");
+  if (model.context_window && model.context_window >= 100000) caps.push("Handles long documents");
+  if (caps.length === 0) caps.push("Generates text");
+  return caps;
+}
+
+function modalities(model: Model) {
+  const chips = ["Text"];
+  if (model.supports_vision) chips.push("Images");
+  if (model.supports_tools) chips.push("Tools");
+  return chips;
+}
+
+function isAvailable(model: Model, provider?: Provider | null) {
+  return !!model.is_enabled && !!provider?.is_healthy;
+}
+
+function hasVerificationDate(model: Model, provider?: Provider | null) {
+  const ex = (model.extra || {}) as Record<string, unknown>;
+  const pex = (provider?.extra || {}) as Record<string, unknown>;
+  return !!(
+    (model as any).verification_date ||
+    ex.verification_date ||
+    pex.verification_date
+  );
+}
+
+function isMock(model: Model, provider?: Provider | null) {
+  const ex = (model.extra || {}) as Record<string, unknown>;
+  const pex = (provider?.extra || {}) as Record<string, unknown>;
+  return !!(
+    (model as any).is_mock ||
+    provider?.is_mock ||
+    ex.is_mock ||
+    pex.is_mock
+  );
+}
+
+function evidenceForModel(model: Model, provider?: Provider | null) {
+  if (isMock(model, provider)) return "SIMULATED";
+  if (!hasVerificationDate(model, provider)) return "UNVERIFIED";
+  if (model.is_verified) return "MEASURED";
+  if (model.context_window != null || model.supports_tools || model.supports_vision) return "DECLARED";
+  return "UNKNOWN";
 }
 
 export default function ModelsPage() {
@@ -26,6 +111,7 @@ export default function ModelsPage() {
   const [capFilter, setCapFilter] = useState<string>("all");
   const [compare, setCompare] = useState<number[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [detailModel, setDetailModel] = useState<Model | null>(null);
 
   useEffect(() => {
     if (!loading && !user) router.replace("/login");
@@ -48,8 +134,8 @@ export default function ModelsPage() {
     if (user) load();
   }, [user]);
 
+  const providerFor = (id: number) => providers.find((p) => p.id === id) || null;
   const providerName = (id: number) => providers.find((p) => p.id === id)?.name ?? `#${id}`;
-  const providerHealthy = (id: number) => providers.find((p) => p.id === id)?.is_healthy ?? false;
 
   const filtered = models.filter((m) => {
     if (q && !`${m.display_name || m.name} ${m.name}`.toLowerCase().includes(q.toLowerCase())) return false;
@@ -72,6 +158,8 @@ export default function ModelsPage() {
 
   if (loading) return <p>Loading...</p>;
   if (!user) return null;
+
+  const detailProvider = detailModel ? providerFor(detailModel.provider_id) : null;
 
   return (
     <div className="space-y-6">
@@ -109,37 +197,54 @@ export default function ModelsPage() {
         {filtered.length === 0 ? (
           <EmptyState title="No models match" description="Try different filters or register models in the admin panel." />
         ) : (
-          <div className="space-y-2">
-            {filtered.map((m) => (
-              <div key={m.id} className="flex items-center justify-between border-b border-gray-800 py-2 text-sm">
-                <div>
-                  <div className="font-medium">{m.display_name || m.name}</div>
-                  <div className="text-xs text-gray-400">
-                    {providerName(m.provider_id)} · ctx {m.context_window ?? "n/a"} · tools {String(!!m.supports_tools)} · vision {String(!!m.supports_vision)}
+          <div className="space-y-3">
+            {filtered.map((m) => {
+              const provider = providerFor(m.provider_id);
+              const brand = providerBrand(provider);
+              const available = isAvailable(m, provider);
+              return (
+                <div key={m.id} className="flex items-start justify-between border-b border-gray-800 py-3 text-sm gap-3">
+                  <div className="flex items-start gap-3 flex-1">
+                    <div
+                      className="w-10 h-10 rounded-md flex items-center justify-center text-white font-semibold shrink-0"
+                      style={{ backgroundColor: brand.color }}
+                    >
+                      {brand.initial}
+                    </div>
+                    <div className="space-y-1 flex-1">
+                      <div className="font-medium">{m.display_name || m.name}</div>
+                      <div className="text-xs text-gray-400">{providerName(m.provider_id)}</div>
+                      <div className="text-xs text-gray-300">{capabilityDescriptions(m).join(" · ")}</div>
+                      <div className="text-xs text-gray-400">Context: {formatContext(m.context_window)}</div>
+                      <div className="text-xs text-gray-400">Pricing: {formatPricing(m)}</div>
+                      <div className="flex flex-wrap gap-1 mt-1">
+                        {modalities(m).map((chip) => (
+                          <span key={chip} className="text-[10px] px-1.5 py-0.5 rounded border border-gray-700 text-gray-300">{chip}</span>
+                        ))}
+                      </div>
+                      <div className="flex gap-1 mt-1">
+                        <EvidenceBadge evidence={evidenceForModel(m, provider)} />
+                      </div>
+                    </div>
                   </div>
-                  <div className="flex gap-1 mt-1">
-                    <EvidenceBadge evidence={evidenceFor(m.context_window, m.is_verified)} />
-                    <span className="text-[10px] text-gray-500">context</span>
-                    <EvidenceBadge evidence={m.supports_tools ? evidenceFor(true, m.is_verified) : "UNKNOWN"} />
-                    <span className="text-[10px] text-gray-500">tools</span>
+                  <div className="flex flex-col items-end gap-2">
+                    <span className={`text-xs ${available ? "text-emerald-400" : "text-gray-500"}`}>
+                      {available ? "Available" : "Unavailable"}
+                    </span>
+                    <Button variant="secondary" onClick={() => setDetailModel(m)}>Details</Button>
+                    <label className="text-xs text-gray-400">
+                      <input
+                        type="checkbox"
+                        checked={compare.includes(m.id)}
+                        onChange={() => toggleCompare(m.id)}
+                        className="mr-1"
+                      />
+                      compare
+                    </label>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className={`text-xs ${m.is_enabled && providerHealthy(m.provider_id) ? "text-emerald-400" : "text-gray-500"}`}>
-                    {m.is_enabled && providerHealthy(m.provider_id) ? "available" : "unavailable"}
-                  </span>
-                  <label className="text-xs text-gray-400">
-                    <input
-                      type="checkbox"
-                      checked={compare.includes(m.id)}
-                      onChange={() => toggleCompare(m.id)}
-                      className="mr-1"
-                    />
-                    compare
-                  </label>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </Card>
@@ -161,13 +266,11 @@ export default function ModelsPage() {
               </thead>
               <tbody>
                 {[
-                  ["Provider", (m: Model) => providerName(m.provider_id)],
-                  ["Available", (m: Model) => (m.is_enabled && providerHealthy(m.provider_id) ? "yes" : "no")],
-                  ["Context window", (m: Model) => m.context_window ?? "n/a"],
-                  ["Max output", (m: Model) => m.max_output_tokens ?? "n/a"],
-                  ["Tools", (m: Model) => String(!!m.supports_tools)],
-                  ["Vision", (m: Model) => String(!!m.supports_vision)],
-                  ["Pricing", (m: Model) => "not exposed (unknown)"],
+                  ["Capability", (m: Model) => capabilityDescriptions(m).join(", ")],
+                  ["Context window", (m: Model) => formatContext(m.context_window)],
+                  ["Price (in/out)", (m: Model) => formatPricing(m)],
+                  ["Tools", (m: Model) => (m.supports_tools ? "Supported" : "Not supported")],
+                  ["Availability", (m: Model) => (isAvailable(m, providerFor(m.provider_id)) ? "Available" : "Unavailable")],
                 ].map(([label, fn]) => (
                   <tr key={String(label)} className="border-t border-gray-800">
                     <td className="py-2 font-medium">{String(label)}</td>
@@ -176,22 +279,73 @@ export default function ModelsPage() {
                     ))}
                   </tr>
                 ))}
-                <tr className="border-t border-gray-800">
-                  <td className="py-2 font-medium">Evidence</td>
-                  {comparedModels.map((m) => (
-                    <td key={m.id}>
-                      <EvidenceBadge evidence={evidenceFor(m.context_window, m.is_verified)} />
-                    </td>
-                  ))}
-                </tr>
               </tbody>
             </table>
-            <p className="text-xs text-gray-500 mt-3">
-              Different models have different strengths; availability and context are declared by providers and verified where marked measured.
-            </p>
           </div>
         )}
       </Card>
+
+      <Dialog open={!!detailModel} onClose={() => setDetailModel(null)} title={detailModel ? (detailModel.display_name || detailModel.name) : ""}>
+        {detailModel && (
+          <div className="space-y-2">
+            <div className="flex items-center gap-2">
+              <div
+                className="w-8 h-8 rounded-md flex items-center justify-center text-white font-semibold"
+                style={{ backgroundColor: providerBrand(detailProvider).color }}
+              >
+                {providerBrand(detailProvider).initial}
+              </div>
+              <div className="text-xs text-gray-400">{providerName(detailModel.provider_id)}</div>
+            </div>
+            <div>
+              <div className="text-xs text-gray-400">Capability</div>
+              <div>{capabilityDescriptions(detailModel).join(", ")}</div>
+            </div>
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-xs text-gray-400">Context window</div>
+                <div>{formatContext(detailModel.context_window)}</div>
+              </div>
+              <EvidenceBadge evidence={evidenceForModel(detailModel, detailProvider)} />
+            </div>
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-xs text-gray-400">Tools</div>
+                <div>{detailModel.supports_tools ? "Supported" : "Not supported"}</div>
+              </div>
+              <EvidenceBadge evidence={detailModel.supports_tools ? evidenceForModel(detailModel, detailProvider) : "UNKNOWN"} />
+            </div>
+            <div>
+              <div className="text-xs text-gray-400">Modalities</div>
+              <div className="flex gap-1">
+                {modalities(detailModel).map((chip) => (
+                  <span key={chip} className="text-[10px] px-1.5 py-0.5 rounded border border-gray-700 text-gray-300">{chip}</span>
+                ))}
+              </div>
+            </div>
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-xs text-gray-400">Pricing</div>
+                <div>{formatPricing(detailModel)}</div>
+              </div>
+              <EvidenceBadge evidence={pricingOf(detailModel) ? "DECLARED" : "UNKNOWN"} />
+            </div>
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-xs text-gray-400">Availability</div>
+                <div>{isAvailable(detailModel, detailProvider) ? "Available" : "Unavailable"}</div>
+              </div>
+              <EvidenceBadge evidence="DECLARED" />
+            </div>
+            {isMock(detailModel, detailProvider) && (
+              <div className="text-xs text-yellow-400">Simulated — mock provider</div>
+            )}
+            {!hasVerificationDate(detailModel, detailProvider) && (
+              <div className="text-xs text-gray-400">Unverified — no verification date</div>
+            )}
+          </div>
+        )}
+      </Dialog>
     </div>
   );
 }

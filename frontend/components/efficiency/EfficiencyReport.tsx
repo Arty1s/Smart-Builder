@@ -41,13 +41,13 @@ function renderList(v: unknown): string {
       if (typeof x === "string") return x;
       if (x && typeof x === "object") {
         const o = x as Record<string, unknown>;
-        return String(o.name ?? o.model ?? o.model_name ?? o.display_name ?? JSON.stringify(o));
+        return String(o.name ?? o.model ?? o.model_name ?? o.display_name ?? "object");
       }
       return String(x);
     });
     return parts.length ? parts.join(", ") : "Not available";
   }
-  if (typeof v === "object") return JSON.stringify(v);
+  if (typeof v === "object") return "object";
   return String(v);
 }
 
@@ -92,7 +92,41 @@ export default function EfficiencyReport({ executionId, routingExplanation }: Pr
     .filter((x): x is number => typeof x === "number" && Number.isFinite(x));
   const maxBar = Math.max(report?.actual_cost_usd ?? 0, ...centralValues, 0) || 1;
 
-  const hasDemo = Boolean(report?.is_demo || counterfactuals.some((c) => c.is_demo));
+  const isMockReport = (() => {
+    if (report?.is_demo || counterfactuals.some((c) => c.is_demo)) return true;
+    const mu = report?.models_used;
+    const checkItem = (item: unknown): boolean => {
+      if (typeof item === "string") {
+        const l = item.toLowerCase();
+        return l.includes("mock") || l.includes("demo") || l.includes("simulated");
+      }
+      if (item && typeof item === "object") {
+        const o = item as Record<string, unknown>;
+        if (o.is_mock === true || o.mock === true || o.is_demo === true) return true;
+        if (o.provider && typeof o.provider === "object") {
+          const p = o.provider as Record<string, unknown>;
+          if (p.is_mock === true || p.mock === true) return true;
+        }
+        if (typeof o.name === "string" && /mock|demo|simulated/i.test(o.name)) return true;
+      }
+      return false;
+    };
+    if (Array.isArray(mu) && mu.some(checkItem)) return true;
+    if (mu && typeof mu === "object" && !Array.isArray(mu)) {
+      for (const [k, v] of Object.entries(mu as Record<string, unknown>)) {
+        if (/mock|demo|simulated/i.test(k)) return true;
+        if (checkItem(v)) return true;
+      }
+    }
+    const cost = report?.actual_cost_usd;
+    const hasCost = cost != null && Number(cost) !== 0 && Number.isFinite(Number(cost));
+    const mixLabels = Array.isArray(mu) ? mu.map((m) => String(typeof m === "string" ? m : (m as any)?.name ?? (m as any)?.model ?? m)) : [];
+    const allUnknown = mixLabels.length > 0 && mixLabels.every((m) => m.toLowerCase() === "unknown");
+    const unknownModels = !mu || (Array.isArray(mu) && mu.length === 0) || allUnknown;
+    if (!hasCost && unknownModels) return true;
+    return false;
+  })();
+  const hasDemo = isMockReport;
 
   return (
     <Card className="space-y-3">
@@ -123,8 +157,11 @@ export default function EfficiencyReport({ executionId, routingExplanation }: Pr
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
                 <div className="space-y-1">
-                  <div className="text-gray-400">Actual cost <EvidenceBadge evidence="MEASURED" /></div>
+                  <div className="text-gray-400">Actual cost <EvidenceBadge evidence={isMockReport ? "SIMULATED" : "MEASURED"} /></div>
                   <div>{fmtUsd(report.actual_cost_usd)}</div>
+                  {isMockReport && (
+                    <div className="text-xs text-yellow-400">Simulated — mock execution, not real spend</div>
+                  )}
                 </div>
                 <div className="space-y-1">
                   <div className="text-gray-400">Duration <EvidenceBadge evidence="MEASURED" /></div>
@@ -187,9 +224,13 @@ export default function EfficiencyReport({ executionId, routingExplanation }: Pr
                 <div className="font-medium text-sm">Validation summary <EvidenceBadge evidence="MEASURED" /></div>
                 <div className="text-sm text-gray-300">
                   {report.validation_summary ? (
-                    <pre className="whitespace-pre-wrap text-xs bg-gray-950/50 p-2 rounded border border-gray-800">
-                      {JSON.stringify(report.validation_summary, null, 2)}
-                    </pre>
+                    <ul className="text-xs space-y-1">
+                      {Object.entries(report.validation_summary).map(([k, v]) => (
+                        <li key={k}>
+                          {k}: {typeof v === "object" && v !== null ? "object" : String(v)}
+                        </li>
+                      ))}
+                    </ul>
                   ) : (
                     "Not available"
                   )}

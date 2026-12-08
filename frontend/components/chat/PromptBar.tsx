@@ -168,7 +168,7 @@ export default function PromptBar({
           placeholder="Enter prompt... (Ctrl+Enter to send)"
           disabled={disabled}
           rows={1}
-          className="flex-1 resize-none bg-[var(--panel)] border border-[var(--border)] rounded-md px-3 py-2 text-sm text-[var(--text)] placeholder:text-[var(--muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)] min-h-[40px] max-h-[240px]"
+          className="flex-1 resize-none bg-[var(--panel)] border border-[var(--border)] rounded-xl px-4 py-3 text-sm text-[var(--text)] placeholder:text-[var(--muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)] min-h-[56px] max-h-[240px]"
         />
         <input
           ref={fileInputRef}

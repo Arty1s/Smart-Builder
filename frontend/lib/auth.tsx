@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { api } from "./api";
 import type { User } from "./types";
 
@@ -16,10 +17,21 @@ type AuthContextType = {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname() || "/";
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const isPublic =
+    pathname === "/" ||
+    pathname.startsWith("/pricing") ||
+    pathname.startsWith("/faq") ||
+    pathname.startsWith("/login");
+
   const refresh = async () => {
+    if (isPublic) {
+      setLoading(false);
+      return;
+    }
     try {
       const me = await api.get<User>("/auth/me");
       setUser(me);
@@ -37,7 +49,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     refresh();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname]);
 
   const login = async (email: string, password: string) => {
     const res = await api.post<{ access_token: string }>("/auth/login", { email, password });

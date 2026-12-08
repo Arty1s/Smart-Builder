@@ -166,7 +166,7 @@ export default function DetailedComparison({ executionId, onClose }: Props) {
             <div className="space-y-1 text-sm">
               <div className="font-medium">Adjustment defaults</div>
               <pre className="whitespace-pre-wrap text-xs bg-gray-950/50 p-2 rounded border border-gray-800">
-                {JSON.stringify(adjustmentDefaults, null, 2)}
+                {String(adjustmentDefaults)}
               </pre>
             </div>
           )}

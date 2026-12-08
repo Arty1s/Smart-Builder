@@ -9,6 +9,7 @@ import Input from "@/components/ui/Input";
 import MonthlyReportView from "@/components/efficiency/MonthlyReport";
 import { getMonthlyReport } from "@/lib/costApi";
 import type { MonthlyReport } from "@/lib/costApi";
+import { ApiError } from "@/lib/api";
 
 export default function MonthlyReportPage() {
   const { user, loading } = useAuth();
@@ -29,8 +30,12 @@ export default function MonthlyReportPage() {
       const r = await getMonthlyReport(m);
       setData(r);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load monthly report");
       setData(null);
+      if (e instanceof ApiError && e.status === 404) {
+        setError(null);
+      } else {
+        setError(e instanceof Error ? e.message : "Failed to load monthly report");
+      }
     } finally {
       setFetching(false);
     }

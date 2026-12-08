@@ -12,8 +12,8 @@ export default function MainColumn({ children }: { children: React.ReactNode }) 
     pathname.startsWith("/executions/");
   return (
     <main
-      className={`flex-1 overflow-auto p-6 ${
-        reading ? "mx-auto w-full max-w-[780px]" : "w-full"
+      className={`flex-1 min-w-0 overflow-auto ${
+        reading ? "mx-auto w-full max-w-[860px] px-6 py-6" : "w-full p-6"
       }`}
     >
       {children}

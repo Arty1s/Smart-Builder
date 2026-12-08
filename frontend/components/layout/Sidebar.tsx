@@ -209,7 +209,7 @@ export default function Sidebar() {
 
   const isActive = (href: string) => pathname === href || pathname.startsWith(href + "/");
 
-  const width = collapsed ? "w-16" : "w-[264px]";
+  const width = collapsed ? "w-16 min-w-16" : "w-[264px] min-w-[264px]";
 
   const hide =
     pathname === "/" ||

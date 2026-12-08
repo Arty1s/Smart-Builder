@@ -44,6 +44,7 @@ export type Provider = {
   is_enabled: boolean;
   is_healthy: boolean;
   is_mock: boolean;
+  extra?: Record<string, unknown> | null;
   organization_id?: number | null;
 };
 
@@ -54,6 +55,8 @@ export type Model = {
   display_name?: string | null;
   is_enabled: boolean;
   is_verified?: boolean;
+  is_mock?: boolean;
+  verification_date?: string | null;
   context_window?: number | null;
   max_output_tokens?: number | null;
   supports_tools?: boolean;

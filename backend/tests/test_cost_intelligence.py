@@ -104,16 +104,24 @@ def test_monthly_math(client, db_session, user_token):
     r = client.post("/executions", json={"prompt": "hi", "mode": "SINGLE"}, headers=auth_headers(user_token))
     assert r.status_code == 201
     eid = r.json()["id"]
-    from app.models import EfficiencyReport
+    from app.models import EfficiencyReport, Execution, ExecutionStatus
 
     er = EfficiencyReport(execution_id=eid, actual_cost_usd=1.5, models_used=["m1"], methodology_version="1.0")
     db_session.add(er)
     db_session.commit()
 
     month = datetime.now().strftime("%Y-%m")
+    # queued/created executions must NOT count as completed tasks
     r2 = client.get(f"/reports/monthly?month={month}", headers=auth_headers(user_token))
-    assert r2.status_code == 200
-    data = r2.json()
+    assert r2.status_code == 404
+
+    db_session.query(Execution).filter(Execution.id == eid).update(
+        {"status": ExecutionStatus.COMPLETED}
+    )
+    db_session.commit()
+    r3 = client.get(f"/reports/monthly?month={month}", headers=auth_headers(user_token))
+    assert r3.status_code == 200
+    data = r3.json()
     assert data["tasks_completed"] == 1
     assert data["total_cost_usd"] == 1.5
 
