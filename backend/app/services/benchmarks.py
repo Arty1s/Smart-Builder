@@ -38,9 +38,16 @@ __all__ = [
     "BenchmarkEngine",
     "BudgetExceeded",
     "persist_results",
+    "SUITE_VERSION",
+    "run_benchmark_job",
+    "production_results",
+    "resolve_or_create_suite",
+    "model_capabilities",
+    "required_capabilities_for",
 ]
 
-BENCHMARK_VERSION = "1.0.0"
+SUITE_VERSION = "1.0"
+BENCHMARK_VERSION = SUITE_VERSION
 
 #: The twelve benchmark categories used by the platform.
 BENCHMARK_CATEGORIES: tuple[str, ...] = (
@@ -794,3 +801,517 @@ def persist_results(
         count += 1
     db.commit()
     return count
+
+# ---------------------------------------------------------------------------
+# Async job workflow helpers
+# ---------------------------------------------------------------------------
+
+import asyncio
+from datetime import datetime, timezone
+
+def _utcnow():
+    return datetime.now(timezone.utc)
+
+def model_capabilities(db, model):
+    caps = set()
+    try:
+        from .. import models
+        ModelCapability = getattr(models, "ModelCapability", None)
+        if ModelCapability is not None and model is not None and getattr(model, "id", None) is not None:
+            for row in db.query(ModelCapability).filter(ModelCapability.model_id == model.id).all():
+                caps.add(str(row.capability))
+    except Exception:
+        pass
+    extra = getattr(model, "extra", None) if model is not None else None
+    if isinstance(extra, dict):
+        val = extra.get("capabilities")
+        if isinstance(val, (list, tuple, set)):
+            caps.update(str(x) for x in val)
+    if getattr(model, "supports_tools", False):
+        caps.add("tools")
+    if getattr(model, "supports_vision", False):
+        caps.add("vision")
+    return sorted(caps)
+
+def required_capabilities_for(categories):
+    req = set()
+    for cat in (categories or []):
+        if cat == "tool_use":
+            req.add("tools")
+    return sorted(req)
+
+def resolve_or_create_suite(db, suite_id, organization_id=None):
+    try:
+        from .. import models
+    except Exception:
+        raise RuntimeError("models unavailable")
+    Suite = getattr(models, "BenchmarkSuite", None)
+    if Suite is None:
+        raise RuntimeError("BenchmarkSuite model unavailable")
+    sid = suite_id
+    if isinstance(sid, bool):
+        sid = int(sid)
+    if isinstance(sid, int) or (isinstance(sid, str) and sid.strip().isdigit()):
+        try:
+            row = db.get(Suite, int(sid))
+        except Exception:
+            row = None
+        if row is not None:
+            return row
+        try:
+            row = Suite(id=int(sid), name=f"suite-{sid}", organization_id=organization_id, is_active=True)
+            db.add(row); db.commit(); db.refresh(row)
+            return row
+        except Exception:
+            db.rollback()
+    name = str(suite_id) if suite_id is not None else "default"
+    try:
+        row = db.query(Suite).filter(Suite.name == name).first()
+    except Exception:
+        row = None
+    if row is None:
+        try:
+            row = Suite(name=name, organization_id=organization_id, is_active=True)
+            db.add(row); db.commit(); db.refresh(row)
+        except Exception:
+            db.rollback()
+            row = db.query(Suite).first()
+    return row
+
+def _resolve_model(db, item):
+    try:
+        from .. import models
+    except Exception:
+        models = None
+    Provider = getattr(models, "Provider", None) if models else None
+    Model = getattr(models, "Model", None) if models else None
+
+    if isinstance(item, dict):
+        pid = item.get("provider_id") or item.get("provider")
+        mid = item.get("model_id") or item.get("model") or item.get("name")
+        caps = item.get("capabilities")
+        row = None
+        if Model is not None and item.get("db_id") is not None:
+            try:
+                row = db.get(Model, int(item["db_id"]))
+            except Exception:
+                row = None
+        if caps is None and row is not None:
+            caps = model_capabilities(db, row)
+        caps = caps or []
+        if pid is None and row is not None and Provider is not None:
+            try:
+                p = db.get(Provider, row.provider_id)
+                pid = str(p.id) if p is not None else None
+            except Exception:
+                pid = None
+        if mid is None and row is not None:
+            mid = getattr(row, "name", None) or getattr(row, "model_id", None)
+        return {
+            "provider_id": str(pid) if pid is not None else None,
+            "model_id": str(mid) if mid is not None else None,
+            "model_row": row,
+            "capabilities": list(caps),
+        }
+
+    if isinstance(item, int):
+        if Model is None:
+            return {"provider_id": None, "model_id": str(item), "model_row": None, "capabilities": []}
+        row = db.get(Model, int(item))
+        if row is None:
+            return {"provider_id": None, "model_id": None, "model_row": None, "capabilities": [], "missing": True}
+        provider = db.get(Provider, row.provider_id) if Provider else None
+        pid = str(provider.id) if provider is not None else str(getattr(row, "provider_id", ""))
+        mid = getattr(row, "name", None) or getattr(row, "model_id", None) or str(row.id)
+        return {
+            "provider_id": pid,
+            "model_id": str(mid),
+            "model_row": row,
+            "capabilities": model_capabilities(db, row),
+        }
+
+    if isinstance(item, str):
+        s = item.strip()
+        if s.isdigit():
+            return _resolve_model(db, int(s))
+        if ":" in s:
+            pid, mid = s.split(":", 1)
+            return {"provider_id": pid.strip(), "model_id": mid.strip(), "model_row": None, "capabilities": []}
+        if Model is not None:
+            try:
+                row = db.query(Model).filter(Model.name == s).first()
+            except Exception:
+                row = None
+            if row is not None:
+                provider = db.get(Provider, row.provider_id) if Provider else None
+                pid = str(provider.id) if provider is not None else str(getattr(row, "provider_id", ""))
+                mid = getattr(row, "name", None) or str(row.id)
+                return {"provider_id": pid, "model_id": str(mid), "model_row": row, "capabilities": model_capabilities(db, row)}
+        return {"provider_id": None, "model_id": s, "model_row": None, "capabilities": []}
+
+    return {"provider_id": None, "model_id": str(item), "model_row": None, "capabilities": []}
+
+def _build_gateway(db, provider_ids):
+    try:
+        from .providers.gateway import ProviderGateway
+        from .providers.mock_provider import MockProvider
+        from .providers.openai_compatible import OpenAICompatibleAdapter
+    except Exception:
+        ProviderGateway = None
+        MockProvider = None
+        OpenAICompatibleAdapter = None
+    adapters = {}
+    configs = {}
+    seen = set()
+    for pid in provider_ids:
+        if pid is None:
+            continue
+        key = str(pid)
+        if key in seen:
+            continue
+        seen.add(key)
+        provider = None
+        try:
+            from .. import models
+            Provider = getattr(models, "Provider", None)
+            if Provider is not None:
+                try:
+                    provider = db.get(Provider, int(key))
+                except Exception:
+                    provider = None
+        except Exception:
+            provider = None
+
+        is_mock = bool(getattr(provider, "is_mock", False)) if provider is not None else False
+        enabled = bool(getattr(provider, "is_enabled", True)) if provider is not None else True
+        if is_mock or provider is None:
+            if MockProvider is not None:
+                adapters[key] = MockProvider()
+            configs[key] = {"type": "mock", "enabled": True}
+            continue
+        api_key = None
+        try:
+            from .. import models
+            Cred = getattr(models, "ProviderCredential", None)
+            if Cred is not None:
+                cred = db.query(Cred).filter(Cred.provider_id == provider.id).first()
+                if cred is not None:
+                    blob = getattr(cred, "encrypted_blob", None)
+                    if blob is not None:
+                        try:
+                            from app.core.security import decrypt_credentials
+                            dec = decrypt_credentials(blob)
+                            if isinstance(dec, dict):
+                                api_key = dec.get("api_key")
+                            else:
+                                api_key = str(dec)
+                        except Exception:
+                            try:
+                                from app.core.security import decrypt
+                                api_key = decrypt(blob)
+                            except Exception:
+                                api_key = None
+        except Exception:
+            api_key = None
+        base_url = getattr(provider, "base_url", None)
+        if OpenAICompatibleAdapter is not None:
+            try:
+                adapters[key] = OpenAICompatibleAdapter(base_url=base_url, api_key=api_key)
+            except Exception:
+                if MockProvider is not None:
+                    adapters[key] = MockProvider()
+                configs[key] = {"type": "mock", "enabled": True}
+                continue
+        configs[key] = {"type": "openai_compatible", "enabled": enabled, "base_url": base_url, "api_key": api_key}
+    if ProviderGateway is None:
+        return None
+    try:
+        return ProviderGateway(adapters=adapters, configs=configs)
+    except Exception:
+        return None
+
+def _pricing_callable(db):
+    try:
+        from .. import models
+    except Exception:
+        models = None
+    Model = getattr(models, "Model", None) if models else None
+    ModelPricing = getattr(models, "ModelPricing", None) if models else None
+
+    cache = {}
+    def _load(model_row):
+        if model_row is None:
+            return None
+        mid = getattr(model_row, "id", None)
+        if mid in cache:
+            return cache[mid]
+        pricing = None
+        try:
+            if ModelPricing is not None and mid is not None:
+                row = db.query(ModelPricing).filter(ModelPricing.model_id == mid).first()
+                if row is not None:
+                    pricing = {
+                        "input_per_1m": getattr(row, "input_cost_per_1m", None),
+                        "output_per_1m": getattr(row, "output_cost_per_1m", None),
+                        "cached_per_1m": getattr(row, "cached_cost_per_1m", None),
+                    }
+            extra = getattr(model_row, "extra", None)
+            if pricing is None and isinstance(extra, dict) and isinstance(extra.get("pricing"), dict):
+                p = extra["pricing"]
+                pricing = {
+                    "input_per_1m": p.get("input_per_1m", p.get("input_per_million", p.get("input"))),
+                    "output_per_1m": p.get("output_per_1m", p.get("output_per_million", p.get("output"))),
+                }
+        except Exception:
+            pricing = None
+        cache[mid] = pricing
+        return pricing
+
+    def _pricing(provider_id, model_id):
+        row = None
+        if Model is not None:
+            try:
+                row = db.query(Model).filter(Model.name == str(model_id)).first()
+            except Exception:
+                row = None
+            if row is None:
+                try:
+                    if str(model_id).isdigit():
+                        row = db.get(Model, int(model_id))
+                except Exception:
+                    row = None
+        p = _load(row)
+        if p is None:
+            return None
+        if p.get("input_per_1m") is None and p.get("output_per_1m") is None:
+            return None
+        return p
+    return _pricing
+
+async def run_benchmark_job(
+    db,
+    *,
+    suite_id="default",
+    model_ids=None,
+    budget_cap=None,
+    max_cost_usd=None,
+    budget=None,
+    categories=None,
+    required_capabilities=None,
+    max_tokens=512,
+    organization_id=None,
+    user=None,
+):
+    model_ids = list(model_ids or [])
+    cap = budget_cap
+    if cap is None:
+        cap = max_cost_usd
+    if cap is None:
+        cap = budget
+    try:
+        cap = float(cap) if cap is not None else None
+    except (TypeError, ValueError):
+        cap = None
+
+    suite = resolve_or_create_suite(db, suite_id, organization_id=organization_id)
+    suite_id_db = getattr(suite, "id", None)
+
+    run = None
+    try:
+        from .. import models
+        Run = getattr(models, "BenchmarkRun", None)
+        if Run is None:
+            raise RuntimeError("BenchmarkRun model unavailable")
+        run = Run(
+            suite_id=suite_id_db,
+            model_id=None,
+            status="created",
+            started_at=None,
+            finished_at=None,
+            summary={
+                "suite_version": SUITE_VERSION,
+                "suite_id_input": suite_id,
+                "model_ids": model_ids,
+                "budget_cap": cap,
+                "categories": categories,
+                "required_capabilities": required_capabilities or [],
+                "spent_usd": 0.0,
+                "budget_exhausted": False,
+                "skipped": [],
+                "results": [],
+                "is_mock": False,
+            },
+        )
+        db.add(run)
+        db.commit()
+        db.refresh(run)
+    except Exception as exc:
+        db.rollback()
+        raise
+
+    try:
+        run.status = "running"
+        run.started_at = _utcnow()
+        db.commit()
+        db.refresh(run)
+    except Exception:
+        db.rollback()
+
+    skipped = []
+    results_summary = []
+    spent = 0.0
+    budget_exhausted = False
+    overall_mock = True
+    has_result = False
+
+    try:
+        resolved = [_resolve_model(db, m) for m in model_ids]
+        provider_ids = [r.get("provider_id") for r in resolved if r.get("provider_id")]
+        gateway = _build_gateway(db, provider_ids)
+        pricing = _pricing_callable(db)
+
+        first_row = None
+        for r in resolved:
+            mr = r.get("model_row")
+            if mr is not None:
+                first_row = mr
+                break
+        if first_row is not None:
+            try:
+                run.model_id = getattr(first_row, "id", None)
+                db.commit()
+            except Exception:
+                db.rollback()
+
+        user_required = list(required_capabilities or [])
+        auto_required = required_capabilities_for(categories)
+
+        for r in resolved:
+            pid = r.get("provider_id")
+            mid = r.get("model_id")
+            caps = r.get("capabilities") or []
+            row = r.get("model_row")
+
+            if not pid or not mid:
+                skipped.append({"model_id": r.get("model_id") or r, "reason": "model not found or unresolvable"})
+                continue
+
+            required = list(dict.fromkeys(user_required + auto_required))
+            missing = [c for c in required if c not in caps] if required else []
+            if required and (not caps or missing):
+                reason = "missing capabilities: " + ", ".join(missing if missing else required)
+                skipped.append({"model_id": mid, "provider_id": pid, "reason": reason})
+                continue
+
+            if cap is not None and spent >= cap:
+                budget_exhausted = True
+                skipped.append({"model_id": mid, "provider_id": pid, "reason": "budget exhausted"})
+                break
+
+            remaining = None if cap is None else max(0.0, cap - spent)
+            engine_max = remaining
+            engine = BenchmarkEngine(
+                gateway=gateway,
+                benchmark_version=SUITE_VERSION,
+                pricing=pricing,
+                max_cost_usd=engine_max,
+                db=db,
+                benchmark_run_id=run.id,
+                code_execution=True,
+            )
+            report = await engine.run(
+                str(pid),
+                str(mid),
+                categories=categories,
+                max_tokens=int(max_tokens or 512),
+            )
+            spent += float(report.total_cost_usd or 0.0)
+            budget_exhausted = bool(budget_exhausted or report.budget_exhausted)
+            is_mock = bool(getattr(report, "is_mock", False))
+            has_result = has_result or bool(report.results)
+            if report.results:
+                overall_mock = overall_mock and is_mock
+            results_summary.append({
+                "provider_id": report.provider_id,
+                "model_id": report.model_id,
+                "benchmark_version": report.benchmark_version,
+                "total_cost_usd": report.total_cost_usd,
+                "budget_exhausted": report.budget_exhausted,
+                "scores_by_category": report.scores_by_category,
+                "results_count": len(report.results),
+                "is_mock": is_mock,
+            })
+            if budget_exhausted and cap is not None:
+                break
+
+        run.status = "completed"
+        run.finished_at = _utcnow()
+        summary = dict(run.summary or {})
+        summary.update({
+            "suite_version": SUITE_VERSION,
+            "spent_usd": spent,
+            "budget_exhausted": budget_exhausted,
+            "skipped": skipped,
+            "results": results_summary,
+            "is_mock": bool(has_result and overall_mock),
+        })
+        run.summary = summary
+        db.commit()
+        db.refresh(run)
+    except Exception as exc:
+        try:
+            run.status = "failed"
+            run.finished_at = _utcnow()
+            summary = dict(run.summary or {})
+            summary["error"] = str(exc)
+            summary["spent_usd"] = spent
+            summary["budget_exhausted"] = budget_exhausted
+            summary["skipped"] = skipped
+            summary["results"] = results_summary
+            run.summary = summary
+            db.commit()
+            db.refresh(run)
+        except Exception:
+            db.rollback()
+    return run
+
+def production_results(db, *, run_id=None, include_mock=False, limit=None):
+    try:
+        from .. import models
+    except Exception:
+        return []
+    Result = getattr(models, "BenchmarkResult", None)
+    Run = getattr(models, "BenchmarkRun", None)
+    if Result is None:
+        return []
+    q = db.query(Result)
+    if run_id is not None:
+        q = q.filter(Result.run_id == run_id)
+    rows = q.all()
+    if include_mock:
+        return rows[:limit] if limit else rows
+    out = []
+    for r in rows:
+        is_mock_run = False
+        if Run is not None:
+            try:
+                run = db.get(Run, r.run_id)
+                summ = getattr(run, "summary", None) if run is not None else None
+                if isinstance(summ, dict) and summ.get("is_mock"):
+                    is_mock_run = True
+                if getattr(run, "is_mock", False):
+                    is_mock_run = True
+            except Exception:
+                pass
+        if getattr(r, "is_mock", False):
+            is_mock_run = True
+        if not is_mock_run:
+            out.append(r)
+    if limit is not None:
+        out = out[:limit]
+    return out
+
+def check_capability(capabilities, required):
+    caps = set(capabilities or [])
+    missing = [c for c in (required or []) if c not in caps]
+    return (len(missing) == 0, missing)

@@ -65,6 +65,7 @@ export default function ChatPage() {
   const streamExecution = async (id: number) => {
     const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
     const res = await fetch(`${API_BASE}/executions/${id}/events`, {
+      credentials: "include",
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
     if (!res.body) return;

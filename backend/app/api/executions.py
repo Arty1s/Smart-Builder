@@ -2,22 +2,34 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
+import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 from sse_starlette.sse import EventSourceResponse
 
+from app.api._tenant import (
+    get_conversation,
+    get_execution as get_tenant_execution,
+    get_project,
+    primary_org_id,
+    user_org_ids,
+)
 from app.core.deps import apply_tenant_scope, get_current_user, get_db
 from app.db import SessionLocal
 from app.models import (
+    Artifact,
     Entitlement,
     Execution,
     ExecutionEvent,
     ExecutionStatus,
     ExecutionMode,
+    ExecutionTask,
     OptimizationProfile,
+    RoutingDecision,
     Tier,
 )
 from app.schemas.execution import (
@@ -36,7 +48,6 @@ def _enum_or_str(enum_cls, value):
     try:
         return enum_cls(value)
     except Exception:
-        # try case-insensitive
         try:
             return enum_cls(str(value).upper())
         except Exception:
@@ -57,15 +68,10 @@ def _get_entitlement(db, user):
 
 
 def _get_execution(db, exec_id, user):
-    q = apply_tenant_scope(db.query(Execution).filter(Execution.id == exec_id), Execution, user)
-    obj = q.first()
-    if not obj:
-        raise HTTPException(status_code=404, detail="Execution not found")
-    return obj
+    return get_tenant_execution(db, exec_id, user)
 
 
 def _enforce_entitlement(tier, mode):
-    # Try billing service
     try:
         from app.services.billing import enforce as enforce_fn
 
@@ -80,7 +86,6 @@ def _enforce_entitlement(tier, mode):
         return
     except Exception:
         pass
-    # Fallback local
     allowed = {
         "BASIC": {"SINGLE"},
         "PRO": {"SINGLE", "SAME_MODEL_MULTI"},
@@ -93,10 +98,8 @@ def _enforce_entitlement(tier, mode):
 
 
 def _check_quota(user, db, budget):
-    # budget validation
     if budget is not None and budget < 0:
         raise HTTPException(status_code=400, detail="Budget must be non-negative")
-    # hook to usage service if available
     try:
         from app.services.usage import check_quota
 
@@ -112,7 +115,6 @@ def _check_quota(user, db, budget):
             tracker.check_quota(user, getattr(user, "organization_id", None), budget)
     except Exception:
         pass
-    # rate limit stub
     from app.core.deps import check_rate_limit
 
     try:
@@ -121,10 +123,398 @@ def _check_quota(user, db, budget):
         raise
 
 
+logger = logging.getLogger("app.api.executions")
+
+
+# ---------------------------------------------------------------------------
+# Lifecycle wiring (synchronous enqueue: CREATED -> ANALYZING -> PLANNING ->
+# ROUTING -> QUEUED). Tenant/entitlement/quota checks above are untouched.
+# ---------------------------------------------------------------------------
+
+_STATUS_VALUES = {s.value for s in ExecutionStatus}
+_MODE_VALUES = {m.value for m in ExecutionMode}
+_PROFILE_VALUES = {p.value for p in OptimizationProfile}
+
+
+def _event(db: Session, execution_id: int, event_type: str, payload: dict) -> None:
+    seq = (
+        db.query(func.max(ExecutionEvent.sequence))
+        .filter(ExecutionEvent.execution_id == execution_id)
+        .scalar()
+        or 0
+    ) + 1
+    db.add(
+        ExecutionEvent(
+            execution_id=execution_id,
+            event_type=event_type,
+            payload=payload or {},
+            sequence=seq,
+        )
+    )
+    db.flush()
+
+
+def _as_dict(value: Any) -> dict:
+    if value is None:
+        return {}
+    if isinstance(value, dict):
+        return dict(value)
+    if hasattr(value, "model_dump"):
+        try:
+            return dict(value.model_dump(mode="json"))
+        except TypeError:
+            return dict(value.model_dump())
+    if hasattr(value, "to_dict"):
+        return dict(value.to_dict())
+    if hasattr(value, "__dict__"):
+        return {
+            k: v
+            for k, v in vars(value).items()
+            if not k.startswith("_") and not callable(v)
+        }
+    return {"value": value}
+
+
+def _routing_explanation(db: Session, execution: Any) -> str:
+    row = (
+        db.query(RoutingDecision)
+        .filter(RoutingDecision.execution_id == execution.id)
+        .order_by(RoutingDecision.id.desc())
+        .first()
+    )
+    if row and row.rationale:
+        return row.rationale
+    return (
+        f"Mode {str(getattr(execution.mode, 'value', execution.mode))} with profile "
+        f"{str(getattr(execution.profile, 'value', execution.profile))}; routing pending."
+    )
+
+
+def _mode_value(value: Any, default: str = "SINGLE") -> str:
+    raw = getattr(value, "value", value)
+    text = str(raw or "").strip().upper()
+    return text if text in _MODE_VALUES else default
+
+
+def _profile_value(value: Any, default: str = "BALANCED") -> str:
+    raw = getattr(value, "value", value)
+    text = str(raw or "").strip().upper()
+    return text if text in _PROFILE_VALUES else default
+
+
+def _fanout_tasks(mode: str, prompt: str, analysis: dict) -> list[dict]:
+    """Deterministic task graph for the requested execution mode."""
+    role = "agent"
+    capabilities = list(analysis.get("required_capabilities") or [])
+    if mode == "SINGLE":
+        return [
+            {
+                "id": "t1",
+                "role": "general_assistant",
+                "task": prompt,
+                "depends_on": [],
+                "max_retries": 1,
+                "model_id": "mock-echo",
+                "estimated_cost_usd": 0.0,
+                "metadata": {"capabilities": capabilities},
+            }
+        ]
+    if mode in ("SAME_MODEL_MULTI", "MULTI_MODEL_MULTI"):
+        roles = ["researcher", "executor", "reviewer"]
+        tasks: list[dict] = []
+        for index, agent_role in enumerate(roles, start=1):
+            model_id = None
+            alternates: list[str] = []
+            if mode == "SAME_MODEL_MULTI":
+                model_id = "mock-echo"
+                alternates = ["mock-tools"]
+            else:
+                model_id = "mock-tools" if index == 2 else "mock-echo"
+                alternates = [m for m in ("mock-echo", "mock-tools") if m != model_id]
+            tasks.append(
+                {
+                    "id": f"t{index}",
+                    "role": agent_role,
+                    "task": f"{agent_role}: {prompt}",
+                    "depends_on": [],
+                    "max_retries": 1,
+                    "model_id": model_id,
+                    "alternate_models": alternates,
+                    "estimated_cost_usd": 0.0,
+                    "metadata": {"capabilities": capabilities, "mode": mode},
+                }
+            )
+        return tasks
+    # AUTO: let the planner's DAG decide (single task or analyze/execute/validate).
+    try:
+        from app.services.planner import ExecutionPlanner
+
+        graph = ExecutionPlanner().plan(analysis)
+        out = []
+        for task in graph.tasks:
+            data = task.model_dump(mode="json")
+            out.append(
+                {
+                    "id": data["id"],
+                    "role": data.get("agent_role", "agent"),
+                    "task": data.get("description") or data.get("task") or prompt,
+                    "depends_on": list(data.get("dependencies") or []),
+                    "max_retries": int((data.get("retry_policy") or {}).get("max_retries", 1)),
+                    "model_id": None,
+                    "estimated_cost_usd": 0.0,
+                    "metadata": {"decomposition": graph.metadata.get("decomposition")},
+                }
+            )
+        return out
+    except Exception:
+        return [
+            {
+                "id": "t1",
+                "role": "general_assistant",
+                "task": prompt,
+                "depends_on": [],
+                "max_retries": 1,
+                "model_id": None,
+            }
+        ]
+
+
+def _routing_candidates(db: Session) -> list[dict]:
+    """Read enabled models as plain dicts for the deterministic router."""
+    from sqlalchemy import text
+
+    try:
+        rows = db.execute(
+            text(
+                "SELECT m.id, m.name, m.is_enabled, m.is_verified, m.context_window, "
+                "m.supports_tools, m.extra, p.is_enabled AS provider_enabled, "
+                "p.is_healthy AS provider_healthy, p.is_mock "
+                "FROM models m JOIN providers p ON p.id = m.provider_id "
+                "WHERE m.is_enabled = 1 AND p.is_enabled = 1"
+            )
+        ).mappings().all()
+    except Exception:
+        return []
+    out: list[dict] = []
+    for row in rows:
+        data = dict(row)
+        extra = data.get("extra") or {}
+        if isinstance(extra, str):
+            try:
+                extra = json.loads(extra)
+            except ValueError:
+                extra = {}
+        caps = db.execute(
+            text("SELECT capability FROM model_capabilities WHERE model_id=:id"),
+            {"id": data["id"]},
+        ).scalars().all()
+        out.append(
+            {
+                "model_id": data["name"],
+                "id": data["name"],
+                "enabled": bool(data["is_enabled"]),
+                "provider": {
+                    "enabled": bool(data["provider_enabled"]),
+                    "healthy": bool(data["provider_healthy"]),
+                },
+                "capabilities": list(caps),
+                "context_window": data.get("context_window") or 0,
+                "supports_tools": bool(data.get("supports_tools")),
+                "bench_score": float((extra or {}).get("bench_score") or 0.7),
+                "latency_ms": float((extra or {}).get("latency_ms") or 500.0),
+                "is_mock": bool(data.get("is_mock")),
+            }
+        )
+    return out
+
+
+def _route(
+    db: Session,
+    execution_id: int,
+    analysis: dict,
+    tasks: list[dict],
+    profile: str,
+    budget: float | None,
+    mode: str,
+) -> tuple[dict, str]:
+    """Persist a RoutingDecision row and return (decision_dict, rationale)."""
+    from app.services.router import ModelRouter
+
+    decision: dict[str, Any] = {}
+    try:
+        # Pass a plain candidate list rather than the live session: the router's
+        # reflection fallback would open a second connection on the same
+        # in-memory sqlite pool and invalidate this request's transaction.
+        candidates = _routing_candidates(db)
+        raw = ModelRouter().route(analysis, tasks, profile, budget, candidates)
+        decision = _as_dict(raw)
+    except Exception:
+        # No verified models are registered in a fresh dev/test DB. Routing is
+        # deterministic and never calls an LLM: record an explicit mock-backed
+        # fallback so the rationale remains auditable.
+        explanation = (
+            f"{profile} routing for mode {mode}: no eligible verified model in "
+            "the registry; MockProvider fallback selected. Deterministic, "
+            "explicitly flagged as mock — never presented as a real model."
+        )
+        decision = {
+            "mode": mode,
+            "profile": profile,
+            "model_id": "mock-echo",
+            "selected_model_id": "mock-echo",
+            "candidates": [
+                {
+                    "model_id": "mock-echo",
+                    "score": 1.0,
+                    "cost_estimate": 0.0,
+                    "latency_estimate": 0.0,
+                    "rationale": "mock fallback, deterministic and flagged is_mock",
+                    "bench_score": 0.0,
+                    "reliability": 1.0,
+                }
+            ],
+            "estimated_cost": 0.0,
+            "explanation_human_readable": explanation,
+        }
+    rationale = str(decision.get("explanation_human_readable") or decision.get("rationale") or f"{profile} routing")
+    selected_mode = _mode_value(decision.get("mode"), default=mode)
+    if len(tasks) > 1 and selected_mode == "AUTO":
+        selected_mode = "SAME_MODEL_MULTI"
+    db.add(
+        RoutingDecision(
+            execution_id=execution_id,
+            mode=ExecutionMode(selected_mode) if selected_mode in _MODE_VALUES else None,
+            profile=OptimizationProfile(profile),
+            candidates=decision.get("candidates") or [],
+            rationale=rationale,
+            estimated_cost=float(decision.get("estimated_cost") or 0),
+        )
+    )
+    db.flush()
+    return decision, rationale
+
+
+def _enqueue_execution(db: Session, execution: Execution) -> str:
+    """Run the synchronous pre-worker lifecycle and leave the row QUEUED.
+
+    Returns the routing rationale. Analysis, plan, routing decision and the
+    task DAG are persisted so the worker can claim and execute without another
+    service call. A too-short prompt goes to AWAITING_CLARIFICATION instead.
+    """
+    execution_id = execution.id
+    prompt = execution.prompt or ""
+    requested_mode = _mode_value(execution.mode)
+    profile = _profile_value(execution.profile)
+    budget = float(execution.budget) if execution.budget is not None else None
+    execution.job_token = uuid.uuid4().hex
+    _event(db, execution_id, "CREATED", {"mode": requested_mode, "profile": profile})
+
+    # --- ANALYZING ----------------------------------------------------------
+    execution.status = ExecutionStatus.ANALYZING
+    _event(db, execution_id, "ANALYZING", {"prompt_preview": prompt[:500]})
+    try:
+        from app.services.analyzer import TaskAnalyzer
+
+        analysis = _as_dict(
+            TaskAnalyzer().analyze(prompt, {"budget_usd": budget} if budget else None)
+        )
+    except Exception as exc:
+        analysis = {
+            "intent": prompt[:200],
+            "task_category": "general",
+            "complexity": 1,
+            "required_capabilities": [],
+            "required_tools": [],
+            "expected_deliverable": "complete written response to the request",
+            "context_tokens_estimate": max(1, len(prompt) // 4),
+            "execution_budget_usd": budget or 0.05,
+            "needs_clarification": False,
+            "recommended_mode": requested_mode,
+        }
+        _event(db, execution_id, "ANALYSIS_FALLBACK", {"error": str(exc)})
+    _event(db, execution_id, "ANALYSIS", analysis)
+
+    if analysis.get("needs_clarification") and len(prompt.strip()) < 10:
+        execution.status = ExecutionStatus.AWAITING_CLARIFICATION
+        _event(
+            db,
+            execution_id,
+            ExecutionStatus.AWAITING_CLARIFICATION.value,
+            {"reason": "prompt too short to act on"},
+        )
+        db.commit()
+        return "Clarification required before execution."
+
+    # --- PLANNING -----------------------------------------------------------
+    execution.status = ExecutionStatus.PLANNING
+    _event(db, execution_id, "PLANNING", {"analysis_keys": sorted(analysis)})
+    tasks = _fanout_tasks(requested_mode, prompt, analysis)
+    db.query(ExecutionTask).filter(ExecutionTask.execution_id == execution_id).delete()
+    for index, task in enumerate(tasks):
+        spec = {
+            "role": task.get("role") or "agent",
+            "task": task.get("task") or prompt,
+            "depends_on": list(task.get("depends_on") or []),
+            "max_retries": int(task.get("max_retries") or 0),
+            "model_id": task.get("model_id"),
+            "alternate_models": list(task.get("alternate_models") or []),
+            "estimated_cost_usd": float(task.get("estimated_cost_usd") or 0),
+            "depth": 0 if not task.get("depends_on") else 1,
+            "metadata": dict(task.get("metadata") or {}),
+        }
+        db.add(
+            ExecutionTask(
+                execution_id=execution_id,
+                name=str(task.get("id") or f"t{index + 1}"),
+                description=str(task.get("task") or prompt)[:4000],
+                status=ExecutionStatus.QUEUED,
+                input=spec,
+                output={"state": "QUEUED"},
+                order_index=index,
+            )
+        )
+    _event(
+        db,
+        execution_id,
+        "PLAN",
+        {
+            "task_ids": [str(t.get("id")) for t in tasks],
+            "decomposition": "mode_fanout" if requested_mode != "AUTO" else "planner",
+        },
+    )
+
+    # --- ROUTING ------------------------------------------------------------
+    execution.status = ExecutionStatus.ROUTING
+    _event(db, execution_id, "ROUTING", {"task_count": len(tasks)})
+    decision, rationale = _route(
+        db, execution_id, analysis, tasks, profile, budget, requested_mode
+    )
+    _event(
+        db,
+        execution_id,
+        "ROUTE_DECISION",
+        {
+            "model_id": decision.get("model_id") or decision.get("selected_model_id"),
+            "rationale": rationale,
+            "candidates": decision.get("candidates") or [],
+        },
+    )
+
+    # --- QUEUED -------------------------------------------------------------
+    execution.status = ExecutionStatus.QUEUED
+    _event(
+        db,
+        execution_id,
+        ExecutionStatus.QUEUED.value,
+        {"job_token": execution.job_token, "task_count": len(tasks)},
+    )
+    db.commit()
+    return rationale
+
+
 @router.post("", response_model=ExecutionRead, status_code=status.HTTP_201_CREATED)
 def create_execution(payload: ExecutionCreate, user=Depends(get_current_user), db: Session = Depends(get_db)):
     mode_enum = _enum_or_str(ExecutionMode, payload.mode)
-    profile_enum = _enum_or_str(OptimizationProfile, payload.mode and payload.profile or payload.profile)
     try:
         profile_enum = _enum_or_str(OptimizationProfile, payload.profile)
     except Exception:
@@ -141,8 +531,22 @@ def create_execution(payload: ExecutionCreate, user=Depends(get_current_user), d
     except Exception as e:
         raise HTTPException(status_code=403, detail=str(e))
 
+    project = None
+    conversation = None
+    if payload.project_id is not None:
+        project = get_project(db, payload.project_id, user)
+    if payload.conversation_id is not None:
+        conversation = get_conversation(db, payload.conversation_id, user)
+
+    if project is not None and project.organization_id is not None:
+        org_id = project.organization_id
+    elif conversation is not None and conversation.organization_id is not None:
+        org_id = conversation.organization_id
+    else:
+        org_id = primary_org_id(db, user)
+
     execution = Execution(
-        organization_id=getattr(user, "organization_id", None),
+        organization_id=org_id,
         user_id=getattr(user, "id", None),
         project_id=payload.project_id,
         conversation_id=payload.conversation_id,
@@ -152,13 +556,14 @@ def create_execution(payload: ExecutionCreate, user=Depends(get_current_user), d
         prompt=payload.prompt,
         budget=payload.budget,
     )
-    # Execution model has no routing_explanation column; store in? We'll attach via response only.
     db.add(execution)
     db.commit()
     db.refresh(execution)
 
-    # Build response manually to include routing_explanation
-    return ExecutionRead(
+    # The 201 response is the creation snapshot (CREATED), matching existing
+    # clients. The persisted row is synchronously advanced through
+    # ANALYZING -> PLANNING -> ROUTING -> QUEUED before this request returns.
+    response = ExecutionRead(
         id=execution.id,
         status=str(getattr(execution.status, "value", execution.status)),
         mode=str(getattr(execution.mode, "value", execution.mode)),
@@ -175,11 +580,41 @@ def create_execution(payload: ExecutionCreate, user=Depends(get_current_user), d
         created_at=execution.created_at,
         updated_at=execution.updated_at,
     )
+    try:
+        rationale = _enqueue_execution(db, execution)
+        response.routing_explanation = rationale
+    except Exception as exc:
+        # Never fail the create request because of lifecycle bookkeeping: leave
+        # a minimal QUEUED job so the worker can still drive a completion.
+        logger.warning("lifecycle enqueue failed for execution %s: %s", execution.id, exc)
+        db.rollback()
+        execution.status = ExecutionStatus.QUEUED
+        execution.job_token = uuid.uuid4().hex
+        db.add(
+            ExecutionTask(
+                execution_id=execution.id,
+                name="t1",
+                description=execution.prompt or "",
+                status=ExecutionStatus.QUEUED,
+                input={"role": "agent", "task": execution.prompt or "", "depends_on": [], "max_retries": 0},
+                output={"state": "QUEUED"},
+                order_index=0,
+            )
+        )
+        _event(db, execution.id, "ENQUEUE_FALLBACK", {"error": str(exc)})
+        _event(db, execution.id, ExecutionStatus.QUEUED.value, {"job_token": execution.job_token})
+        db.commit()
+    return response
 
 
 @router.get("", response_model=list[ExecutionRead])
 def list_executions(user=Depends(get_current_user), db: Session = Depends(get_db)):
-    q = apply_tenant_scope(db.query(Execution), Execution, user)
+    orgs = user_org_ids(db, user)
+    q = db.query(Execution)
+    if orgs:
+        q = q.filter(Execution.organization_id.in_(sorted(orgs)))
+    else:
+        q = q.filter(False)
     rows = q.order_by(Execution.id.desc()).all()
     out = []
     for e in rows:
@@ -193,7 +628,7 @@ def list_executions(user=Depends(get_current_user), db: Session = Depends(get_db
                 budget=float(e.budget) if e.budget is not None else None,
                 total_cost=float(e.total_cost) if e.total_cost is not None else None,
                 error=e.error,
-                routing_explanation=f"Mode {str(getattr(e.mode,'value',e.mode))} with profile {str(getattr(e.profile,'value',e.profile))}; routing pending.",
+                routing_explanation=_routing_explanation(db, e),
                 project_id=e.project_id,
                 conversation_id=e.conversation_id,
                 organization_id=e.organization_id,
@@ -210,8 +645,44 @@ def history(user=Depends(get_current_user), db: Session = Depends(get_db)):
     return list_executions(user=user, db=db)
 
 
+def _worker() -> Any:
+    from app.workers.runner import ExecutionWorker, WorkerConfig
+
+    return ExecutionWorker(
+        db_session_factory=SessionLocal,
+        config=WorkerConfig(batch_size=20),
+    )
+
+
+@router.post("/worker/run-once")
+def worker_run_once(user=Depends(get_current_user)):
+    """Drive one worker batch (dev/test/in-process worker wiring)."""
+    if not getattr(user, "is_admin", False):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin required")
+    return {"claimed": _worker().run_once()}
+
+
+@router.post("/worker/recover")
+def worker_recover(user=Depends(get_current_user)):
+    """Requeue orphaned in-flight executions (startup recovery endpoint)."""
+    if not getattr(user, "is_admin", False):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin required")
+    ids = _worker().recovery_on_startup()
+    return {"requeued": ids}
+
+
+@router.post("/{execution_id}/run")
+def run_execution_route(execution_id: int, user=Depends(get_current_user), db: Session = Depends(get_db)):
+    """Claim and run one tenant-owned QUEUED execution in-process."""
+    e = _get_execution(db, execution_id, user)
+    if str(getattr(e.status, "value", e.status)).upper() != "QUEUED":
+        raise HTTPException(status_code=409, detail="Execution is not QUEUED")
+    started = _worker().run_by_id(execution_id)
+    return {"id": execution_id, "started": started}
+
+
 @router.get("/{execution_id}", response_model=ExecutionRead)
-def get_execution(execution_id: int, user=Depends(get_current_user), db: Session = Depends(get_db)):
+def get_execution_route(execution_id: int, user=Depends(get_current_user), db: Session = Depends(get_db)):
     e = _get_execution(db, execution_id, user)
     return ExecutionRead(
         id=e.id,
@@ -222,7 +693,7 @@ def get_execution(execution_id: int, user=Depends(get_current_user), db: Session
         budget=float(e.budget) if e.budget is not None else None,
         total_cost=float(e.total_cost) if e.total_cost is not None else None,
         error=e.error,
-        routing_explanation=f"Mode {str(getattr(e.mode,'value',e.mode))} with profile {str(getattr(e.profile,'value',e.profile))}; routing pending.",
+        routing_explanation=_routing_explanation(db, e),
         project_id=e.project_id,
         conversation_id=e.conversation_id,
         organization_id=e.organization_id,
@@ -240,7 +711,6 @@ def cancel_execution(execution_id: int, user=Depends(get_current_user), db: Sess
     e.status = ExecutionStatus.CANCELLED
     if not e.error:
         e.error = "Cancelled by user"
-    # event
     seq = (db.query(func.max(ExecutionEvent.sequence)).filter(ExecutionEvent.execution_id == e.id).scalar() or 0) + 1
     db.add(ExecutionEvent(execution_id=e.id, event_type="cancelled", payload={"by": getattr(user, "id", None)}, sequence=seq))
     db.commit()
@@ -249,15 +719,15 @@ def cancel_execution(execution_id: int, user=Depends(get_current_user), db: Sess
 
 
 @router.get("/{execution_id}/events")
-async def stream_events(execution_id: int, user=Depends(get_current_user)):
-    # verify access
+async def stream_events(
+    execution_id: int,
+    poll_interval_ms: int = Query(500, ge=50, le=5000),
+    max_idle: int = Query(60, ge=1, le=600),
+    user=Depends(get_current_user),
+):
+    """SSE: replay stored events, then live-tail by polling the event table."""
     with SessionLocal() as db:
-        from app.core.deps import apply_tenant_scope
-
-        q = apply_tenant_scope(db.query(Execution).filter(Execution.id == execution_id), Execution, user)
-        ex = q.first()
-        if not ex:
-            raise HTTPException(status_code=404, detail="Execution not found")
+        get_tenant_execution(db, execution_id, user)
 
     async def generator():
         last_seq = 0
@@ -271,6 +741,7 @@ async def stream_events(execution_id: int, user=Depends(get_current_user)):
                     .order_by(ExecutionEvent.sequence.asc())
                     .all()
                 )
+                batch_size = len(events)
                 for ev in events:
                     last_seq = ev.sequence
                     payload = ev.payload or {}
@@ -283,9 +754,10 @@ async def stream_events(execution_id: int, user=Depends(get_current_user)):
             if status_val in {"COMPLETED", "FAILED", "CANCELLED"}:
                 yield {"event": "done", "data": json.dumps({"status": status_val})}
                 break
-            idle += 1
-            if idle > 30:
+            idle = 0 if batch_size else idle + 1
+            if idle > max_idle:
+                yield {"event": "done", "data": json.dumps({"status": "TIMEOUT"})}
                 break
-            await asyncio.sleep(1)
+            await asyncio.sleep(poll_interval_ms / 1000.0)
 
     return EventSourceResponse(generator())

@@ -1,12 +1,67 @@
+"""Environment configuration with production fail-fast validation.
+
+Security contract (PHASE2_CONTRACT.md decisions 3 & 4):
+
+* ``ENV=production`` (or the legacy ``APP_ENV=production``) requires an explicit,
+  high-entropy ``JWT_SECRET`` (>= 32 chars, no placeholder values), a valid
+  Fernet ``CREDENTIALS_KEY``, and an explicit ``CORS_ORIGINS`` allowlist.
+  Invalid production configuration raises ``ValueError`` at import/startup time
+  instead of silently falling back to development defaults.
+* Development keeps the sqlite / permissive-CORS defaults so local tests and
+  the MVP workflow keep working without additional setup.
+* Cookie transport names, rate limits and CSRF switches live here so routers
+  and dependencies share a single source of truth.
+"""
 from __future__ import annotations
 
+from urllib.parse import urlparse
+
+from cryptography.fernet import Fernet
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Substrings that must never be accepted as production secrets.
+PLACEHOLDER_MARKERS = (
+    "change-me",
+    "changeme",
+    "change_me",
+    "replace-me",
+    "replace_me",
+    "placeholder",
+    "dev-secret",
+    "test-secret",
+    "example",
+    "your-",
+    "generate-a-fernet-key",
+    "insecure",
+)
+
+
+def is_placeholder_secret(value: str | None) -> bool:
+    """True for known template/placeholder secret values (case-insensitive)."""
+    if not value:
+        return True
+    lowered = value.strip().lower()
+    return any(marker in lowered for marker in PLACEHOLDER_MARKERS)
+
+
+def is_valid_fernet_key(value: str | None) -> bool:
+    """True only for keys the cryptography Fernet implementation accepts."""
+    if not value:
+        return False
+    try:
+        Fernet(value.encode("utf-8"))
+        return True
+    except Exception:
+        return False
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", case_sensitive=False)
 
     APP_NAME: str = "AI Orchestration Platform"
+    # ENV is the canonical switch; APP_ENV is kept as a backwards-compatible alias.
+    ENV: str | None = None
     APP_ENV: str = "dev"
     DEBUG: bool = False
 
@@ -22,9 +77,104 @@ class Settings(BaseSettings):
     OPENCODE_BASE_URL: str = "https://api.opencode.example"
 
     CORS_ORIGINS: str = "*"
+    # General API limiter. RATE_LIMIT_PER_MIN is the preferred new name;
+    # RATE_LIMIT_PER_MINUTE remains for backwards compatibility.
+    RATE_LIMIT_PER_MIN: int | None = None
     RATE_LIMIT_PER_MINUTE: int = 120
+    # Failed-login attempts per (client IP, email) per minute. 0 disables it.
+    LOGIN_RATE_LIMIT_PER_MIN: int = 10
+
+    # Refresh token / cookie transport settings.
+    REFRESH_TOKEN_TTL_DAYS: int = 30
+    ACCESS_TOKEN_COOKIE: str = "access_token"
+    REFRESH_TOKEN_COOKIE: str = "refresh_token"
+    CSRF_COOKIE: str = "csrf_token"
+    CSRF_HEADER: str = "X-CSRF-Token"
+    CSRF_ENABLED: bool = True
+    COOKIE_SAMESITE: str = "lax"
+    # None => secure cookies in production only (test clients use plain http).
+    COOKIE_SECURE: bool | None = None
+    # None => cookie auth active in production, off in dev (legacy Bearer-first
+    # tests/clients). Set explicitly to true in dev when testing browser flows.
+    COOKIE_AUTH_ENABLED: bool | None = None
+
+    # Tenant rule: admin reads are org-scoped unless this flag is explicitly on.
+    ADMIN_CROSS_ORG_ACCESS: bool = False
 
     WORKER_RECOVERY: bool = True
 
+    @field_validator("COOKIE_SECURE", "COOKIE_AUTH_ENABLED", mode="before")
+    @classmethod
+    def _empty_optional_bool(cls, value):
+        # Treat a blank env assignment ("COOKIE_SECURE=") as unset/auto.
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return None
+        return value
+
+    @property
+    def environment(self) -> str:
+        return str(self.ENV or self.APP_ENV or "dev").strip().lower()
+
+    @property
+    def is_production(self) -> bool:
+        return self.environment in {"production", "prod"}
+
+    @property
+    def rate_limit_per_min(self) -> int:
+        value = self.RATE_LIMIT_PER_MIN
+        if value is None:
+            value = self.RATE_LIMIT_PER_MINUTE
+        return max(0, int(value))
+
+    @property
+    def login_rate_limit_per_min(self) -> int:
+        return max(0, int(self.LOGIN_RATE_LIMIT_PER_MIN))
+
+    @property
+    def cookie_secure(self) -> bool:
+        if self.COOKIE_SECURE is not None:
+            return bool(self.COOKIE_SECURE)
+        return self.is_production
+
+    @property
+    def cookie_auth_enabled(self) -> bool:
+        if self.COOKIE_AUTH_ENABLED is not None:
+            return bool(self.COOKIE_AUTH_ENABLED)
+        return self.is_production
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        return [origin.strip() for origin in (self.CORS_ORIGINS or "").split(",") if origin.strip()]
+
+    @model_validator(mode="after")
+    def _fail_fast_in_production(self):
+        if not self.is_production:
+            return self
+        problems: list[str] = []
+        if is_placeholder_secret(self.JWT_SECRET) or len(self.JWT_SECRET) < 32:
+            problems.append("JWT_SECRET must be a non-placeholder secret of at least 32 characters")
+        if not is_valid_fernet_key(self.CREDENTIALS_KEY) or is_placeholder_secret(self.CREDENTIALS_KEY):
+            problems.append("CREDENTIALS_KEY must be a valid, generated Fernet key")
+        origins = self.cors_origins_list
+        if not origins or "*" in origins:
+            problems.append("CORS_ORIGINS must be an explicit allowlist (no '*')")
+        else:
+            for origin in origins:
+                parsed = urlparse(origin)
+                if parsed.scheme not in ("http", "https") or not parsed.netloc:
+                    problems.append(f"CORS_ORIGINS contains an invalid origin: {origin!r}")
+        if self.CSRF_ENABLED is False:
+            problems.append("CSRF_ENABLED must be true in production when cookie auth is available")
+        if problems:
+            raise ValueError("Invalid production configuration: " + "; ".join(problems))
+        return self
+
 
 settings = Settings()
+
+# Install global log redaction (Authorization / Set-Cookie / token values) once,
+# irrespective of when the application calls logging.basicConfig(). main.py
+# ownership is unchanged; this has no side effects on request handling.
+from app.core.logging_config import install_log_redaction  # noqa: E402
+
+install_log_redaction()

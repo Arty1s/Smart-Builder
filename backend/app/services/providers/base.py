@@ -23,6 +23,7 @@ __all__ = [
     "ProviderConnectionError",
     "ProviderHTTPError",
     "ProviderRateLimitError",
+    "ProviderBudgetError",
     "redact",
 ]
 
@@ -69,6 +70,9 @@ class ChatResponse:
     output_tokens: int = 0
     cached_tokens: int = 0
     latency_ms: float = 0.0
+    #: Measured USD cost reported by the provider, when it publishes one.
+    #: ``None`` means "not reported", never "free".
+    cost_usd: float | None = None
     raw: dict[str, Any] = field(default_factory=dict)
     tool_calls: list[dict[str, Any]] | None = None
     is_mock: bool = False
@@ -82,7 +86,14 @@ class ProviderModel:
     must not infer or invent context windows, capabilities, or prices.
     """
 
+    #: Canonical identifier used on the wire (the ``/models`` ``id``).
     id: str
+    #: Explicit wire identifier.  Defaults to ``id`` for adapters that do not
+    #: distinguish the two; OpenCode sets it from ``/models`` only.
+    api_id: str | None = None
+    #: CLI-side alias (e.g. ``opencode/<model-id>``).  ``None`` unless the
+    #: provider explicitly advertises one -- never derived from ``api_id``.
+    cli_alias: str | None = None
     name: str | None = None
     provider_id: str | None = None
     context_window: int | None = None
@@ -140,6 +151,10 @@ class ProviderRateLimitError(ProviderHTTPError):
     def __init__(self, message: str = "Provider rate limit", retry_after: float | None = None) -> None:
         super().__init__(429, message)
         self.retry_after = retry_after
+
+
+class ProviderBudgetError(ProviderError):
+    """A configured spend cap would be exceeded; no credential in the message."""
 
 
 class ProviderAdapter(ABC):

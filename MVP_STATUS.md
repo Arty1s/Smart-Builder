@@ -1,6 +1,6 @@
 # MVP Status
 
-Definition of done reference: ARCHITECTURE.md §22 (test contract + routes).
+Definition of done reference: ARCHITECTURE.md ��22 (test contract + routes).
 
 ## Done
 - [x] Backend FastAPI app with routers
@@ -42,3 +42,26 @@ Marked incomplete items remain incomplete.
 - [x] Sidebar link to /reports/monthly
 - [x] COST_METHODOLOGY.md (public methodology)
 - [ ] Backend efficiency/monthly endpoints not present in this checkout; frontend targets contract paths
+
+## Phase 2 - Frontend validation & cookie auth (2026-12-08)
+- [x] `npm run build` passes (exit 0); `npx tsc --noEmit` clean (exit 0)
+- [x] `npm test` green (vitest, 8 tests: auth guard redirect x2, evidence badges, UNKNOWN rendering, execution cancel, monthly empty state x2, plus evidence badge levels)
+- [x] Frontend auth migrated to cookie-aware transport: `fetch` uses `credentials: "include"`; Bearer token from localStorage still attached when present (fallback)
+- [x] CSRF double-submit: reads `csrf_token` cookie and sends `X-CSRF-Token` on POST/PUT/PATCH/DELETE
+- [x] Session expiry (401) clears stale token and redirects to `/login`
+- [x] SSE streams (`/executions/{id}/events`) use `credentials: "include"` with Bearer fallback
+- [ ] Live backend validation: NOT performed (localhost:8000 unreachable at validation time; no servers started). Backend auth contract inspected from source; frontend changes follow documented cookie/CSRF names.
+- [ ] Real browser manual checklist: UNVERIFIED-manual (see below). No Playwright/browser e2e was run.
+
+### Manual browser checklist (UNVERIFIED-manual)
+1. Login with valid credentials; confirm HttpOnly `access_token`/`refresh_token` cookies set and `csrf_token` readable.
+2. Create a project and start an execution from /chat; confirm SSE stream renders events.
+3. Open /executions/{id}; click Cancel; confirm status becomes CANCELLED and button calls API.
+4. Trigger an error state (invalid provider / budget) and confirm error message renders.
+5. Complete an execution and confirm EfficiencyReport expands and shows evidence badges (including UNKNOWN where applicable).
+6. Log out and confirm redirect to /login; expired session (401) redirects to /login.
+
+### Responsive / mobile breakpoint coverage
+- /chat: no responsive breakpoint classes found; layout uses fixed `w-60` / `w-64` sidebars and `h-[calc(100vh-3rem)]`; recommend `flex-col md:flex-row` + collapsible sidebars for mobile.
+- /executions/[id]: no responsive breakpoint classes on page shell; EfficiencyReport uses `grid-cols-1 md:grid-cols-2` and DetailedComparison is fluid; recommend stacking header actions on small screens.
+- No redesign performed; classes reported as-is.

@@ -15,3 +15,9 @@
 - No refresh tokens; JWT long-lived.
 - Frontend stores JWT in localStorage (XSS risk).
 - Mock provider must not be presented as real.
+## Cookie transport & CSRF (Phase 2)
+- Backend may issue HttpOnly cookies for access/refresh tokens (`access_token`, `refresh_token`) plus a readable double-submit `csrf_token` cookie; Bearer tokens remain valid for tests/workers.
+- Frontend uses `credentials: "include"` on all fetches and attaches `X-CSRF-Token` (from `csrf_token` cookie) on POST/PUT/PATCH/DELETE; Bearer token from localStorage is still attached when present as fallback.
+- State-changing cookie-auth endpoints require CSRF match; Bearer clients are exempt.
+- Session expiry: a 401 response clears the stale localStorage token and redirects to `/login`.
+- Production: cookies are Secure/SameSite per backend config; frontend must be served from an allowed CORS origin. Tokens in localStorage remain an XSS risk; prefer cookie transport in production.

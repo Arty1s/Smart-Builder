@@ -20,17 +20,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const refresh = async () => {
-    const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
-    if (!token) {
-      setUser(null);
-      setLoading(false);
-      return;
-    }
     try {
       const me = await api.get<User>("/auth/me");
       setUser(me);
     } catch {
-      localStorage.removeItem("token");
+      try {
+        localStorage.removeItem("token");
+      } catch {
+        // ignore
+      }
       setUser(null);
     } finally {
       setLoading(false);
@@ -43,7 +41,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = async (email: string, password: string) => {
     const res = await api.post<{ access_token: string }>("/auth/login", { email, password });
-    localStorage.setItem("token", res.access_token);
+    if (res?.access_token) {
+      try {
+        localStorage.setItem("token", res.access_token);
+      } catch {
+        // ignore
+      }
+    }
     await refresh();
   };
 
@@ -53,8 +57,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = () => {
-    localStorage.removeItem("token");
+    try {
+      localStorage.removeItem("token");
+    } catch {
+      // ignore
+    }
     setUser(null);
+    api.post("/auth/logout").catch(() => {
+      // ignore
+    });
   };
 
   return (

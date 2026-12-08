@@ -1,24 +1,26 @@
 """In-process execution worker (DB polling, no RQ/Celery dependency).
 
-The worker never imports SQLAlchemy models. It talks to a duck-typed *store*
-whose record shapes are::
+The worker never imports SQLAlchemy *models*; it talks to a duck-typed store
+using SQL text statements against the tables owned by ``app.models``.  This
+keeps the worker importable from API routes, tests and scripts without any
+circular import.
+
+Record shape returned by the store::
 
     execution: {
-      "id", "status", "job_token", "worker_id", "prompt",
-      "payload": {...}, "plan": {...}, "result": {...}, "error",
-      "attempts", "created_at", "updated_at", "heartbeat_at"
+      "id", "status", "job_token", "prompt", "mode", "profile", "budget",
+      "organization_id", "user_id", "total_cost", "error", "tasks",
+      "created_at", "updated_at", "started_at", "finished_at"
     }
-    execution_event: {"id", "execution_id", "event_type", "payload", "created_at"}
+    execution_event: {"execution_id", "event_type", "payload", "sequence"}
     checkpoint: {"task_id", "state", "output", "error"}
 
-Default :class:`SqlAlchemyExecutionStore` uses SQL text statements so it does
-not depend on ``app.models``; table names / statements are configurable to
-match the DB subagent's schema.
-
 Idempotency / concurrency: claiming is a compare-and-swap on
-``(job_token, status='QUEUED')``; a new token is written atomically. Every
-subsequent write is guarded by the owned token, so a stale worker cannot
-overwrite a reclaimed execution. Cancel is detected from the current status.
+``(job_token, status='QUEUED')`` with a freshly generated token. Every later
+write is guarded by the owned token, so a stale worker cannot overwrite a
+reclaimed execution. Usage records are additionally de-duplicated by
+``(execution_id, task_id, unit)`` so replaying the same job token never bills
+twice. Cancel is detected from the live status on every progress event.
 """
 
 from __future__ import annotations
@@ -31,14 +33,14 @@ import uuid
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Callable, Iterable, Iterator, Mapping, Optional, Sequence
+from typing import Any, Callable, Iterator, Mapping, Optional, Sequence
 
 from ..services.orchestration import (
-    ExecutionCancelled,
     MULTI_MODEL_MULTI,
     SAME_MODEL_MULTI,
     SINGLE,
     AgentOrchestrator,
+    ExecutionCancelled,
 )
 
 # Statuses considered "in flight" for crash recovery.
@@ -49,6 +51,7 @@ LIFECYCLE: tuple[str, ...] = (
     "ANALYZING", "PLANNING", "ROUTING", "RUNNING", "VALIDATING",
     "COMPLETED", "FAILED", "CANCELLED",
 )
+TERMINAL_STATUSES: tuple[str, ...] = ("COMPLETED", "FAILED", "CANCELLED")
 
 
 class WorkerError(Exception):
@@ -106,11 +109,64 @@ async def _call_hook(hook: Optional[Callable[..., Any]], *args: Any, **kwargs: A
             break
         selected.append(value)
     call_kwargs = {
-        k: v
-        for k, v in kwargs.items()
-        if k in sig.parameters or accepts_kwargs
+        k: v for k, v in kwargs.items() if k in sig.parameters or accepts_kwargs
     }
     return await _maybe_await(hook(*selected, **call_kwargs))
+
+
+def _field(obj: Any, *names: str, default: Any = None) -> Any:
+    if obj is None:
+        return default
+    if isinstance(obj, Mapping):
+        for name in names:
+            if name in obj:
+                return obj[name]
+        return default
+    for name in names:
+        if hasattr(obj, name):
+            return getattr(obj, name)
+    return default
+
+
+def _as_dict(value: Any) -> dict:
+    if value is None:
+        return {}
+    if isinstance(value, Mapping):
+        return dict(value)
+    if hasattr(value, "model_dump"):
+        try:
+            return dict(value.model_dump(mode="json"))
+        except TypeError:
+            return dict(value.model_dump())
+    if hasattr(value, "to_dict"):
+        return dict(value.to_dict())
+    if hasattr(value, "__dict__"):
+        return {
+            k: v for k, v in vars(value).items() if not k.startswith("_") and not callable(v)
+        }
+    return {"value": value}
+
+
+def _result_error(result: Any) -> str:
+    """Human-readable failure reason from an orchestration result."""
+    explicit = _field(result, "error", default=None)
+    if explicit:
+        return str(explicit)
+    for run in _field(result, "runs", default=[]) or []:
+        error = _field(run, "error", default=None)
+        if error:
+            return f"{_field(run, 'task_id', default='task')}: {error}"
+    return ""
+
+
+def _validation_ok(validation: Any, result: Any) -> bool:
+    if validation is None:
+        status = _value(_field(result, "status", default="COMPLETED"))
+        return status != "FAILED"
+    if isinstance(validation, bool):
+        return validation
+    valid = _field(validation, "valid", "ok", "passed", default=True)
+    return bool(valid)
 
 
 # ---------------------------------------------------------------------------
@@ -125,6 +181,8 @@ class InMemoryExecutionStore:
         self.executions: dict[str, dict] = {}
         self.events: list[dict] = []
         self.checkpoints: dict[str, dict[str, dict]] = {}
+        self.artifacts: list[dict] = []
+        self.routing: dict[str, dict] = {}
 
     def seed(self, execution: Mapping[str, Any]) -> dict:
         record = dict(execution)
@@ -139,9 +197,7 @@ class InMemoryExecutionStore:
         rows.sort(key=lambda r: (str(r.get("created_at")), str(r.get("id"))))
         return [dict(r) for r in rows[:limit]]
 
-    def claim(
-        self, execution_id: Any, expected_token: Any, new_token: str, worker_id: str
-    ) -> bool:
+    def claim(self, execution_id: Any, expected_token: Any, new_token: str, worker_id: str) -> bool:
         rec = self.executions.get(str(execution_id))
         if not rec or rec.get("status") != "QUEUED":
             return False
@@ -168,28 +224,30 @@ class InMemoryExecutionStore:
         rec = self.executions.get(str(execution_id))
         if not rec or str(rec.get("job_token") or "") != str(token or ""):
             return False
-        if rec.get("status") == "CANCELLED":
+        if rec.get("status") == "CANCELLED" and status != "CANCELLED":
             return False
         rec["status"] = status
         rec["updated_at"] = _now()
         rec["heartbeat_at"] = _now()
         if patch:
-            rec.update(patch)
+            for key, value in patch.items():
+                if key == "result":
+                    self.add_event(execution_id, token, "RESULT", value)
+                else:
+                    rec[key] = value
         return True
 
     def is_cancelled(self, execution_id: Any, token: Any = None) -> bool:
         rec = self.executions.get(str(execution_id))
         return bool(rec and rec.get("status") == "CANCELLED")
 
-    def add_event(
-        self, execution_id: Any, token: Any, event_type: str, payload: Any
-    ) -> None:
+    def add_event(self, execution_id: Any, token: Any, event_type: str, payload: Any) -> None:
         self.events.append(
             {
-                "id": str(uuid.uuid4()),
                 "execution_id": str(execution_id),
                 "event_type": event_type,
                 "payload": payload,
+                "sequence": len(self.events) + 1,
                 "created_at": _now(),
             }
         )
@@ -215,6 +273,21 @@ class InMemoryExecutionStore:
     def get_checkpoints(self, execution_id: Any) -> dict:
         return dict(self.checkpoints.get(str(execution_id), {}))
 
+    def get_tasks(self, execution_id: Any) -> list[dict]:
+        return list(self.executions.get(str(execution_id), {}).get("tasks") or [])
+
+    def get_routing_decision(self, execution_id: Any) -> dict:
+        return dict(self.routing.get(str(execution_id), {}))
+
+    def has_artifact(self, execution_id: Any, name: str) -> bool:
+        return any(
+            a["execution_id"] == str(execution_id) and a["name"] == name
+            for a in self.artifacts
+        )
+
+    def add_artifact(self, execution_id: Any, name: str, payload: Mapping[str, Any]) -> None:
+        self.artifacts.append({"execution_id": str(execution_id), "name": name, **dict(payload)})
+
     def requeue_orphaned(
         self,
         worker_id: str,
@@ -231,73 +304,96 @@ class InMemoryExecutionStore:
                 continue
             rec["status"] = "QUEUED"
             rec["worker_id"] = None
-            rec["attempts"] = int(rec.get("attempts") or 0) + 1
             rec["updated_at"] = _now()
             requeued.append(str(rec["id"]))
         return requeued
 
 
 class SqlAlchemyExecutionStore:
-    """SQL-text store. No model imports; statements/names are configurable."""
+    """SQL-text store over the concrete ``app.models`` schema.
 
-    DEFAULT_SQL: dict[str, str] = {
+    No model imports: statements are plain SQL and configurable. Worker
+    ownership/heartbeat is recorded in ``execution_events`` (there is no
+    dedicated worker column in the DB contract), and task checkpoints live in
+    ``execution_tasks``.
+    """
+
+    SQL: dict[str, str] = {
         "fetch_queued": (
-            "SELECT id, status, job_token, worker_id, prompt, payload, plan, "
-            "result, error, attempts, created_at, updated_at, heartbeat_at "
-            "FROM executions WHERE status = 'QUEUED' "
+            "SELECT id, status, job_token, prompt, mode, profile, budget, "
+            "organization_id, user_id, total_cost, error, created_at, updated_at, "
+            "started_at, finished_at FROM executions WHERE status = 'QUEUED' "
             "ORDER BY created_at, id LIMIT :limit"
         ),
         "claim": (
-            "UPDATE executions SET status='ANALYZING', worker_id=:worker_id, "
-            "job_token=:new_token, heartbeat_at=:now, updated_at=:now "
+            "UPDATE executions SET status='ANALYZING', job_token=:new_token, "
+            "started_at=:now, updated_at=:now "
             "WHERE id=:id AND job_token=:expected AND status='QUEUED'"
         ),
         "get": "SELECT * FROM executions WHERE id=:id",
-        "add_event": (
-            "INSERT INTO execution_events "
-            "(id, execution_id, event_type, payload, created_at) "
-            "VALUES (:id, :execution_id, :event_type, :payload, :created_at)"
-        ),
-        "get_checkpoints": (
-            "SELECT task_id, state, output, error FROM execution_checkpoints "
+        "max_sequence": (
+            "SELECT COALESCE(MAX(sequence), 0) FROM execution_events "
             "WHERE execution_id=:id"
         ),
-        "add_checkpoint": (
-            "INSERT INTO execution_checkpoints "
-            "(id, execution_id, task_id, state, output, error, updated_at) "
-            "VALUES (:id, :execution_id, :task_id, :state, :output, :error, :updated_at)"
+        "add_event": (
+            "INSERT INTO execution_events "
+            "(execution_id, event_type, payload, sequence, created_at, updated_at) "
+            "VALUES (:execution_id, :event_type, :payload, :sequence, :now, :now)"
         ),
-        "upsert_checkpoint": (
-            "UPDATE execution_checkpoints SET state=:state, output=:output, "
-            "error=:error, updated_at=:updated_at "
-            "WHERE execution_id=:execution_id AND task_id=:task_id"
+        "last_claim": (
+            "SELECT payload FROM execution_events "
+            "WHERE execution_id=:id AND event_type IN ('CLAIMED', 'HEARTBEAT') "
+            "ORDER BY sequence DESC LIMIT 1"
+        ),
+        "get_tasks": (
+            "SELECT id, name, description, status, input, output, error, order_index "
+            "FROM execution_tasks WHERE execution_id=:id ORDER BY order_index, id"
+        ),
+        "upsert_task": (
+            "UPDATE execution_tasks SET status=:status, output=:output, error=:error, "
+            "finished_at=:now, updated_at=:now "
+            "WHERE execution_id=:execution_id AND name=:task_id"
+        ),
+        "add_task": (
+            "INSERT INTO execution_tasks "
+            "(execution_id, name, description, status, input, output, error, "
+            "order_index, created_at, updated_at) "
+            "VALUES (:execution_id, :task_id, :description, :status, :input, "
+            ":output, :error, :order_index, :now, :now)"
+        ),
+        "get_routing": (
+            "SELECT mode, profile, candidates, rationale, estimated_cost, "
+            "selected_model_id FROM routing_decisions "
+            "WHERE execution_id=:id ORDER BY id DESC LIMIT 1"
         ),
         "find_orphaned": (
-            "SELECT id, job_token FROM executions WHERE status IN :statuses "
-            "AND (worker_id IS NULL OR worker_id != :worker_id "
-            "OR heartbeat_at IS NULL OR heartbeat_at < :stale_before)"
+            "SELECT id, job_token FROM executions WHERE status IN :statuses"
         ),
         "requeue": (
-            "UPDATE executions SET status='QUEUED', worker_id=NULL, "
-            "attempts=COALESCE(attempts, 0) + 1, updated_at=:now "
-            "WHERE id IN :ids AND status IN :statuses"
+            "UPDATE executions SET status='QUEUED', updated_at=:now "
+            "WHERE id=:id AND status IN :statuses AND job_token IS :token"
+        ),
+        "has_artifact": (
+            "SELECT id FROM artifacts WHERE execution_id=:id AND name=:name LIMIT 1"
+        ),
+        "add_artifact": (
+            "INSERT INTO artifacts (execution_id, name, kind, uri, content_type, "
+            "size_bytes, extra, created_at, updated_at) "
+            "VALUES (:execution_id, :name, :kind, :uri, :content_type, :size_bytes, "
+            ":extra, :now, :now)"
         ),
     }
-    PATCH_COLUMNS = frozenset(
-        {"result", "error", "finished_at", "payload", "plan", "attempts", "worker_id"}
-    )
+    PATCH_COLUMNS = frozenset({"error", "total_cost", "finished_at", "started_at"})
 
     def __init__(
         self,
         session_factory: Callable[[], Any],
         *,
         sql: Optional[Mapping[str, str]] = None,
-        json_columns: Sequence[str] = ("payload", "plan", "result"),
     ) -> None:
         self.session_factory = session_factory
-        self.sql = dict(self.DEFAULT_SQL)
+        self.sql = dict(self.SQL)
         self.sql.update(dict(sql or {}))
-        self.json_columns = set(json_columns)
         self.warnings: list[str] = []
 
     @contextmanager
@@ -314,7 +410,6 @@ class SqlAlchemyExecutionStore:
         from sqlalchemy import bindparam, text
 
         compiled = text(statement)
-        # SQLAlchemy text() does not expand sequences in IN :param automatically.
         for name in ("statuses", "ids"):
             if f":{name}" in statement:
                 compiled = compiled.bindparams(bindparam(name, expanding=True))
@@ -329,14 +424,19 @@ class SqlAlchemyExecutionStore:
         if row is None:
             return {}
         data = dict(row._mapping) if hasattr(row, "_mapping") else dict(row)
-        for key in ("payload", "plan", "result"):
+        for key in ("input", "output", "payload", "result", "candidates"):
             if key in data:
                 data[key] = _parse(data[key], {})
         return data
 
     def fetch_queued(self, limit: int = 5) -> list[dict]:
         result = self._execute(self.sql["fetch_queued"], limit=int(limit))
-        return [self._decode(row) for row in result.fetchall()]
+        out: list[dict] = []
+        for row in result.fetchall():
+            record = self._decode(row)
+            record["tasks"] = self.get_tasks(record["id"])
+            out.append(record)
+        return out
 
     def claim(
         self, execution_id: Any, expected_token: Any, new_token: str, worker_id: str
@@ -349,7 +449,15 @@ class SqlAlchemyExecutionStore:
             worker_id=worker_id,
             now=_now(),
         )
-        return int(getattr(result, "rowcount", 0) or 0) > 0
+        ok = int(getattr(result, "rowcount", 0) or 0) > 0
+        if ok:
+            self.add_event(
+                execution_id,
+                new_token,
+                "CLAIMED",
+                {"worker_id": worker_id, "job_token": new_token, "heartbeat_at": _now()},
+            )
+        return ok
 
     def get(self, execution_id: Any) -> Optional[dict]:
         result = self._execute(self.sql["get"], id=str(execution_id))
@@ -361,49 +469,98 @@ class SqlAlchemyExecutionStore:
     ) -> bool:
         from sqlalchemy import text
 
-        columns = {"status": ":status", "updated_at": ":now", "heartbeat_at": ":now"}
+        columns: dict[str, str] = {"status": ":status", "updated_at": ":now"}
         params: dict[str, Any] = {
             "id": str(execution_id),
             "token": str(token or ""),
             "status": status,
             "now": _now(),
         }
+        result_payload: Any = None
         for key, value in (patch or {}).items():
+            if key == "result":
+                result_payload = value
+                continue
             if key not in self.PATCH_COLUMNS:
                 continue
             columns[key] = f":{key}"
-            params[key] = _json(value) if (
-                key in self.json_columns and not isinstance(value, (str, int, float))
-            ) else value
+            params[key] = value
         assignments = ", ".join(f"{k}={v}" for k, v in columns.items())
         statement = (
             f"UPDATE executions SET {assignments} "
-            "WHERE id=:id AND job_token=:token AND status != 'CANCELLED'"
+            "WHERE id=:id AND job_token=:token "
+            "AND (status != 'CANCELLED' OR :status = 'CANCELLED')"
         )
         with self._session() as session:
-            result = session.execute(text(statement), params)
+            outcome = session.execute(text(statement), params)
             if hasattr(session, "commit"):
                 session.commit()
-            return int(getattr(result, "rowcount", 0) or 0) > 0
+            ok = int(getattr(outcome, "rowcount", 0) or 0) > 0
+        if not ok:
+            return False
+        if result_payload is not None:
+            self.add_event(execution_id, token, "RESULT", result_payload)
+        self.add_event(execution_id, token, status, {"status": status})
+        return True
 
     def is_cancelled(self, execution_id: Any, token: Any = None) -> bool:
         rec = self.get(execution_id)
-        return bool(rec and rec.get("status") == "CANCELLED")
+        return bool(rec and _value(rec.get("status")) == "CANCELLED")
 
-    def add_event(
-        self, execution_id: Any, token: Any, event_type: str, payload: Any
-    ) -> None:
+    def add_event(self, execution_id: Any, token: Any, event_type: str, payload: Any) -> None:
         try:
+            row = self._execute(self.sql["max_sequence"], id=str(execution_id)).first()
+            sequence = int(row[0] or 0) + 1 if row else 1
             self._execute(
                 self.sql["add_event"],
-                id=str(uuid.uuid4()),
                 execution_id=str(execution_id),
-                event_type=event_type,
-                payload=_json(payload) if not isinstance(payload, str) else payload,
-                created_at=_now(),
+                event_type=str(event_type),
+                payload=payload if isinstance(payload, str) else _json(payload),
+                sequence=sequence,
+                now=_now(),
             )
         except Exception as exc:
             self.warnings.append(f"add_event failed: {type(exc).__name__}: {exc}")
+
+    def get_tasks(self, execution_id: Any) -> list[dict]:
+        try:
+            rows = self._execute(self.sql["get_tasks"], id=str(execution_id)).fetchall()
+        except Exception as exc:
+            self.warnings.append(f"get_tasks failed: {type(exc).__name__}: {exc}")
+            return []
+        tasks: list[dict] = []
+        for row in rows:
+            data = self._decode(row)
+            spec = data.get("input") if isinstance(data.get("input"), dict) else {}
+            state = spec.get("agent_state") or _value(data.get("status"))
+            output = data.get("output")
+            if isinstance(output, dict) and "state" in output:
+                state = output.get("state") or state
+                checkpoint_output = output.get("output")
+                checkpoint_error = output.get("error")
+            else:
+                checkpoint_output = output
+                checkpoint_error = data.get("error")
+            tasks.append(
+                {
+                    "id": str(data.get("name") or data.get("id") or ""),
+                    "task_id": str(data.get("name") or data.get("id") or ""),
+                    "role": spec.get("role") or "agent",
+                    "task": data.get("description") or spec.get("task") or "",
+                    "task_text": spec.get("task") or data.get("description") or "",
+                    "depends_on": list(spec.get("depends_on") or []),
+                    "max_retries": int(spec.get("max_retries") or 0),
+                    "model_id": spec.get("model_id"),
+                    "alternate_models": list(spec.get("alternate_models") or []),
+                    "estimated_cost_usd": float(spec.get("estimated_cost_usd") or 0),
+                    "depth": int(spec.get("depth") or 0),
+                    "metadata": dict(spec.get("metadata") or {}),
+                    "state": state,
+                    "output": checkpoint_output,
+                    "error": checkpoint_error,
+                }
+            )
+        return tasks
 
     def save_checkpoint(
         self,
@@ -416,44 +573,92 @@ class SqlAlchemyExecutionStore:
     ) -> None:
         try:
             now = _now()
-            self._execute(
-                self.sql["upsert_checkpoint"],
+            status_map = {
+                "COMPLETED": "COMPLETED",
+                "FAILED": "FAILED",
+                "CANCELLED": "CANCELLED",
+                "RETRYING": "RUNNING",
+                "PREPARING": "RUNNING",
+                "VALIDATING": "RUNNING",
+                "ESCALATED": "RUNNING",
+            }
+            checkpoint = _json({"state": state, "output": output, "error": error})
+            result = self._execute(
+                self.sql["upsert_task"],
                 execution_id=str(execution_id),
                 task_id=str(task_id),
-                state=state,
-                output=output if isinstance(output, str) else _json(output),
-                error=error if isinstance(error, str) else (error or ""),
-                updated_at=now,
+                status=status_map.get(_value(state), "RUNNING"),
+                output=checkpoint,
+                error=str(error or "") or None,
+                now=now,
             )
-            result = self._execute(
-                self.sql["get_checkpoints"], id=str(execution_id)
-            )
-            if not any(row._mapping["task_id"] == str(task_id) for row in result.fetchall()):
+            if not int(getattr(result, "rowcount", 0) or 0):
                 self._execute(
-                    self.sql["add_checkpoint"],
-                    id=str(uuid.uuid4()),
+                    self.sql["add_task"],
                     execution_id=str(execution_id),
                     task_id=str(task_id),
-                    state=state,
-                    output=output if isinstance(output, str) else _json(output),
-                    error=error if isinstance(error, str) else (error or ""),
-                    updated_at=now,
+                    description=str(task_id),
+                    status=status_map.get(_value(state), "RUNNING"),
+                    input=_json({"agent_state": state}),
+                    output=checkpoint,
+                    error=str(error or "") or None,
+                    order_index=999,
+                    now=now,
                 )
         except Exception as exc:
-            # Checkpoint table is optional in some deployments; never fail a run.
             self.warnings.append(f"save_checkpoint failed: {type(exc).__name__}: {exc}")
 
     def get_checkpoints(self, execution_id: Any) -> dict:
+        out: dict[str, dict] = {}
+        for task in self.get_tasks(execution_id):
+            out[str(task.get("id") or task.get("task_id"))] = {
+                "task_id": task.get("id"),
+                "state": task.get("state") or "QUEUED",
+                "output": task.get("output"),
+                "error": task.get("error"),
+            }
+        return out
+
+    def get_routing_decision(self, execution_id: Any) -> dict:
         try:
-            result = self._execute(self.sql["get_checkpoints"], id=str(execution_id))
-            out: dict[str, dict] = {}
-            for row in result.fetchall():
-                data = dict(row._mapping)
-                out[str(data["task_id"])] = data
-            return out
+            row = self._execute(self.sql["get_routing"], id=str(execution_id)).first()
         except Exception as exc:
-            self.warnings.append(f"get_checkpoints failed: {type(exc).__name__}: {exc}")
+            self.warnings.append(f"get_routing_decision failed: {type(exc).__name__}: {exc}")
             return {}
+        if not row:
+            return {}
+        data = self._decode(row)
+        data["model_id"] = data.get("selected_model_id")
+        return data
+
+    def has_artifact(self, execution_id: Any, name: str) -> bool:
+        try:
+            return (
+                self._execute(
+                    self.sql["has_artifact"], id=str(execution_id), name=str(name)
+                ).first()
+                is not None
+            )
+        except Exception as exc:
+            self.warnings.append(f"has_artifact failed: {type(exc).__name__}: {exc}")
+            return False
+
+    def add_artifact(self, execution_id: Any, name: str, payload: Mapping[str, Any]) -> None:
+        content = str(payload.get("content") or "")
+        try:
+            self._execute(
+                self.sql["add_artifact"],
+                execution_id=str(execution_id),
+                name=str(name),
+                kind=payload.get("kind") or "deliverable",
+                uri=payload.get("uri") or f"execution://{execution_id}/{name}",
+                content_type=payload.get("content_type") or "text/markdown",
+                size_bytes=len(content.encode("utf-8")),
+                extra=_json(dict(payload)),
+                now=_now(),
+            )
+        except Exception as exc:
+            self.warnings.append(f"add_artifact failed: {type(exc).__name__}: {exc}")
 
     def requeue_orphaned(
         self,
@@ -462,20 +667,313 @@ class SqlAlchemyExecutionStore:
         statuses: Sequence[str] = IN_FLIGHT_STATUSES,
     ) -> list[str]:
         found = self._execute(
-            self.sql["find_orphaned"],
-            statuses=tuple(statuses),
-            worker_id=worker_id,
-            stale_before=stale_before,
+            self.sql["find_orphaned"], statuses=tuple(statuses)
         ).fetchall()
-        ids = [str(row._mapping["id"]) for row in found]
-        if ids:
-            self._execute(
+        requeued: list[str] = []
+        for row in found:
+            data = self._decode(row)
+            execution_id = str(data.get("id") or "")
+            claim_row = self._execute(self.sql["last_claim"], id=execution_id).first()
+            if claim_row:
+                claim = _parse(claim_row[0], {}) or {}
+                owner = claim.get("worker_id")
+                heartbeat = str(claim.get("heartbeat_at") or claim.get("created_at") or "")
+                if owner == worker_id and heartbeat >= stale_before:
+                    continue
+            outcome = self._execute(
                 self.sql["requeue"],
-                ids=tuple(ids),
+                id=execution_id,
                 statuses=tuple(statuses),
+                token=data.get("job_token"),
                 now=_now(),
             )
-        return ids
+            if int(getattr(outcome, "rowcount", 0) or 0):
+                requeued.append(execution_id)
+                self.add_event(
+                    execution_id,
+                    data.get("job_token"),
+                    "RECOVERED",
+                    {
+                        "reason": "orphaned in-flight execution requeued",
+                        "previous_worker": worker_id,
+                    },
+                )
+        return requeued
+
+
+# ---------------------------------------------------------------------------
+# Usage bridge: maps UsageTracker's duck-typed store to the real schema
+# ---------------------------------------------------------------------------
+
+
+class SqlAlchemyUsageBridge:
+    """Adapter for :class:`app.services.usage.UsageTracker` store interface.
+
+    ``UsageTracker`` is intentionally model-agnostic; this bridge maps its
+    record shape onto ``usage_records`` / ``quota_reservations`` and enforces
+    billing idempotency by de-duplicating on ``(execution_id, task_id, unit)``.
+    """
+
+    def __init__(self, session_factory: Callable[[], Any]) -> None:
+        self.session_factory = session_factory
+        self.warnings: list[str] = []
+
+    @contextmanager
+    def _session(self) -> Iterator[Any]:
+        session = self.session_factory()
+        try:
+            yield session
+        finally:
+            close = getattr(session, "close", None)
+            if close:
+                close()
+
+    def _execute(self, statement: str, **params: Any) -> Any:
+        from sqlalchemy import text
+
+        with self._session() as session:
+            result = session.execute(text(statement), params)
+            if hasattr(session, "commit"):
+                session.commit()
+            return result
+
+    @staticmethod
+    def _execution_id(record: Mapping[str, Any]) -> Optional[int]:
+        raw = record.get("execution_id") or record.get("session_id")
+        try:
+            return int(raw) if raw is not None else None
+        except (TypeError, ValueError):
+            return None
+
+    @staticmethod
+    def _pk(session: Any, table: str, column: str, value: Any) -> Optional[int]:
+        from sqlalchemy import text
+
+        if value is None:
+            return None
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            pass
+        row = session.execute(
+            text(f"SELECT id FROM {table} WHERE {column}=:value LIMIT 1"),
+            {"value": str(value)},
+        ).first()
+        return int(row[0]) if row else None
+
+    @staticmethod
+    def _decode(row: Any) -> dict:
+        if row is None:
+            return {}
+        data = dict(row._mapping) if hasattr(row, "_mapping") else dict(row)
+        amount = data.get("amount")
+        try:
+            amount = float(amount) if amount is not None else 0.0
+        except (TypeError, ValueError):
+            amount = 0.0
+        return {
+            "id": str(data.get("id")),
+            "session_id": str(data.get("execution_id")) if data.get("execution_id") else None,
+            "org_id": data.get("organization_id"),
+            "user_id": data.get("user_id"),
+            "amount_usd": amount,
+            "allowance_tokens": 0,
+            "status": data.get("status"),
+            "actual_tokens": 0,
+            "actual_cost_usd": amount if data.get("status") == "RECONCILED" else 0.0,
+            "metadata": {},
+            "created_at": data.get("created_at"),
+            "updated_at": data.get("updated_at"),
+        }
+
+    def add_record(self, session: Any, record: dict) -> dict:
+        from sqlalchemy import text
+
+        record = dict(record)
+        eid = self._execution_id(record)
+        now = _now()
+        record.setdefault("id", str(uuid.uuid4()))
+        record.setdefault("created_at", now)
+        try:
+            with self._session() as db:
+                tid = self._pk(db, "execution_tasks", "name", record.get("task_id"))
+                mid = self._pk(db, "models", "name", record.get("model_id"))
+                pid = self._pk(db, "providers", "name", record.get("provider"))
+                kind = str(record.get("kind") or "chat")
+                if eid is not None:
+                    existing = db.execute(
+                        text(
+                            "SELECT id FROM usage_records WHERE execution_id=:eid "
+                            "AND task_id IS :tid AND unit=:kind LIMIT 1"
+                        ),
+                        {"eid": eid, "tid": tid, "kind": kind},
+                    ).first()
+                    if existing:
+                        record["id"] = str(existing[0])
+                        return record
+                outcome = db.execute(
+                    text(
+                        "INSERT INTO usage_records (organization_id, user_id, "
+                        "execution_id, task_id, provider_id, model_id, unit, "
+                        "input_tokens, output_tokens, cached_tokens, cost_estimate, "
+                        "created_at, updated_at) VALUES (:org, :user, :eid, :tid, "
+                        ":pid, :mid, :kind, :tin, :tout, :tcached, :cost, :now, :now)"
+                    ),
+                    {
+                        "org": record.get("org_id"),
+                        "user": record.get("user_id"),
+                        "eid": eid,
+                        "tid": tid,
+                        "pid": pid,
+                        "mid": mid,
+                        "kind": kind,
+                        "tin": int(record.get("input_tokens") or 0),
+                        "tout": int(record.get("output_tokens") or 0),
+                        "tcached": int(record.get("cached_tokens") or 0),
+                        "cost": float(record.get("cost_usd") or 0),
+                        "now": now,
+                    },
+                )
+                if hasattr(db, "commit"):
+                    db.commit()
+                # text() statements do not expose inserted_primary_key; the
+                # de-duplication query below is the authoritative lookup.
+                if eid is not None:
+                    row = db.execute(
+                        text(
+                            "SELECT id FROM usage_records WHERE execution_id=:eid "
+                            "AND task_id IS :tid AND unit=:kind ORDER BY id DESC LIMIT 1"
+                        ),
+                        {"eid": eid, "tid": tid, "kind": kind},
+                    ).first()
+                    if row and not isinstance(record.get("id"), int):
+                        record["id"] = str(row[0])
+        except Exception as exc:
+            self.warnings.append(f"add_record failed: {type(exc).__name__}: {exc}")
+        return record
+
+    def add_reservation(self, session: Any, record: dict) -> dict:
+        record = dict(record)
+        eid = self._execution_id(record)
+        now = _now()
+        record.setdefault("id", str(uuid.uuid4()))
+        record.setdefault("created_at", now)
+        record.setdefault("updated_at", now)
+        try:
+            self._execute(
+                "INSERT INTO quota_reservations (organization_id, user_id, "
+                "execution_id, amount, status, created_at, updated_at) "
+                "VALUES (:org, :user, :eid, :amount, :status, :now, :now)",
+                org=record.get("org_id"),
+                user=record.get("user_id"),
+                eid=eid,
+                amount=float(record.get("amount_usd") or 0),
+                status=str(record.get("status") or "RESERVED"),
+                now=now,
+            )
+            if eid is not None:
+                row = self._execute(
+                    "SELECT id FROM quota_reservations WHERE execution_id=:eid "
+                    "ORDER BY id DESC LIMIT 1",
+                    eid=eid,
+                ).first()
+                if row:
+                    record["id"] = str(row[0])
+        except Exception as exc:
+            self.warnings.append(f"add_reservation failed: {type(exc).__name__}: {exc}")
+        return record
+
+    def get_reservation(self, session: Any, reservation_id: str) -> Optional[dict]:
+        try:
+            row = self._execute(
+                "SELECT * FROM quota_reservations WHERE id=:id", id=str(reservation_id)
+            ).first()
+        except Exception as exc:
+            self.warnings.append(f"get_reservation failed: {type(exc).__name__}: {exc}")
+            return None
+        return self._decode(row) if row else None
+
+    def update_reservation(self, session: Any, reservation_id: str, patch: dict) -> dict:
+        values: dict[str, Any] = {}
+        if "status" in patch:
+            values["status"] = str(patch["status"])
+        if "amount_usd" in patch:
+            values["amount"] = float(patch["amount_usd"] or 0)
+        if "actual_cost_usd" in patch:
+            values["amount"] = float(patch["actual_cost_usd"] or 0)
+        values["updated_at"] = _now()
+        assignments = ", ".join(f"{key}=:{key}" for key in values)
+        try:
+            self._execute(
+                f"UPDATE quota_reservations SET {assignments} WHERE id=:id",
+                id=str(reservation_id),
+                **values,
+            )
+        except Exception as exc:
+            self.warnings.append(f"update_reservation failed: {type(exc).__name__}: {exc}")
+        updated = self.get_reservation(session, reservation_id)
+        if updated is None:
+            from app.services.usage import UsageError
+
+            raise UsageError(f"Unknown reservation: {reservation_id}")
+        return updated
+
+    def list_records(self, session: Any, filters: Optional[dict] = None) -> list[dict]:
+        columns = {
+            "org_id": "organization_id",
+            "user_id": "user_id",
+            "execution_id": "execution_id",
+            "provider": "provider_id",
+            "model_id": "model_id",
+            "kind": "unit",
+            "session_id": "execution_id",
+        }
+        clauses: list[str] = []
+        params: dict[str, Any] = {}
+        for key, value in (filters or {}).items():
+            if value is None or key not in columns:
+                continue
+            clauses.append(f"{columns[key]}=:{key}")
+            params[key] = value
+        where = " WHERE " + " AND ".join(clauses) if clauses else ""
+        try:
+            rows = self._execute("SELECT * FROM usage_records" + where, **params).fetchall()
+        except Exception as exc:
+            self.warnings.append(f"list_records failed: {type(exc).__name__}: {exc}")
+            return []
+        out = []
+        for row in rows:
+            data = dict(row._mapping) if hasattr(row, "_mapping") else dict(row)
+            data.setdefault("cost_usd", data.get("cost_estimate"))
+            data.setdefault("total_tokens", int(data.get("input_tokens") or 0) + int(data.get("output_tokens") or 0))
+            out.append(data)
+        return out
+
+    def list_reservations(self, session: Any, filters: Optional[dict] = None) -> list[dict]:
+        columns = {
+            "org_id": "organization_id",
+            "user_id": "user_id",
+            "execution_id": "execution_id",
+        }
+        clauses: list[str] = []
+        params: dict[str, Any] = {}
+        for key, value in (filters or {}).items():
+            if value is None or key not in columns:
+                continue
+            clauses.append(f"{columns[key]}=:{key}")
+            params[key] = value
+        where = " WHERE " + " AND ".join(clauses) if clauses else ""
+        try:
+            rows = self._execute("SELECT * FROM quota_reservations" + where, **params).fetchall()
+        except Exception as exc:
+            self.warnings.append(f"list_reservations failed: {type(exc).__name__}: {exc}")
+            return []
+        return [self._decode(row) for row in rows]
+
+
+# ---------------------------------------------------------------------------
+# Worker configuration / implementation
+# ---------------------------------------------------------------------------
 
 
 @dataclass
@@ -484,16 +982,32 @@ class WorkerConfig:
     poll_interval_s: float = 0.5
     batch_size: int = 5
     stale_after_s: float = 120.0
+    provider_timeout_s: float = 30.0
+    max_duration_s: float = 600.0
 
     def __post_init__(self) -> None:
         self.poll_interval_s = max(0.01, float(self.poll_interval_s))
         self.batch_size = max(1, min(int(self.batch_size), 50))
         self.stale_after_s = max(1.0, float(self.stale_after_s))
+        self.provider_timeout_s = max(0.001, float(self.provider_timeout_s))
+        self.max_duration_s = max(0.1, float(self.max_duration_s))
 
 
-# ---------------------------------------------------------------------------
-# Worker
-# ---------------------------------------------------------------------------
+def _default_mock_chat_fn(provider: Any, timeout_s: float):
+    """Wrap a provider adapter in the orchestrator's ``chat_fn`` contract."""
+
+    async def chat_fn(task: Any, model_id: Any, messages: Any) -> Any:
+        from ..services.providers.base import ChatRequest
+
+        request = ChatRequest(
+            messages=list(messages), model=str(model_id or "mock-echo")
+        )
+        call = provider.chat(request)
+        if timeout_s and timeout_s > 0:
+            call = asyncio.wait_for(call, timeout=float(timeout_s))
+        return await call
+
+    return chat_fn
 
 
 class ExecutionWorker:
@@ -510,17 +1024,39 @@ class ExecutionWorker:
         planner: Optional[Callable[..., Any]] = None,
         router: Optional[Callable[..., Any]] = None,
         validator: Optional[Callable[..., Any]] = None,
+        chat_fn: Optional[Callable[..., Any]] = None,
+        provider: Optional[Any] = None,
     ) -> None:
         if store is None and db_session_factory is None:
             raise WorkerError("Provide a store or a db_session_factory")
+        from ..services.providers.mock_provider import MockProvider
+
         self.db_session_factory = db_session_factory
-        self.orchestrator = orchestrator
         self.store = store or SqlAlchemyExecutionStore(db_session_factory)
         self.config = config or WorkerConfig()
         self.analyzer = analyzer
         self.planner = planner
         self.router = router
         self.validator = validator
+        self.provider = provider or MockProvider()
+        self.chat_fn = chat_fn or _default_mock_chat_fn(
+            self.provider, self.config.provider_timeout_s
+        )
+        if orchestrator is None:
+            from ..services.usage import InMemoryUsageStore, UsageTracker
+
+            usage_store = (
+                SqlAlchemyUsageBridge(self.store.session_factory)
+                if hasattr(self.store, "session_factory")
+                else InMemoryUsageStore()
+            )
+            orchestrator = AgentOrchestrator(
+                chat_fn=self.chat_fn,
+                usage=UsageTracker(store=usage_store),
+                validator=validator,
+                max_duration_s=self.config.max_duration_s,
+            )
+        self.orchestrator = orchestrator
         self.stop_requested = False
 
     # -- discovery / claim ---------------------------------------------------
@@ -541,12 +1077,6 @@ class ExecutionWorker:
                 updated = dict(record)
                 updated["job_token"] = new_token
                 updated["status"] = "ANALYZING"
-                self.store.add_event(
-                    execution_id,
-                    new_token,
-                    "CLAIMED",
-                    {"worker_id": self.config.worker_id, "job_token": new_token},
-                )
                 claimed.append(updated)
         return claimed
 
@@ -622,122 +1152,278 @@ class ExecutionWorker:
 
         return handler
 
+    def _make_usage(self, record: dict):
+        from ..services.usage import InMemoryUsageStore, UsageTracker
+
+        execution_id = str(record.get("id"))
+        if hasattr(self.store, "session_factory"):
+            bridge: Any = SqlAlchemyUsageBridge(self.store.session_factory)
+        else:
+            bridge = InMemoryUsageStore()
+        tracker = UsageTracker(store=bridge, session_id=execution_id)
+        return tracker, bridge, execution_id
+
+    def _persist_tasks(self, execution_id: Any, tasks: Sequence[dict]) -> None:
+        from sqlalchemy import text
+
+        if not hasattr(self.store, "session_factory"):
+            return
+        with self.store._session() as db:
+            for index, task in enumerate(tasks):
+                task_id = str(_field(task, "id", "task_id", default=f"t{index + 1}"))
+                spec: dict[str, Any] = {
+                    "role": _field(task, "role", default="agent"),
+                    "task": _field(task, "task", "description", default=""),
+                    "depends_on": list(_field(task, "depends_on", "dependencies", default=[]) or []),
+                    "max_retries": int(_field(task, "max_retries", default=0) or 0),
+                    "model_id": _field(task, "model_id", default=None),
+                    "alternate_models": list(_field(task, "alternate_models", default=[]) or []),
+                    "estimated_cost_usd": float(_field(task, "estimated_cost_usd", default=0) or 0),
+                }
+                db.execute(
+                    text(
+                        "INSERT INTO execution_tasks (execution_id, name, description, "
+                        "status, input, output, order_index, created_at, updated_at) "
+                        "VALUES (:eid, :name, :description, 'QUEUED', :input, :output, "
+                        ":idx, :now, :now)"
+                    ),
+                    {
+                        "eid": str(execution_id),
+                        "name": task_id,
+                        "description": str(spec["task"])[:4000],
+                        "input": _json(spec),
+                        "output": _json({"state": "QUEUED"}),
+                        "idx": index,
+                        "now": _now(),
+                    },
+                )
+            db.commit()
+
+    def _default_validator(self, result: Any) -> dict:
+        runs = _field(result, "runs", default=[]) or []
+        failures = [
+            f"{_field(run, 'task_id', default='?')}: {_field(run, 'error', default='failed')}"
+            for run in runs
+            if _value(_field(run, "state", default="")) not in ("COMPLETED", "")
+        ]
+        return {
+            "valid": not failures and _value(_field(result, "status", default="")) != "FAILED",
+            "failures": failures,
+            "checks": ["all_agents_terminal"],
+        }
+
+    def _settle_reservation(
+        self, tracker: Any, reservation: Optional[dict], final: str, result: Any
+    ) -> None:
+        if not reservation or tracker is None:
+            return
+        rid = reservation.get("id")
+        if not rid:
+            return
+        cost = float(_field(result, "total_cost_usd", default=0) or 0)
+        tokens = int(_field(result, "total_tokens", default=0) or 0)
+        try:
+            if final == "CANCELLED":
+                tracker.store.update_reservation(None, rid, {"status": "RELEASED"})
+            else:
+                tracker.reconcile(
+                    rid, actual_tokens=tokens, actual_cost_usd=cost, session=None
+                )
+        except Exception as exc:
+            self.store.add_event(
+                result.get("execution_id") if isinstance(result, dict) else None,
+                None,
+                "USAGE_RECONCILIATION_ERROR",
+                {"error": f"{type(exc).__name__}: {exc}"},
+            )
+
     async def _run_execution(self, record: dict) -> str:
         execution_id = record.get("id")
         token = record.get("job_token")
-        checkpoints = self.store.get_checkpoints(execution_id) or {}
-        source = self._payload(record)
-        prompt = str(
-            record.get("prompt")
-            or _field(source, "prompt", "task", "request", default="")
-            or ""
-        )
-        context = dict(_field(record, "plan", default={}) or {})
+        store = self.store
         cancel_event = asyncio.Event()
         progress = self._progress_handler(record, cancel_event)
-        cancel_check = lambda: self._is_cancelled(record) or cancel_event.is_set()
 
+        def cancel_check() -> bool:
+            return self._is_cancelled(record) or cancel_event.is_set()
+
+        tasks = store.get_tasks(execution_id) or []
+        has_plan = bool(tasks)
+        tracker: Any = None
+        reservation: Optional[dict] = None
+        result_dict: dict = {}
+        prompt = str(record.get("prompt") or "")
         try:
-            if not self._transition(
-                record, "ANALYZING", {"prompt_preview": prompt[:500]}
-            ):
-                return "CANCELLED"
-            analysis = await _call_hook(
-                self.analyzer, prompt, context
-            ) or {"prompt": prompt, "context": context}
-            analysis = _as_dict(analysis)
-            if self._is_cancelled(record):
+            if not has_plan:
+                if not self._transition(
+                    record, "ANALYZING", {"prompt_preview": prompt[:500]}
+                ):
+                    return "CANCELLED"
+                analysis = _as_dict(
+                    await _call_hook(self.analyzer, prompt, {}) or {"prompt": prompt}
+                )
+                store.add_event(execution_id, token, "ANALYSIS", analysis)
+                if cancel_check():
+                    return self._finalize(record, "CANCELLED", {"reason": "cancelled"})
+                if not self._transition(
+                    record, "PLANNING", {"analysis_keys": sorted(analysis)}
+                ):
+                    return "CANCELLED"
+                plan = _as_dict(await _call_hook(self.planner, analysis) or {})
+                tasks = self._extract_tasks(plan, record, prompt)
+                self._persist_tasks(execution_id, tasks)
+                store.add_event(
+                    execution_id,
+                    token,
+                    "PLAN",
+                    {"task_ids": [_field(t, "id", default="") for t in tasks]},
+                )
+                if cancel_check():
+                    return self._finalize(record, "CANCELLED", {"reason": "cancelled"})
+                if not self._transition(record, "ROUTING", {"task_count": len(tasks)}):
+                    return "CANCELLED"
+                budget = record.get("budget")
+                decision = _as_dict(
+                    await _call_hook(self.router, analysis, tasks, None, budget) or {}
+                )
+                store.add_event(execution_id, token, "ROUTE_DECISION", decision)
+
+            if cancel_check():
                 return self._finalize(record, "CANCELLED", {"reason": "cancelled"})
 
-            if not self._transition(
-                record, "PLANNING", {"analysis_keys": sorted(analysis)}
-            ):
-                return "CANCELLED"
-            plan = _as_dict(await _call_hook(self.planner, analysis) or {})
-            tasks = self._extract_tasks(plan, record, prompt)
-            if self._is_cancelled(record):
-                return self._finalize(record, "CANCELLED", {"reason": "cancelled"})
+            decision = store.get_routing_decision(execution_id) or {}
+            mode = _value(_field(decision, "mode", "execution_mode", default=None)) or _value(
+                record.get("mode")
+            ) or SINGLE
+            model_id = _field(decision, "model_id", "selected_model_id", default=None)
+            budget = record.get("budget")
+            candidates = list(_field(decision, "candidates", default=[]) or [])
+
+            tracker, _bridge, _sid = self._make_usage(record)
+            reserve_amount = float(budget) if budget is not None else 0.05
+            already_settled = False
+            try:
+                existing = tracker.store.list_reservations(
+                    None, {"execution_id": execution_id}
+                )
+            except Exception:
+                existing = []
+            if existing:
+                # Same job token replayed: never reserve or bill twice.
+                reservation = existing[-1]
+                already_settled = _value(reservation.get("status")) in (
+                    "RECONCILED", "RELEASED"
+                )
+                if already_settled:
+                    reservation = None  # settlement already happened; no new charge
+            else:
+                try:
+                    reservation = tracker.reserve(
+                        session=None,
+                        org_id=record.get("organization_id"),
+                        user_id=record.get("user_id"),
+                        amount_usd=reserve_amount,
+                        session_id=str(execution_id),
+                        provider="mock",
+                        model_id=str(model_id) if model_id else None,
+                        check_limits=False,
+                        metadata={"execution_id": str(execution_id), "mode": mode},
+                    )
+                except Exception as exc:
+                    store.add_event(
+                        execution_id, token, "USAGE_RESERVATION_ERROR",
+                        {"error": f"{type(exc).__name__}: {exc}"},
+                    )
 
             if not self._transition(
-                record, "ROUTING", {"task_count": len(tasks)}
-            ):
-                return "CANCELLED"
-            policy = _field(source, "policy", "optimization_profile", default=None)
-            budget = _field(source, "budget", default=None)
-            if budget is None:
-                budget = _field(record, "budget", default=None)
-            decision = _as_dict(
-                await _call_hook(self.router, analysis, tasks, policy, budget) or {}
-            )
-            mode = _value(_field(decision, "mode", "execution_mode", default=None)) or SINGLE
-            model_id = _field(decision, "model_id", "model", default=None)
-            tier = _field(decision, "tier", "entitlement_tier", default=None)
-            budget = _field(decision, "budget", default=budget)
-            escalation = (
-                _field(decision, "escalation_callback", "router", default=None)
-                or self.router
-            )
-
-            if not self._transition(
-                record, "RUNNING",
+                record,
+                "RUNNING",
                 {"mode": mode, "model_id": model_id, "task_count": len(tasks)},
             ):
-                return "CANCELLED"
-            if self.orchestrator is None:
-                raise WorkerError("orchestrator is required to RUN an execution")
+                final = "CANCELLED"
+                self._settle_reservation(tracker, reservation, final, {})
+                return self._finalize(record, final, {"reason": "cancelled"})
+
+            def escalation_cb(task: Any, reason: str, info: dict) -> Optional[str]:
+                current = info.get("current_model_id") if isinstance(info, dict) else None
+                for candidate in candidates:
+                    picked = _field(candidate, "model_id", "model", default=None)
+                    if picked and str(picked) != str(current):
+                        return str(picked)
+                return None
+
+            escalation = escalation_cb if candidates else self.router
+            validator = self.validator or self._default_validator
             result = await self.orchestrator.dispatch(
                 mode,
                 tasks,
-                budget=budget,
-                tier=tier,
+                budget={"max_cost_usd": float(budget)} if budget is not None else None,
                 model_id=model_id,
                 router=escalation if mode == MULTI_MODEL_MULTI or model_id is None else None,
+                escalation_callback=escalation if candidates else None,
                 progress_callback=progress,
                 context={
-                    "checkpoints": checkpoints,
+                    "checkpoints": store.get_checkpoints(execution_id),
                     "cancel_event": cancel_event,
                     "cancel_check": cancel_check,
                     "prompt": prompt,
-                    "org_id": record.get("org_id"),
+                    "org_id": record.get("organization_id"),
                     "user_id": record.get("user_id"),
-                    "provider": record.get("provider"),
-                    "session_id": execution_id,
+                    "provider": "mock",
+                    "session_id": str(execution_id),
                     "db_session": None,
+                    "execution_id": str(execution_id),
                 },
             )
-            if self._is_cancelled(record) or cancel_event.is_set():
-                return self._finalize(record, "CANCELLED", {"reason": "cancelled during run"})
+            if cancel_check():
+                final = "CANCELLED"
+                self._settle_reservation(tracker, reservation, final, result)
+                return self._finalize(
+                    record, final, {"reason": "cancelled during run"}, result=_as_dict(result)
+                )
+
             if not self._transition(
-                record, "VALIDATING", {"status": getattr(result, "status", None)}
+                record, "VALIDATING", {"status": _value(_field(result, "status", default=""))}
             ):
-                return "CANCELLED"
-            validation = await _call_hook(self.validator, result)
+                final = "CANCELLED"
+                self._settle_reservation(tracker, reservation, final, result)
+                return self._finalize(record, final, {"reason": "cancelled"})
+
+            validation = await _call_hook(validator, result) if self.validator else validator(result)
             ok = _validation_ok(validation, result)
-            final = "COMPLETED" if ok else "FAILED"
+            run_status = _value(_field(result, "status", default="COMPLETED"))
+            final = "COMPLETED" if ok and run_status != "FAILED" else "FAILED"
+            error = None if final == "COMPLETED" else (
+                _result_error(result)
+                or ("validation failed" if not ok else "orchestration failed")
+            )
             payload = {
-                "status": getattr(result, "status", None),
-                "duration_s": getattr(result, "duration_s", None),
-                "total_cost_usd": getattr(result, "total_cost_usd", None),
+                "status": run_status,
+                "duration_s": _field(result, "duration_s", default=None),
+                "total_cost_usd": _field(result, "total_cost_usd", default=None),
             }
             if validation is not None:
                 payload["validation"] = _as_dict(validation)
+            result_dict = _as_dict(result)
+            self._settle_reservation(tracker, reservation, final, result)
             return self._finalize(
-                record, final, payload,
-                result=_as_dict(result),
-                error=None if ok else "validation failed",
+                record, final, payload, result=result_dict, error=error
             )
         except ExecutionCancelled:
+            self._settle_reservation(tracker, reservation, "CANCELLED", result_dict)
             return self._finalize(record, "CANCELLED", {"reason": "cancelled"})
         except asyncio.CancelledError:
             raise
         except Exception as exc:
             error = f"{type(exc).__name__}: {exc}"
-            self.store.add_event(
-                execution_id, token, "EXECUTION_ERROR", {"error": error}
-            )
             if self._is_cancelled(record):
-                return self._finalize(record, "CANCELLED", {"reason": "cancelled"})
-            return self._finalize(record, "FAILED", {"error": error}, error=error)
+                final = "CANCELLED"
+                self._settle_reservation(tracker, reservation, final, result_dict)
+                return self._finalize(record, final, {"reason": "cancelled"}, error=error)
+            self._settle_reservation(tracker, reservation, "FAILED", result_dict)
+            return self._finalize(
+                record, "FAILED", {"error": error}, error=error
+            )
 
     def _finalize(
         self,
@@ -753,12 +1439,40 @@ class ExecutionWorker:
             patch["result"] = result
         if error is not None:
             patch["error"] = error
+        if isinstance(result, Mapping):
+            cost = _field(result, "total_cost_usd", default=None)
+            if cost is not None:
+                patch["total_cost"] = float(cost or 0)
         self.store.set_status(
             record.get("id"), record.get("job_token"), status, patch
         )
         self.store.add_event(
             record.get("id"), record.get("job_token"), status, payload or {}
         )
+        if status == "FAILED" and error:
+            self.store.add_event(
+                record.get("id"),
+                record.get("job_token"),
+                "EXECUTION_ERROR",
+                {"error": error},
+            )
+        if status == "COMPLETED" and result is not None:
+            outputs = _field(result, "outputs", default={}) or {}
+            content = "\n\n".join(
+                f"## {task_id}\n{output}" for task_id, output in outputs.items()
+            ) or str(_field(result, "artifacts", default={}) or "")
+            name = f"deliverable-{record.get('id')}.md"
+            if not self.store.has_artifact(record.get("id"), name):
+                self.store.add_artifact(
+                    record.get("id"),
+                    name,
+                    {
+                        "content": content,
+                        "kind": "deliverable",
+                        "uri": f"execution://{record.get('id')}/{name}",
+                        "content_type": "text/markdown",
+                    },
+                )
         return status
 
     @staticmethod
@@ -771,7 +1485,7 @@ class ExecutionWorker:
 
     @staticmethod
     def _extract_tasks(plan: Mapping[str, Any], record: Mapping[str, Any], prompt: str) -> list:
-        for source in (plan, record, SqlAlchemyExecutionStore._decode(record)):
+        for source in (plan, record):
             for key in ("tasks", "nodes", "items", "task_list"):
                 tasks = source.get(key)
                 if isinstance(tasks, (list, tuple)) and tasks:
@@ -789,7 +1503,9 @@ class ExecutionWorker:
         except RuntimeError:
             pass
         else:
-            raise RuntimeError("run_once() cannot be called inside an event loop; use run_once_async()")
+            raise RuntimeError(
+                "run_once() cannot be called inside an event loop; use run_once_async()"
+            )
         claimed = self.poll_db_for_queued()
         for record in claimed:
             asyncio.run(self._run_execution(record))
@@ -800,6 +1516,21 @@ class ExecutionWorker:
         for record in claimed:
             await self._run_execution(record)
         return len(claimed)
+
+    def run_by_id(self, execution_id: Any) -> bool:
+        """Claim one specific execution (API dev endpoint)."""
+        record = self.store.get(execution_id)
+        if not record or _value(record.get("status")) != "QUEUED":
+            return False
+        expected = record.get("job_token")
+        new_token = str(uuid.uuid4())
+        if not self.store.claim(execution_id, expected, new_token, self.config.worker_id):
+            return False
+        record["job_token"] = new_token
+        record["status"] = "ANALYZING"
+        record["tasks"] = self.store.get_tasks(execution_id)
+        asyncio.run(self._run_execution(record))
+        return True
 
     def loop_forever(self, *, recover_on_start: bool = True) -> None:
         """In-process polling loop. Ctrl-C / stop_requested exits cleanly."""
@@ -820,23 +1551,18 @@ class ExecutionWorker:
 
 
 def poll_db_for_queued(
-    store: Any,
-    *,
-    worker_id: Optional[str] = None,
-    limit: int = 5,
+    store: Any, *, worker_id: Optional[str] = None, limit: int = 5
 ) -> list[dict]:
     """Claim QUEUED executions using a CAS on ``job_token``."""
     worker = ExecutionWorker(
-        store=store, config=WorkerConfig(worker_id=worker_id or "worker-poll", batch_size=limit)
+        store=store,
+        config=WorkerConfig(worker_id=worker_id or "worker-poll", batch_size=limit),
     )
     return worker.poll_db_for_queued(limit)
 
 
 def recovery_on_startup(
-    store: Any,
-    *,
-    worker_id: Optional[str] = None,
-    stale_after_s: float = 120.0,
+    store: Any, *, worker_id: Optional[str] = None, stale_after_s: float = 120.0
 ) -> list[str]:
     """Requeue orphaned RUNNING/in-flight executions -> QUEUED."""
     worker = ExecutionWorker(
@@ -875,48 +1601,6 @@ def loop_forever(
     ).loop_forever(recover_on_start=recover_on_start)
 
 
-def _field(obj: Any, *names: str, default: Any = None) -> Any:
-    if obj is None:
-        return default
-    if isinstance(obj, Mapping):
-        for name in names:
-            if name in obj:
-                return obj[name]
-        return default
-    for name in names:
-        if hasattr(obj, name):
-            return getattr(obj, name)
-    return default
-
-
-def _as_dict(value: Any) -> dict:
-    if value is None:
-        return {}
-    if isinstance(value, Mapping):
-        return dict(value)
-    if hasattr(value, "model_dump"):
-        return dict(value.model_dump())
-    if hasattr(value, "to_dict"):
-        return dict(value.to_dict())
-    if hasattr(value, "__dict__"):
-        return {
-            k: v
-            for k, v in vars(value).items()
-            if not k.startswith("_") and not callable(v)
-        }
-    return {"value": value}
-
-
-def _validation_ok(validation: Any, result: Any) -> bool:
-    if validation is None:
-        status = _value(_field(result, "status", default="COMPLETED"))
-        return status != "FAILED"
-    if isinstance(validation, bool):
-        return validation
-    valid = _field(validation, "valid", "ok", "passed", default=True)
-    return bool(valid)
-
-
 # Friendly aliases for callers with different naming conventions.
 Worker = ExecutionWorker
 ExecutionRunner = ExecutionWorker
@@ -930,9 +1614,11 @@ __all__ = [
     "WorkerConfig",
     "InMemoryExecutionStore",
     "SqlAlchemyExecutionStore",
+    "SqlAlchemyUsageBridge",
     "WorkerError",
     "IN_FLIGHT_STATUSES",
     "LIFECYCLE",
+    "TERMINAL_STATUSES",
     "poll_db_for_queued",
     "recovery_on_startup",
     "run_once",

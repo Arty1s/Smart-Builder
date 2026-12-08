@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import HttpUrl
 from sqlalchemy.orm import Session
 
+from app.api._tenant import get_execution as get_tenant_execution, primary_org_id, user_org_ids
 from app.core.deps import apply_tenant_scope, get_current_user, get_db, require_admin
 from app.models import (
     CompetitorPrice,
@@ -37,11 +38,7 @@ router = APIRouter(tags=["cost-intelligence"])
 # Helpers
 # ---------------------------------------------------------------------------
 def _get_execution(db: Session, exec_id: int, user: Any) -> Execution:
-    q = apply_tenant_scope(db.query(Execution).filter(Execution.id == exec_id), Execution, user)
-    obj = q.first()
-    if not obj:
-        raise HTTPException(status_code=404, detail="Execution not found")
-    return obj
+    return get_tenant_execution(db, exec_id, user)
 
 
 def _to_str_url(value: Any) -> str | None:
@@ -461,11 +458,11 @@ def _build_efficiency_report(execution_id: int, user: Any, db: Session) -> Effic
 
 
 def _get_or_build_report(execution_id: int, user: Any, db: Session) -> EfficiencyReport:
+    # verify ownership first (404 for cross-tenant) before any report lookup
+    _get_execution(db, execution_id, user)
     report = db.query(EfficiencyReport).filter(EfficiencyReport.execution_id == execution_id).first()
     if report is not None:
         return report
-    # ensure execution exists (404)
-    _get_execution(db, execution_id, user)
     return _build_efficiency_report(execution_id, user, db)
 
 
@@ -501,9 +498,8 @@ def monthly_report(
     user=Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    org_id = getattr(user, "organization_id", None)
+    org_id = primary_org_id(db, user)
     if org_id is None:
-        # fall back to user-level; monthly report requires org, so 404 if none
         raise HTTPException(status_code=404, detail="No data")
 
     start, end = _month_bounds(month)

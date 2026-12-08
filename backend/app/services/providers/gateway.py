@@ -23,9 +23,15 @@ from .base import (
     ProviderModel,
     ProviderTimeoutError,
     UsageRecord,
+    redact,
 )
 from .mock_provider import MockProvider
-from .opencode import OpenCodeAdapter
+from .opencode import (
+    BLOCKER_MESSAGE,
+    DEFAULT_MAX_TOKENS,
+    OpenCodeAdapter,
+    read_env_config,
+)
 from .openai_compatible import OpenAICompatibleAdapter
 
 __all__ = ["ProviderConfig", "ProviderGateway"]
@@ -73,7 +79,8 @@ class ProviderConfig:
                 continue
             if key in {"timeout", "max_retries", "allowed_hosts", "allow_private_hosts",
                        "api_key_env", "cli_orchestration", "inference_api", "client", "sleep_fn",
-                       "echo_prefix", "latency_ms", "models", "backoff_base"}:
+                       "echo_prefix", "latency_ms", "models", "backoff_base", "models_path",
+                       "max_tokens_cap", "max_budget_usd", "require_key"}:
                 options[key] = value
         return cls(
             provider_id=str(data.get("provider_id") or data.get("id") or provider_id),
@@ -84,6 +91,15 @@ class ProviderConfig:
             fallback_provider_ids=list(data.get("fallback_provider_ids") or data.get("fallback_chain") or []),
             enabled=bool(data.get("enabled", data.get("is_enabled", True))),
             options=options,
+        )
+
+    def __repr__(self) -> str:
+        """Never render a plaintext credential (also protects gateway repr)."""
+        return (
+            f"<ProviderConfig provider_id={self.provider_id!r} type={self.type!r} "
+            f"api_key={redact(self.api_key)} "
+            f"encrypted_api_key={redact(self.encrypted_api_key)} "
+            f"fallback_provider_ids={self.fallback_provider_ids!r} enabled={self.enabled}>"
         )
 
 
@@ -133,6 +149,50 @@ class ProviderGateway:
                 else ProviderConfig.from_mapping(provider_id, raw_config)
             )
             self.register_provider(config)
+
+    @classmethod
+    def from_env(
+        cls,
+        *,
+        usage_callback: UsageCallback | None = None,
+        require_key: bool = True,
+    ) -> "ProviderGateway":
+        """Build the real OpenCode provider plus a mock 5xx fallback from env.
+
+        Only ``OPENCODE_BASE_URL``, ``OPENCODE_API_KEY``, ``OPENCODE_TIMEOUT_S``
+        and ``OPENCODE_MAX_BUDGET_USD`` are consulted.  With no key the default
+        ``require_key=True`` raises :class:`ProviderError` carrying the exact
+        BLOCKER message instead of making an anonymous network call.
+        """
+        env = read_env_config()
+        if require_key and not env.api_key:
+            raise ProviderError(BLOCKER_MESSAGE)
+        primary = ProviderConfig(
+            provider_id="opencode",
+            type="opencode",
+            base_url=env.base_url,
+            api_key=env.api_key,
+            fallback_provider_ids=["mock"],
+            options={
+                "timeout": env.timeout_s,
+                "models_path": env.models_path,
+                "max_tokens_cap": DEFAULT_MAX_TOKENS,
+                "max_budget_usd": env.max_budget_usd,
+                "cli_orchestration": False,
+                "inference_api": True,
+            },
+        )
+        fallback = ProviderConfig(
+            provider_id="mock",
+            type="mock",
+            # Deterministic, explicitly flagged as mock in all responses.
+            options={"echo_prefix": "mock fallback echo:"},
+        )
+        return cls(
+            configs={"opencode": primary, "mock": fallback},
+            usage_callback=usage_callback,
+            default_timeout=env.timeout_s,
+        )
 
     @property
     def providers(self) -> tuple[str, ...]:

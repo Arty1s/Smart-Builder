@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import hashlib
 import json
+import secrets
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import bcrypt
 from cryptography.fernet import Fernet
+from fastapi import Response
 from jose import JWTError, jwt
 
 from app.core.config import settings
@@ -124,3 +127,68 @@ def redact(value: Any) -> str:
     if value is None:
         return "<unset>"
     return "***"
+
+
+# ---------------------------------------------------------------------------
+# Opaque refresh tokens and cookie transport
+# ---------------------------------------------------------------------------
+def generate_refresh_token(nbytes: int = 48) -> str:
+    """Return a high-entropy opaque token (URL-safe, never a JWT)."""
+    return secrets.token_urlsafe(nbytes)
+
+
+def new_csrf_token() -> str:
+    """Return a double-submit CSRF cookie value."""
+    return secrets.token_urlsafe(32)
+
+
+def hash_refresh_token(raw_token: str) -> str:
+    """SHA-256 of the raw refresh token — the only form stored at rest."""
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
+def _cookie_kwargs(max_age: int) -> dict:
+    return {
+        "path": "/",
+        "max_age": max_age,
+        "secure": settings.cookie_secure,
+        "httponly": True,
+        "samesite": settings.COOKIE_SAMESITE,
+    }
+
+
+def set_access_cookie(response: Response, token: str) -> None:
+    """Attach the access JWT as an HttpOnly cookie (Bearer body also retained)."""
+    response.set_cookie(
+        key=settings.ACCESS_TOKEN_COOKIE,
+        value=token,
+        **_cookie_kwargs(max(1, int(settings.ACCESS_TOKEN_EXPIRE_MINUTES) * 60)),
+    )
+
+
+def set_refresh_cookie(response: Response, token: str) -> None:
+    """Attach the opaque refresh token as an HttpOnly cookie."""
+    response.set_cookie(
+        key=settings.REFRESH_TOKEN_COOKIE,
+        value=token,
+        **_cookie_kwargs(max(1, int(settings.REFRESH_TOKEN_TTL_DAYS) * 86400)),
+    )
+
+
+def set_csrf_cookie(response: Response, token: str) -> None:
+    """Attach the readable double-submit CSRF cookie (never a secret token)."""
+    response.set_cookie(
+        key=settings.CSRF_COOKIE,
+        value=token,
+        path="/",
+        max_age=max(1, int(settings.REFRESH_TOKEN_TTL_DAYS) * 86400),
+        secure=settings.cookie_secure,
+        httponly=False,
+        samesite=settings.COOKIE_SAMESITE,
+    )
+
+
+def clear_auth_cookies(response: Response) -> None:
+    """Expire all authentication cookies on logout."""
+    for name in (settings.ACCESS_TOKEN_COOKIE, settings.REFRESH_TOKEN_COOKIE, settings.CSRF_COOKIE):
+        response.delete_cookie(key=name, path="/")

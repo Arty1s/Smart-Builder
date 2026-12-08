@@ -1063,20 +1063,45 @@ class AgentOrchestrator:
 
     @staticmethod
     def _extract_usage(response: Any) -> tuple[float, int, int]:
+        """Read usage from dicts, pydantic models and plain provider objects.
+
+        Provider adapters (including MockProvider) expose token counts directly
+        on the response object without a nested ``usage`` mapping. Those fields
+        are part of the provider contract and must be accounted for, otherwise a
+        successful chat would be billed as zero tokens.
+        """
+        direct_cost: Any = None
+        direct_input: Any = None
+        direct_output: Any = None
+        direct_cached: Any = None
         if hasattr(response, "model_dump"):
             response = response.model_dump()
-        usage: Any = None
         if isinstance(response, Mapping):
             usage = response.get("usage") or response.get("meta") or {}
             direct_cost = _field(
                 response, "cost_usd", "total_cost_usd", "cost", default=None
             )
+            direct_input = _field(response, "input_tokens", "prompt_tokens", default=None)
+            direct_output = _field(
+                response, "output_tokens", "completion_tokens", default=None
+            )
+            direct_cached = _field(response, "cached_tokens", default=None)
         else:
             usage = getattr(response, "usage", None) or getattr(response, "meta", None) or {}
             direct_cost = getattr(response, "cost_usd", None)
+            direct_input = getattr(response, "input_tokens", None)
+            direct_output = getattr(response, "output_tokens", None)
+            direct_cached = getattr(response, "cached_tokens", None)
         cost = _field(usage, "cost_usd", "total_cost", "cost", default=direct_cost)
-        input_tokens = _field(usage, "input_tokens", "prompt_tokens", default=0) or 0
-        output_tokens = _field(usage, "output_tokens", "completion_tokens", default=0) or 0
+        input_tokens = _field(
+            usage, "input_tokens", "prompt_tokens", default=direct_input
+        ) or 0
+        output_tokens = _field(
+            usage, "output_tokens", "completion_tokens", default=direct_output
+        ) or 0
+        # Cached tokens are accounted for in the usage record by callers that
+        # expose them; keep them here for completeness of the extracted tuple.
+        _field(usage, "cached_tokens", default=direct_cached)
         try:
             return float(cost or 0), int(input_tokens), int(output_tokens)
         except (TypeError, ValueError):

@@ -3,7 +3,15 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.core.deps import apply_tenant_scope, get_current_user, get_db
+from app.api._tenant import (
+    get_project,
+    get_workspace,
+    primary_org_id,
+    resolve_org_id,
+    scope_query_orgs,
+    user_org_ids,
+)
+from app.core.deps import get_current_user, get_db
 from app.models import Project, Workspace
 from app.schemas.project import (
     ProjectCreate,
@@ -17,25 +25,17 @@ from app.schemas.project import (
 router = APIRouter(prefix="/projects", tags=["projects"])
 
 
-def _get_project(db, project_id, user):
-    q = db.query(Project).filter(Project.id == project_id)
-    q = apply_tenant_scope(q, Project, user)
-    obj = q.first()
-    if not obj:
-        raise HTTPException(status_code=404, detail="Project not found")
-    return obj
-
-
 @router.get("", response_model=list[ProjectRead])
 def list_projects(user=Depends(get_current_user), db: Session = Depends(get_db)):
+    orgs = user_org_ids(db, user)
     q = db.query(Project)
-    q = apply_tenant_scope(q, Project, user)
+    q = scope_query_orgs(q, Project, orgs)
     return q.order_by(Project.id.desc()).all()
 
 
 @router.post("", response_model=ProjectRead, status_code=status.HTTP_201_CREATED)
 def create_project(payload: ProjectCreate, user=Depends(get_current_user), db: Session = Depends(get_db)):
-    org_id = payload.organization_id or getattr(user, "organization_id", None)
+    org_id = resolve_org_id(db, user, payload.organization_id)
     project = Project(
         name=payload.name,
         description=payload.description,
@@ -49,13 +49,13 @@ def create_project(payload: ProjectCreate, user=Depends(get_current_user), db: S
 
 
 @router.get("/{project_id}", response_model=ProjectRead)
-def get_project(project_id: int, user=Depends(get_current_user), db: Session = Depends(get_db)):
-    return _get_project(db, project_id, user)
+def get_project_route(project_id: int, user=Depends(get_current_user), db: Session = Depends(get_db)):
+    return get_project(db, project_id, user)
 
 
 @router.patch("/{project_id}", response_model=ProjectRead)
 def update_project(project_id: int, payload: ProjectUpdate, user=Depends(get_current_user), db: Session = Depends(get_db)):
-    project = _get_project(db, project_id, user)
+    project = get_project(db, project_id, user)
     if payload.name is not None:
         project.name = payload.name
     if payload.description is not None:
@@ -67,7 +67,7 @@ def update_project(project_id: int, payload: ProjectUpdate, user=Depends(get_cur
 
 @router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_project(project_id: int, user=Depends(get_current_user), db: Session = Depends(get_db)):
-    project = _get_project(db, project_id, user)
+    project = get_project(db, project_id, user)
     db.delete(project)
     db.commit()
     return None
@@ -75,16 +75,17 @@ def delete_project(project_id: int, user=Depends(get_current_user), db: Session 
 
 @router.get("/{project_id}/workspaces", response_model=list[WorkspaceRead])
 def list_workspaces(project_id: int, user=Depends(get_current_user), db: Session = Depends(get_db)):
-    _get_project(db, project_id, user)
+    get_project(db, project_id, user)
+    orgs = user_org_ids(db, user)
     q = db.query(Workspace).filter(Workspace.project_id == project_id)
-    q = apply_tenant_scope(q, Workspace, user)
+    q = scope_query_orgs(q, Workspace, orgs)
     return q.all()
 
 
 @router.post("/{project_id}/workspaces", response_model=WorkspaceRead, status_code=status.HTTP_201_CREATED)
 def create_workspace(project_id: int, payload: WorkspaceCreate, user=Depends(get_current_user), db: Session = Depends(get_db)):
-    _get_project(db, project_id, user)
-    org_id = getattr(user, "organization_id", None)
+    project = get_project(db, project_id, user)
+    org_id = project.organization_id if project.organization_id is not None else primary_org_id(db, user)
     ws = Workspace(
         name=payload.name,
         path=payload.path,
@@ -100,11 +101,8 @@ def create_workspace(project_id: int, payload: WorkspaceCreate, user=Depends(get
 
 @router.patch("/{project_id}/workspaces/{workspace_id}", response_model=WorkspaceRead)
 def update_workspace(project_id: int, workspace_id: int, payload: WorkspaceUpdate, user=Depends(get_current_user), db: Session = Depends(get_db)):
-    _get_project(db, project_id, user)
-    ws = db.query(Workspace).filter(Workspace.id == workspace_id, Workspace.project_id == project_id).first()
-    if not ws:
-        raise HTTPException(status_code=404, detail="Workspace not found")
-    ws = apply_tenant_scope(db.query(Workspace).filter(Workspace.id == workspace_id), Workspace, user).first() or ws
+    get_project(db, project_id, user)
+    ws = get_workspace(db, workspace_id, project_id, user)
     if payload.name is not None:
         ws.name = payload.name
     if payload.path is not None:
@@ -118,10 +116,8 @@ def update_workspace(project_id: int, workspace_id: int, payload: WorkspaceUpdat
 
 @router.delete("/{project_id}/workspaces/{workspace_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_workspace(project_id: int, workspace_id: int, user=Depends(get_current_user), db: Session = Depends(get_db)):
-    _get_project(db, project_id, user)
-    ws = apply_tenant_scope(db.query(Workspace).filter(Workspace.id == workspace_id, Workspace.project_id == project_id), Workspace, user).first()
-    if not ws:
-        raise HTTPException(status_code=404, detail="Workspace not found")
+    get_project(db, project_id, user)
+    ws = get_workspace(db, workspace_id, project_id, user)
     db.delete(ws)
     db.commit()
     return None

@@ -109,6 +109,16 @@ def _as_int(value: Any) -> int | None:
         return None
 
 
+def _as_float(value: Any) -> float | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        result = float(value)
+    except (TypeError, ValueError):
+        return None
+    return result if result == result and result not in (float("inf"), float("-inf")) else None
+
+
 class OpenAICompatibleAdapter(ProviderAdapter):
     """Adapter for any provider exposing ``/chat/completions`` and ``/models``.
 
@@ -121,6 +131,9 @@ class OpenAICompatibleAdapter(ProviderAdapter):
         backoff_base: Base delay in seconds for exponential 429 backoff.
         allowed_hosts: Optional SSRF hostname allowlist.
         allow_private_hosts: Whether loopback/private hosts are accepted.
+        models_path: Path passed to ``GET /models`` (or an absolute http(s)
+            URL when a deployment publishes the list on another origin/path).
+        max_tokens_cap: Hard upper bound applied to every chat request.
         client: Optional injected ``httpx.AsyncClient`` (useful in tests).
         sleep_fn: Optional async sleep callable (useful in tests).
     """
@@ -137,6 +150,8 @@ class OpenAICompatibleAdapter(ProviderAdapter):
         backoff_base: float = DEFAULT_BACKOFF_BASE,
         allowed_hosts: Sequence[str] | None = None,
         allow_private_hosts: bool = True,
+        models_path: str = "/models",
+        max_tokens_cap: int | None = None,
         client: httpx.AsyncClient | None = None,
         sleep_fn: Callable[[float], Awaitable[None]] | None = None,
     ) -> None:
@@ -151,10 +166,18 @@ class OpenAICompatibleAdapter(ProviderAdapter):
         self.backoff_base = float(backoff_base)
         self._allowed_hosts = tuple(allowed_hosts) if allowed_hosts else None
         self._allow_private_hosts = allow_private_hosts
+        # An absolute URL is only accepted for a path explicitly configured by
+        # the caller; base_url itself is always validated above.
+        self.models_path = validate_base_url(models_path) if models_path.lower().startswith(("http://", "https://")) else models_path
+        self.max_tokens_cap = _as_int(max_tokens_cap)
+        if self.max_tokens_cap is not None and self.max_tokens_cap < 1:
+            raise ValueError("max_tokens_cap must be >= 1")
         self._injected_client = client
         self._sleep = sleep_fn or asyncio.sleep
 
     def _url(self, path: str) -> str:
+        if path.lower().startswith(("http://", "https://")):
+            return path
         return f"{self.base_url}/{path.lstrip('/')}"
 
     def _headers(self) -> dict[str, str]:
@@ -259,14 +282,35 @@ class OpenAICompatibleAdapter(ProviderAdapter):
         return input_tokens, output_tokens, cached or 0
 
     @staticmethod
-    def _build_payload(request: ChatRequest) -> dict[str, Any]:
+    def _parse_cost(usage: Mapping[str, Any] | None) -> float | None:
+        """Return the provider-reported USD cost, or ``None`` when absent.
+
+        OpenCode reports ``usage.cost`` (and ``usage.opencode.list_cost``).
+        A missing value is *unknown*, never zero.
+        """
+        if not isinstance(usage, Mapping):
+            return None
+        cost = _as_float(_first_present(usage, ("cost", "total_cost")))
+        if cost is None:
+            details = usage.get("opencode")
+            if isinstance(details, Mapping):
+                cost = _as_float(details.get("list_cost"))
+        return cost
+
+    def _build_payload(self, request: ChatRequest) -> dict[str, Any]:
         payload: dict[str, Any] = {
             "model": request.model,
             "messages": request.messages,
             "stream": bool(request.stream),
         }
-        if request.max_tokens is not None:
-            payload["max_tokens"] = request.max_tokens
+        cap = self.max_tokens_cap
+        max_tokens = (
+            min(request.max_tokens, cap)
+            if request.max_tokens is not None and cap is not None
+            else (request.max_tokens if request.max_tokens is not None else cap)
+        )
+        if max_tokens is not None:
+            payload["max_tokens"] = max_tokens
         if request.temperature is not None:
             payload["temperature"] = request.temperature
         if request.tools is not None:
@@ -340,6 +384,7 @@ class OpenAICompatibleAdapter(ProviderAdapter):
                 output_tokens=output_tokens,
                 cached_tokens=cached_tokens,
                 latency_ms=(time.perf_counter() - started) * 1000.0,
+                cost_usd=self._parse_cost(usage),
                 raw={"stream": True, "usage": usage},
                 tool_calls=calls,
             )
@@ -365,13 +410,14 @@ class OpenAICompatibleAdapter(ProviderAdapter):
             output_tokens=output_tokens,
             cached_tokens=cached_tokens,
             latency_ms=(time.perf_counter() - started) * 1000.0,
+            cost_usd=self._parse_cost(data.get("usage")),
             raw=data,
             tool_calls=message.get("tool_calls") or None,
         )
 
     async def list_models(self) -> list[ProviderModel]:
         """GET ``/models``; publish only facts the provider actually returned."""
-        data = await self._request_json("GET", "/models", timeout=min(self.timeout, 10.0))
+        data = await self._request_json("GET", self.models_path, timeout=min(self.timeout, 10.0))
         items = data.get("data")
         if not isinstance(items, list):
             raise ProviderError("Provider /models response has no 'data' list")
@@ -402,6 +448,9 @@ class OpenAICompatibleAdapter(ProviderAdapter):
         version = _first_present(item, ("version", "model_version"))
         return ProviderModel(
             id=model_id,
+            api_id=model_id,
+            # CLI aliases are OpenCode-specific; never inferred here.
+            cli_alias=None,
             name=item.get("name") if isinstance(item.get("name"), str) else None,
             context_window=_as_int(_first_present(item, ("context_window", "context_length", "max_context"))),
             max_output_tokens=_as_int(_first_present(item, ("max_output_tokens", "max_tokens"))),
@@ -416,7 +465,7 @@ class OpenAICompatibleAdapter(ProviderAdapter):
     async def health_check(self) -> bool:
         """Return ``True`` if ``/models`` responds successfully."""
         try:
-            data = await self._request_json("GET", "/models", timeout=min(self.timeout, 10.0))
+            data = await self._request_json("GET", self.models_path, timeout=min(self.timeout, 10.0))
         except (ProviderError, ValueError):
             return False
         return isinstance(data.get("data"), list)

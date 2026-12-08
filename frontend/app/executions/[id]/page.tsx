@@ -47,6 +47,7 @@ export default function ExecutionDetailPage() {
     let cancelled = false;
     (async () => {
       const res = await fetch(`${API_BASE}/executions/${id}/events`, {
+        credentials: "include",
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (!res.body) return;

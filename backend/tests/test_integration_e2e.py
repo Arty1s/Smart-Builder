@@ -156,6 +156,10 @@ def test_e2e_lifecycle_and_isolation(client, db_session):
     assert client.get(f"/executions/{execution_id}", headers=headers_b).status_code == 404
     assert client.get(f"/providers/{provider_id}", headers=headers_b).status_code == 404
 
+    # Clear any cookie-based auth established by earlier logins so the
+    # following requests are truly unauthenticated (HY4-Sec cookie transport).
+    client.cookies.clear()
+
     # --- JWT is required on every API router --------------------------------
     for path in (
         "/projects",

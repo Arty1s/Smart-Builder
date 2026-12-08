@@ -88,6 +88,19 @@ app.include_router(models_router)
 app.include_router(executions_router)
 app.include_router(admin_router)
 app.include_router(cost_intelligence_router)
+try:
+    from app.api.benchmarks import router as benchmarks_router
+
+    app.include_router(benchmarks_router)
+except Exception as exc:  # benchmarks optional in minimal installs
+    logger.warning("benchmarks router unavailable: %s", exc)
+
+try:
+    from app.services.audit_middleware import setup_audit_logging
+
+    setup_audit_logging(app)
+except Exception as exc:  # audit middleware must never break boot
+    logger.warning("audit middleware unavailable: %s", exc)
 
 
 @app.get("/")

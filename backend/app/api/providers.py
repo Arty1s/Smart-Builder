@@ -5,6 +5,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.api._tenant import get_provider, resolve_org_id, scope_query_orgs, user_org_ids
 from app.core.deps import apply_tenant_scope, get_current_user, get_db, require_admin
 from app.core.security import encrypt_credentials, redact_dict
 from app.models import Model, Provider, ProviderCredential
@@ -18,23 +19,17 @@ from app.schemas.provider import (
 router = APIRouter(prefix="/providers", tags=["providers"])
 
 
-def _get_provider(db, provider_id, user):
-    q = apply_tenant_scope(db.query(Provider).filter(Provider.id == provider_id), Provider, user)
-    obj = q.first()
-    if not obj:
-        raise HTTPException(status_code=404, detail="Provider not found")
-    return obj
-
-
 @router.get("", response_model=list[ProviderRead])
 def list_providers(user=Depends(get_current_user), db: Session = Depends(get_db)):
-    q = apply_tenant_scope(db.query(Provider), Provider, user)
+    orgs = user_org_ids(db, user)
+    q = db.query(Provider)
+    q = scope_query_orgs(q, Provider, orgs)
     return q.order_by(Provider.id.desc()).all()
 
 
 @router.post("", response_model=ProviderRead, status_code=status.HTTP_201_CREATED)
 def create_provider(payload: ProviderCreate, user=Depends(require_admin), db: Session = Depends(get_db)):
-    org_id = payload.organization_id or getattr(user, "organization_id", None)
+    org_id = resolve_org_id(db, user, payload.organization_id)
     provider = Provider(
         name=payload.name,
         kind=payload.kind,
@@ -63,13 +58,13 @@ def create_provider(payload: ProviderCreate, user=Depends(require_admin), db: Se
 
 
 @router.get("/{provider_id}", response_model=ProviderRead)
-def get_provider(provider_id: int, user=Depends(get_current_user), db: Session = Depends(get_db)):
-    return _get_provider(db, provider_id, user)
+def get_provider_route(provider_id: int, user=Depends(get_current_user), db: Session = Depends(get_db)):
+    return get_provider(db, provider_id, user)
 
 
 @router.patch("/{provider_id}", response_model=ProviderRead)
 def update_provider(provider_id: int, payload: ProviderUpdate, user=Depends(require_admin), db: Session = Depends(get_db)):
-    provider = _get_provider(db, provider_id, user)
+    provider = get_provider(db, provider_id, user)
     if payload.name is not None:
         provider.name = payload.name
     if payload.kind is not None:
@@ -96,7 +91,7 @@ def update_provider(provider_id: int, payload: ProviderUpdate, user=Depends(requ
 
 @router.delete("/{provider_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_provider(provider_id: int, user=Depends(require_admin), db: Session = Depends(get_db)):
-    provider = _get_provider(db, provider_id, user)
+    provider = get_provider(db, provider_id, user)
     db.delete(provider)
     db.commit()
     return None
@@ -104,8 +99,7 @@ def delete_provider(provider_id: int, user=Depends(require_admin), db: Session =
 
 @router.post("/{provider_id}/test", response_model=ProviderTestResponse)
 def test_provider(provider_id: int, user=Depends(require_admin), db: Session = Depends(get_db)):
-    provider = _get_provider(db, provider_id, user)
-    # Try to use provider gateway if available
+    provider = get_provider(db, provider_id, user)
     try:
         from app.services.providers.gateway import ProviderGateway  # type: ignore
     except Exception:
@@ -113,6 +107,5 @@ def test_provider(provider_id: int, user=Depends(require_admin), db: Session = D
     models_count = db.query(Model).filter(Model.provider_id == provider.id).count()
     if provider.is_mock:
         return ProviderTestResponse(healthy=True, models_count=models_count, is_mock=True)
-    # connectivity stub
     healthy = bool(provider.is_enabled and provider.is_healthy)
     return ProviderTestResponse(healthy=healthy, models_count=models_count, is_mock=provider.is_mock, error=None if healthy else "unhealthy")
