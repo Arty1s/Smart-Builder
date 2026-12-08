@@ -11,12 +11,18 @@ class ProjectCreate(BaseModel):
     description: str | None = None
     instructions: str | None = None
     organization_id: int | None = None
+    type: str = "general"
+    icon: str | None = None
 
 
 class ProjectUpdate(BaseModel):
     name: str | None = None
     description: str | None = None
     instructions: str | None = None
+    type: str | None = None
+    is_favorite: bool | None = None
+    is_archived: bool | None = None
+    icon: str | None = None
 
 
 class ProjectRead(BaseModel):
@@ -28,6 +34,11 @@ class ProjectRead(BaseModel):
     instructions: str | None = None
     organization_id: int | None = None
     user_id: int | None = None
+    type: str = "general"
+    is_favorite: bool = False
+    is_archived: bool = False
+    icon: str | None = None
+    thumbnail_artifact_id: int | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
 

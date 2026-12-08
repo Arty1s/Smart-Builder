@@ -9,11 +9,26 @@ export type User = {
 
 export type TokenResponse = { access_token: string; token_type?: string };
 
+export type ProjectType =
+  | "General"
+  | "Website"
+  | "Application"
+  | "Coding"
+  | "Research"
+  | "Writing"
+  | "Data analysis"
+  | "Design"
+  | "Automatic";
+
 export type Project = {
   id: number;
   name: string;
   description?: string | null;
   instructions?: string | null;
+  type?: ProjectType | string | null;
+  is_favorite?: boolean | null;
+  is_archived?: boolean | null;
+  icon?: string | null;
   organization_id?: number | null;
   user_id?: number | null;
   created_at?: string | null;
