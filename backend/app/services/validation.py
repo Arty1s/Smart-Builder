@@ -10,6 +10,19 @@ Checks implemented:
 
 No check can loop: every check runs at most once and ``suggested_action`` is
 bounded to at most one escalation before failing.
+
+Result classification (``VerifiedResult``) is *derived from the deterministic
+checks above* and is deliberately conservative:
+
+    FAILED              malformed/empty output or any hard check failure
+    VERIFIED            at least one objective deterministic check passed and
+                        no check failed
+    PARTIALLY_VERIFIED  only self-checks (completeness/review) are available;
+                        open-ended output can never reach VERIFIED that way
+    UNVERIFIED          no usable deterministic signal at all
+
+An optional judge hook lives in ``evaluator.py``; it never replaces these
+deterministic rules (see ``Evaluator.evaluate``).
 """
 
 from __future__ import annotations
@@ -22,6 +35,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from enum import Enum
 from pathlib import Path
 from typing import Any, Literal, Mapping, Sequence
 
@@ -39,6 +53,19 @@ except ImportError:  # pragma: no cover - exercised only without jsonschema
 
 
 Action = Literal["retry", "escalate", "fail"]
+
+
+class VerificationStatus(str, Enum):
+    """Conservative verification ladder (deterministic checks are primary)."""
+
+    VERIFIED = "VERIFIED"
+    PARTIALLY_VERIFIED = "PARTIALLY_VERIFIED"
+    UNVERIFIED = "UNVERIFIED"
+    FAILED = "FAILED"
+
+
+# Backwards/forwards-friendly alias for callers that prefer the longer name.
+VerifiedResultStatus = VerificationStatus
 
 _CODE_FENCE = re.compile(r"```(?:python|py)?\s*\n(.*?)```", re.I | re.S)
 _JSON_RE = re.compile(r"\b(json|schema|structured|jsonl)\b", re.I)
@@ -60,11 +87,59 @@ _PLACEHOLDER_RE = re.compile(
 # --------------------------------------------------------------------------- #
 
 
+class CheckEvidence(StrictModel):
+    """One attributable signal contributing to a classification."""
+
+    check: str
+    source: str = "deterministic"  # deterministic | self | judge
+    passed: bool
+    reasons: list[str] = Field(default_factory=list)
+
+    @field_validator("source")
+    @classmethod
+    def _valid_source(cls, v: str) -> str:
+        if v not in {"deterministic", "self", "judge"}:
+            raise ValueError(f"invalid evidence source: {v!r}")
+        return v
+
+    @field_validator("reasons", mode="before")
+    @classmethod
+    def _list_reasons(cls, v: Any) -> list[str]:
+        return [] if v is None else [str(item) for item in v]
+
+
+class VerifiedResult(StrictModel):
+    """Classification of an output, with per-check evidence and reasons."""
+
+    status: VerificationStatus
+    reasons: list[str] = Field(default_factory=list)
+    evidence: list[CheckEvidence] = Field(default_factory=list)
+    deterministic_signals: int = 0
+    objective_signals: int = 0
+    open_ended: bool = False
+    malformed: bool = False
+
+    @property
+    def passed(self) -> bool:
+        return self.status in (
+            VerificationStatus.VERIFIED,
+            VerificationStatus.PARTIALLY_VERIFIED,
+        )
+
+    @field_validator("reasons", mode="before")
+    @classmethod
+    def _list_reasons(cls, v: Any) -> list[str]:
+        return [] if v is None else [str(item) for item in v]
+
+
 class ValidationReport(StrictModel):
     passed: bool
     failures: list[str] = Field(default_factory=list)
     suggested_action: Action = "fail"
     details: dict[str, Any] = Field(default_factory=dict)
+    verification: VerifiedResult = Field(
+        default_factory=lambda: VerifiedResult(status=VerificationStatus.UNVERIFIED)
+    )
 
     @field_validator("suggested_action")
     @classmethod
@@ -93,6 +168,9 @@ class ValidationResult(dict):
             failures=list(report.failures),
             suggested_action=report.suggested_action,
             details=dict(report.details),
+            status=report.verification.status.value,
+            verification=report.verification.model_dump(mode="json"),
+            reasons=list(report.verification.reasons),
         )
 
     def __getattr__(self, name: str) -> Any:
@@ -376,6 +454,125 @@ def review_stub(task_output: Any, acceptance_criteria: Any) -> list[str]:
 
 
 # --------------------------------------------------------------------------- #
+# Result classification (pure; deterministic checks stay primary)
+# --------------------------------------------------------------------------- #
+
+
+_OBJECTIVE_CHECKS = ("structured_output", "code_compiles", "tests_pass", "file_exists")
+_SELF_CHECKS = ("deliverable_completeness", "review_stub")
+_MALFORMED_MARKERS = (
+    "output is empty",
+    "invalid JSON",
+    "schema violation",
+    "syntax error",
+    "expected type",
+    "missing required key",
+    "not in enum",
+    "unexpected key",
+)
+
+
+def _objective_checks_applicable(criteria: str, task_output: Any) -> list[str]:
+    """Checks backed by an external/objective signal rather than self-review."""
+    applicable: list[str] = []
+    if _JSON_RE.search(criteria):
+        applicable.append("structured_output")
+    if _CODE_RE.search(criteria) and _extract_python_code(output_text(task_output)):
+        applicable.extend(["code_compiles"])
+        if _TEST_RE.search(criteria):
+            applicable.append("tests_pass")
+    if _FILE_RE.search(criteria) or re.search(
+        r"\b(file_exists|must (?:create|write|save)|expected file|artifact path)\b",
+        criteria,
+        re.I,
+    ):
+        applicable.append("file_exists")
+    return applicable
+
+
+def classify_result(
+    task_output: Any,
+    acceptance_criteria: Any = None,
+    *,
+    check_results: Mapping[str, Sequence[str]] | None = None,
+    external_signals: Sequence[Any] | None = None,
+    open_ended: bool | None = None,
+) -> VerifiedResult:
+    """Classify an output using deterministic evidence only.
+
+    ``check_results`` maps check name -> failure reasons (empty list = pass).
+    When omitted it is computed by running the individual check helpers.
+    ``external_signals`` (e.g. a judge finding) is recorded as evidence but can
+    *never* raise the status on its own: a judge plus an objective deterministic
+    signal is required for VERIFIED, and that upgrade is performed by
+    :class:`evaluator.Evaluator`, not here.
+    """
+    criteria = criteria_text(acceptance_criteria)
+    checks = {str(name): [str(r) for r in (reasons or [])] for name, reasons in (
+        check_results or {}
+    ).items()}
+    if not checks:
+        checks = {
+            "structured_output": check_structured_output(task_output, criteria),
+            "code_compiles": check_code_compiles(task_output, criteria),
+            "tests_pass": check_tests_pass(task_output, criteria),
+            "file_exists": check_file_exists(task_output, criteria),
+            "deliverable_completeness": check_deliverable_completeness(task_output, criteria),
+        }
+    failures = [reason for reasons in checks.values() for reason in reasons]
+
+    objective_names = [
+        name for name in _objective_checks_applicable(criteria, task_output)
+        if name in checks and not checks[name]
+    ]
+    self_passed = bool(checks.get("deliverable_completeness") == []) and task_output is not None
+    is_open_ended = not objective_names if open_ended is None else bool(open_ended)
+    malformed = any(marker in reason for reason in failures for marker in _MALFORMED_MARKERS)
+
+    evidence: list[CheckEvidence] = []
+    for name in sorted(checks):
+        evidence.append(
+            CheckEvidence(
+                check=name,
+                source="self" if name in _SELF_CHECKS else "deterministic",
+                passed=not checks[name],
+                reasons=list(checks[name]),
+            )
+        )
+    for signal in external_signals or []:
+        if isinstance(signal, CheckEvidence):
+            evidence.append(signal)
+        elif isinstance(signal, Mapping):
+            evidence.append(CheckEvidence.model_validate(dict(signal)))
+
+    if malformed or failures:
+        status = VerificationStatus.FAILED
+        reasons = list(failures) if failures else ["malformed or empty output"]
+        if not reasons:
+            reasons = ["malformed or empty output"]
+    elif objective_names:
+        status = VerificationStatus.VERIFIED
+        reasons = [f"objective deterministic checks passed: {', '.join(objective_names)}"]
+    elif is_open_ended:
+        # Self-review alone is capped: open-ended output cannot be VERIFIED.
+        status = VerificationStatus.PARTIALLY_VERIFIED
+        reasons = ["open-ended output: self-check only, capped at PARTIALLY_VERIFIED"]
+    else:
+        status = VerificationStatus.UNVERIFIED
+        reasons = ["no deterministic signal available"]
+
+    return VerifiedResult(
+        status=status,
+        reasons=reasons,
+        evidence=evidence,
+        deterministic_signals=len(objective_names) + (1 if self_passed else 0),
+        objective_signals=len(objective_names),
+        open_ended=is_open_ended,
+        malformed=malformed,
+    )
+
+
+# --------------------------------------------------------------------------- #
 # Service
 # --------------------------------------------------------------------------- #
 
@@ -432,15 +629,22 @@ class QualityValidator:
         else:
             action = "retry"
 
+        verification = classify_result(
+            task_output, criteria, check_results=checks
+        )
         report = ValidationReport(
             passed=passed,
             failures=failures,
             suggested_action=action,
+            verification=verification,
             details={
                 "checks_run": sorted(checks),
                 "check_results": checks,
                 "review_notes": notes,
                 "attempt": attempts,
+                "verification_status": verification.status.value,
+                "verification_reasons": list(verification.reasons),
+                "malformed": verification.malformed,
             },
         )
         return ValidationResult(report)
@@ -449,6 +653,11 @@ class QualityValidator:
 validate = QualityValidator.validate
 
 __all__ = [
+    "VerificationStatus",
+    "VerifiedResultStatus",
+    "CheckEvidence",
+    "VerifiedResult",
+    "classify_result",
     "ValidationReport",
     "ValidationResult",
     "QualityValidator",

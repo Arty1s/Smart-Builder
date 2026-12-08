@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
-import { api } from "@/lib/api";
+import { api, downloadArtifact } from "@/lib/api";
+import { streamSSE } from "@/lib/sse";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import type { Execution, ExecutionEvent } from "@/lib/types";
-import EfficiencyReport from "@/components/efficiency/EfficiencyReport";
+import RoutingTransparency from "@/components/execution/RoutingTransparency";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -18,6 +19,10 @@ export default function ExecutionDetailPage() {
   const router = useRouter();
   const [execution, setExecution] = useState<Execution | null>(null);
   const [events, setEvents] = useState<ExecutionEvent[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [artifacts, setArtifacts] = useState<any[]>([]);
+  const [artifactContent, setArtifactContent] = useState<Record<number, string>>({});
+  const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (!loading && !user) router.replace("/login");
@@ -27,13 +32,14 @@ export default function ExecutionDetailPage() {
     try {
       const ex = await api.get<Execution>(`/executions/${id}`);
       setExecution(ex);
-    } catch {
-      // ignore
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to load execution");
     }
     try {
-      // events come via stream; also try fetching? no list endpoint; keep local
+      const arts = await api.get<any[]>(`/artifacts/executions/${id}`);
+      setArtifacts(arts);
     } catch {
-      // ignore
+      // artifacts endpoint may be unavailable; ignore
     }
   };
 
@@ -43,75 +49,132 @@ export default function ExecutionDetailPage() {
 
   useEffect(() => {
     if (!user || Number.isNaN(id)) return;
-    const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const seen = new Set<string>();
     let cancelled = false;
-    (async () => {
-      const res = await fetch(`${API_BASE}/executions/${id}/events`, {
-        credentials: "include",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      if (!res.body) return;
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      while (!cancelled) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const parts = buffer.split("\n\n");
-        buffer = parts.pop() || "";
-        for (const part of parts) {
-          let eventName = "message";
-          let dataStr = "";
-          for (const line of part.split("\n")) {
-            if (line.startsWith("event:")) eventName = line.slice(6).trim();
-            else if (line.startsWith("data:")) dataStr += line.slice(5).trim();
-          }
-          if (!dataStr) continue;
-          try {
-            const data = JSON.parse(dataStr);
-            if (eventName === "connected") continue;
-            if (eventName === "done") {
-              const ex = await api.get<Execution>(`/executions/${id}`);
-              setExecution(ex);
-              continue;
+
+    const run = async () => {
+      let attempt = 0;
+      while (!cancelled && attempt < 5 && !controller.signal.aborted) {
+        try {
+          for await (const msg of streamSSE(`/executions/${id}/events`, controller.signal)) {
+            if (cancelled) break;
+            if (msg.event === "connected") continue;
+            if (msg.event === "done") {
+              try {
+                const ex = await api.get<Execution>(`/executions/${id}`);
+                setExecution(ex);
+              } catch {
+                // ignore
+              }
+              try {
+                const arts = await api.get<any[]>(`/artifacts/executions/${id}`);
+                setArtifacts(arts);
+              } catch {
+                // ignore
+              }
+              cancelled = true;
+              break;
             }
+            const seq = msg.data?.sequence ?? msg.data?.id;
+            const key = `${msg.event}:${seq ?? ""}`;
+            if (seq != null && seen.has(key)) continue;
+            if (seq != null) seen.add(key);
             setEvents((prev) => [
               ...prev,
               {
-                id: data.id ?? Date.now(),
+                id: msg.data?.id ?? Date.now(),
                 execution_id: id,
-                event_type: eventName,
-                payload: data.payload ?? null,
-                sequence: data.sequence ?? prev.length + 1,
+                event_type: msg.event,
+                payload: msg.data?.payload ?? msg.data ?? null,
+                sequence: msg.data?.sequence ?? prev.length + 1,
+                created_at: msg.data?.created_at ?? null,
               },
             ]);
-          } catch {
-            // ignore
           }
+          if (cancelled) break;
+          attempt++;
+          await new Promise((r) => setTimeout(r, 1000));
+        } catch (e) {
+          if (controller.signal.aborted || cancelled) break;
+          attempt++;
+          setError(e instanceof Error ? e.message : "Streaming failed");
+          await new Promise((r) => setTimeout(r, 1500));
         }
       }
-    })();
+    };
+    run();
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [user, id]);
 
   const cancel = async () => {
-    await api.post(`/executions/${id}/cancel`);
-    const ex = await api.get<Execution>(`/executions/${id}`);
-    setExecution(ex);
+    try {
+      await api.post(`/executions/${id}/cancel`);
+      const ex = await api.get<Execution>(`/executions/${id}`);
+      setExecution(ex);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Cancel failed");
+    }
+  };
+
+  const retry = async () => {
+    if (!execution) return;
+    try {
+      const exec = await api.post<Execution>("/executions", {
+        prompt: execution.prompt,
+        mode: execution.mode,
+        profile: execution.profile,
+        project_id: execution.project_id,
+        conversation_id: execution.conversation_id,
+      });
+      router.push(`/executions/${exec.id}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Retry failed");
+    }
+  };
+
+  const loadArtifactContent = async (aid: number) => {
+    try {
+      const data = await api.get<any>(`/artifacts/${aid}/content`);
+      setArtifactContent((prev) => ({ ...prev, [aid]: data.content ?? "" }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to load artifact");
+    }
   };
 
   if (loading) return <p>Loading...</p>;
   if (!user) return null;
 
+  const isTerminal = execution
+    ? ["COMPLETED", "FAILED", "CANCELLED"].includes(execution.status)
+    : false;
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">Execution {id}</h1>
-        <Button variant="danger" onClick={cancel}>Cancel</Button>
+        <div className="flex gap-2">
+          {!isTerminal && (
+            <Button variant="danger" onClick={cancel}>
+              Cancel
+            </Button>
+          )}
+          <Button variant="secondary" onClick={retry}>
+            Retry / Regenerate
+          </Button>
+        </div>
       </div>
+
+      {error && (
+        <div className="text-sm text-red-400 bg-red-950/40 border border-red-900 rounded px-3 py-2">
+          {error}
+        </div>
+      )}
+
       {execution && (
         <Card className="space-y-1 text-sm">
           <div>Status: {execution.status}</div>
@@ -123,9 +186,37 @@ export default function ExecutionDetailPage() {
           {execution.routing_explanation && <div>Routing: {execution.routing_explanation}</div>}
         </Card>
       )}
-      {execution && (
-        <EfficiencyReport executionId={id} routingExplanation={execution.routing_explanation} />
+
+      {execution && <RoutingTransparency execution={execution} events={events} />}
+
+      {artifacts.length > 0 && (
+        <Card>
+          <h2 className="font-semibold mb-2">Artifacts</h2>
+          <div className="space-y-3">
+            {artifacts.map((a) => (
+              <div key={a.id} className="border border-gray-800 rounded p-3 space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="text-sm font-medium">{a.name}</div>
+                  <div className="flex gap-2">
+                    <Button variant="secondary" onClick={() => loadArtifactContent(a.id)}>
+                      Preview
+                    </Button>
+                    <Button variant="secondary" onClick={() => downloadArtifact(a.id, a.name)}>
+                      Download
+                    </Button>
+                  </div>
+                </div>
+                {artifactContent[a.id] !== undefined && (
+                  <pre className="whitespace-pre-wrap text-xs bg-gray-950/50 p-2 rounded border border-gray-800 max-h-60 overflow-auto">
+                    {artifactContent[a.id]}
+                  </pre>
+                )}
+              </div>
+            ))}
+          </div>
+        </Card>
       )}
+
       <Card>
         <h2 className="font-semibold mb-2">Live events</h2>
         <div className="space-y-2 max-h-[60vh] overflow-auto">

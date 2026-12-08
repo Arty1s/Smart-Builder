@@ -46,6 +46,9 @@ class BenchmarkRunRequest(BaseModel):
     required_capabilities: Optional[list[str]] = None
     max_tokens: int = 512
     organization_id: Optional[int] = None
+    partition: Optional[str] = None
+    calibration_ratio: float = 0.7
+    split_seed: int = 0
 
 
 def _require_service():
@@ -108,6 +111,9 @@ async def run_benchmarks(
             max_tokens=payload.max_tokens,
             organization_id=org_id,
             user=user,
+            partition=payload.partition,
+            calibration_ratio=payload.calibration_ratio,
+            split_seed=payload.split_seed,
         )
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Benchmark run failed: {exc}")

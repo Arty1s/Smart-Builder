@@ -96,6 +96,27 @@ except Exception as exc:  # benchmarks optional in minimal installs
     logger.warning("benchmarks router unavailable: %s", exc)
 
 try:
+    from app.api.artifacts import router as artifacts_router
+
+    app.include_router(artifacts_router)
+except Exception as exc:
+    logger.warning("artifacts router unavailable: %s", exc)
+
+try:
+    from app.api.ops import router as ops_router
+
+    app.include_router(ops_router)
+except Exception as exc:
+    logger.warning("ops router unavailable: %s", exc)
+
+try:
+    from app.core.correlation import setup_correlation
+
+    setup_correlation(app)
+except Exception as exc:
+    logger.warning("correlation middleware unavailable: %s", exc)
+
+try:
     from app.services.audit_middleware import setup_audit_logging
 
     setup_audit_logging(app)

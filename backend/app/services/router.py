@@ -10,6 +10,13 @@ Stage 2 — ranking:
     ECONOMY = cheapest eligible above threshold, QUALITY = best benchmark,
     SPEED = lowest latency, BALANCED = weighted score.
 
+Routing v2 (additive, opt-in) keeps both stages and all four profiles intact and
+adds strategies (AUTOMATIC/BALANCED, MAX_QUALITY, MAX_EFFICIENCY, FASTEST and
+MANUAL passthrough), a measured-history blend with configurable weights
+(``ROUTER_W_BENCH``/``W_OBSERVED``/``W_COST``/``W_LAT``), and a read-only policy
+resolver (``policy.py``).  Calls that pass no new keyword retain the exact
+legacy profile ranking.
+
 The router accepts a plain ``list[dict]`` (tests / mocks) or a SQLAlchemy
 session; the session path uses ORM classes when available and falls back to
 reflecting ``*model*`` tables via SQLAlchemy inspection.
@@ -19,6 +26,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import re
 from collections.abc import Iterable
 from typing import Any, Mapping, Sequence
@@ -35,6 +43,8 @@ try:  # package import (normal application path)
         TaskAnalysis,
         hybridmethod,
     )
+    from .history import HistoryStore, Observation, ObservedStats
+    from .policy import RoutingStrategy, coerce_strategy, resolve_strategy
 except ImportError:  # direct-file import in unit tests
     from analyzer import (  # type: ignore
         CAPABILITY_ALIASES,
@@ -45,6 +55,8 @@ except ImportError:  # direct-file import in unit tests
         TaskAnalysis,
         hybridmethod,
     )
+    from history import HistoryStore, Observation, ObservedStats  # type: ignore
+    from policy import RoutingStrategy, coerce_strategy, resolve_strategy  # type: ignore
 
 # --------------------------------------------------------------------------- #
 # Contracts
@@ -59,6 +71,8 @@ class CandidateScore(StrictModel):
     rationale: str
     bench_score: float = Field(default=0.0, ge=0, le=1)
     reliability: float = Field(default=0.0, ge=0, le=1)
+    observed_score: float | None = None
+    history_status: str = ""
 
 
 class RoutingDecision(StrictModel):
@@ -70,6 +84,13 @@ class RoutingDecision(StrictModel):
     profile: OptimizationProfile = OptimizationProfile.BALANCED
     mode: ExecutionMode = ExecutionMode.SINGLE
     rejected: list[dict[str, Any]] = Field(default_factory=list)
+    # Additive routing-v2 audit fields (defaults keep old callers unchanged).
+    strategy: RoutingStrategy = RoutingStrategy.AUTOMATIC
+    strategy_source: str = "default"
+    eligible: list[str] = Field(default_factory=list)
+    rationale: str = ""
+    score_breakdown: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    observed_history: dict[str, Any] = Field(default_factory=dict)
 
     @field_validator("rejected", mode="before")
     @classmethod
@@ -79,11 +100,29 @@ class RoutingDecision(StrictModel):
     def model_post_init(self, __context: Any) -> None:
         if not self.model_id:
             object.__setattr__(self, "model_id", self.selected_model_id)
+        if not self.rationale:
+            object.__setattr__(self, "rationale", self.explanation_human_readable)
 
 
 class Rejection(StrictModel):
     model_id: str
     reason: str
+
+
+class ManualModelRejected(ValueError):
+    """Raised when MANUAL selection fails validation (map to HTTP 400)."""
+
+    status_code = 400
+
+    def __init__(self, model_id: Any, reasons: Sequence[str] | str) -> None:
+        self.model_id = str(model_id)
+        self.reasons = [reasons] if isinstance(reasons, str) else list(reasons)
+        detail = "; ".join(self.reasons) or "no reason supplied"
+        super().__init__(f"manual model {self.model_id!r} rejected: {detail}")
+
+
+# Backwards-compatible alias for callers that prefer the shorter name.
+ManualModelError = ManualModelRejected
 
 
 # --------------------------------------------------------------------------- #
@@ -103,6 +142,59 @@ PROFILE_WEIGHTS: dict[str, dict[str, float]] = {
     "QUALITY": {"quality": 0.70, "reliability": 0.20, "cost": 0.05, "latency": 0.05},
     "SPEED": {"quality": 0.20, "reliability": 0.10, "cost": 0.10, "latency": 0.60},
 }
+
+#: Routing-v2 composite weights.  Env vars are read at call time so tests and
+#: deployments can override them without editing this module.
+DEFAULT_ROUTING_WEIGHTS: dict[str, float] = {
+    "bench": 0.4,
+    "observed": 0.3,
+    "cost": 0.2,
+    "latency": 0.1,
+}
+ROUTING_WEIGHT_ENV: dict[str, str] = {
+    "bench": "ROUTER_W_BENCH",
+    "observed": "ROUTER_W_OBSERVED",
+    "cost": "ROUTER_W_COST",
+    "latency": "ROUTER_W_LAT",
+}
+
+
+def routing_weights(
+    overrides: Mapping[str, Any] | None = None,
+    env: Mapping[str, str] | None = None,
+) -> dict[str, float]:
+    """Return finite, non-negative composite weights (env first, overrides last)."""
+    source: Mapping[str, str] = os.environ if env is None else env
+    weights = dict(DEFAULT_ROUTING_WEIGHTS)
+    for key, env_name in ROUTING_WEIGHT_ENV.items():
+        raw = source.get(env_name)
+        if raw is None or str(raw).strip() == "":
+            continue
+        try:
+            value = float(str(raw))
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(value) and value >= 0:
+            weights[key] = value
+    if overrides:
+        aliases = {
+            "bench": ("bench", "quality"),
+            "observed": ("observed", "reliability"),
+            "cost": ("cost",),
+            "latency": ("latency", "lat"),
+        }
+        for key, names in aliases.items():
+            for name in names:
+                if name in overrides and overrides[name] is not None:
+                    try:
+                        value = float(overrides[name])
+                    except (TypeError, ValueError):
+                        break
+                    if math.isfinite(value) and value >= 0:
+                        weights[key] = value
+                        break
+    return weights
+
 
 TIER_LEVEL: dict[str, int] = {"BASIC": 0, "PRO": 1, "ULTRA": 2}
 MODE_MIN_TIER: dict[str, str] = {
@@ -529,13 +621,204 @@ def _cost_norm(cost: float, scale: float) -> float:
     return min(1.0, cost / scale) if scale > 0 else 0.0
 
 
+def _is_session(value: Any) -> bool:
+    return hasattr(value, "query") or hasattr(value, "execute")
+
+
+def _opt_float(value: Any) -> float | None:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _hard_filter_reasons(candidate: dict[str, Any], ctx: Mapping[str, Any]) -> list[str]:
+    """Stage-1 hard filters, shared by automatic ranking and MANUAL validation."""
+    reasons: list[str] = []
+    if not candidate["enabled"]:
+        reasons.append("model disabled")
+    if not candidate["provider_enabled"]:
+        reasons.append("provider disabled")
+    if not candidate["provider_healthy"]:
+        reasons.append("provider unhealthy")
+    required_caps = ctx["required_caps"]
+    if candidate["capabilities_declared"]:
+        for cap in sorted(required_caps):
+            if not _capability_satisfied(cap, candidate["capabilities"]):
+                reasons.append(f"missing capability: {cap}")
+    needed_tokens = ctx["needed_tokens"]
+    if candidate["context_window"] and candidate["context_window"] < needed_tokens:
+        reasons.append(f"context window {candidate['context_window']} < {needed_tokens} tokens needed")
+    if ctx["needs_tools"]:
+        if candidate["supports_tools"] is False:
+            reasons.append("no tool support")
+        elif candidate["supports_tools"] is None and not (
+            {"tools", "function_calling"} & candidate["capabilities"]
+        ):
+            reasons.append("tool support not declared")
+    user_tier = ctx["user_tier"]
+    if user_tier is not None:
+        mode = ctx["mode"]
+        required_tier = enum_value(
+            MODE_MIN_TIER.get(mode.value, "BASIC"), EntitlementTier, EntitlementTier.BASIC
+        )
+        if TIER_LEVEL[user_tier.value] < TIER_LEVEL[required_tier.value]:
+            reasons.append(f"entitlement {user_tier.value} does not allow mode {mode.value}")
+        if TIER_LEVEL[user_tier.value] < TIER_LEVEL.get(candidate["min_tier"], 0):
+            reasons.append(f"requires tier {candidate['min_tier']}")
+        allowed = candidate["allowed_tiers"]
+        if allowed and user_tier.value not in allowed:
+            reasons.append(f"tier {user_tier.value} not in allowed_tiers")
+    cost = _estimate_cost(candidate, needed_tokens, ctx["output_tokens"])
+    budget_limit = ctx["budget_limit"]
+    if budget_limit is not None and cost > budget_limit:
+        reasons.append(f"cost ${cost:.6f} exceeds budget ${budget_limit:.6f}")
+    if candidate["rate_limited"]:
+        reasons.append("rate limited / quota exhausted")
+    return reasons
+
+
+def _observation_from_value(
+    value: Any,
+    model_id: str,
+    category: str,
+    min_samples: int,
+) -> Observation:
+    """Normalize an injected observation without inventing missing metrics."""
+    if isinstance(value, Observation):
+        if value.stats is not None and value.stats.n_samples < min_samples:
+            return Observation(None, f"insufficient history ({value.stats.n_samples} samples < {min_samples} required)")
+        return value
+    data = dict(value) if isinstance(value, Mapping) else {}
+    if not data and hasattr(value, "model_dump"):
+        try:
+            data = dict(value.model_dump())
+        except Exception:
+            data = {}
+    if "stats" in data:
+        return _observation_from_value(data["stats"], model_id, category, min_samples)
+    n_samples = _to_int(data.get("n_samples"), 0)
+    if n_samples < min_samples:
+        return Observation(None, f"insufficient history ({n_samples} samples < {min_samples} required)")
+    stats = ObservedStats(
+        model_id=str(model_id),
+        task_category=category,
+        success_rate=_opt_float(data.get("success_rate")),
+        avg_latency_ms=_opt_float(data.get("avg_latency_ms")),
+        avg_cost_usd=_opt_float(data.get("avg_cost_usd")),
+        n_samples=n_samples,
+        min_samples=min_samples,
+        sources=tuple(data.get("sources") or ()),
+    )
+    return Observation(stats, str(data.get("reason") or ""))
+
+
+def _resolve_observed(
+    stats_source: Any,
+    candidates: Sequence[dict[str, Any]],
+    category: str,
+    min_samples: int,
+    session: Any = None,
+    aliases: Mapping[str, str] | None = None,
+) -> dict[str, Observation]:
+    """Get observations per candidate: session lookup or injected mapping."""
+    result: dict[str, Observation] = {}
+    if stats_source is None and session is not None:
+        store = HistoryStore()
+        for candidate in candidates:
+            result[candidate["model_id"]] = store.observe(
+                candidate["model_id"],
+                category,
+                session=session,
+                min_samples=min_samples,
+                model_aliases=aliases,
+            )
+        return result
+    if isinstance(stats_source, Mapping):
+        for key, value in stats_source.items():
+            result[str(key)] = _observation_from_value(value, str(key), category, min_samples)
+        return result
+    if stats_source is not None:
+        try:
+            items = list(stats_source)
+        except TypeError:
+            items = []
+        for item in items:
+            data = item if isinstance(item, Mapping) else {}
+            model_id = str(_first(data, _ID_KEYS) or getattr(item, "model_id", ""))
+            if model_id:
+                result[model_id] = _observation_from_value(item, model_id, category, min_samples)
+    return result
+
+
+def _composite_parts(
+    bench: float,
+    observed_component: float,
+    cost: float,
+    latency: float,
+    scale: float,
+    weights: Mapping[str, float],
+) -> tuple[float, dict[str, float]]:
+    parts = {
+        "bench_component": weights["bench"] * bench,
+        "observed_component_weighted": weights["observed"] * observed_component,
+        "cost_penalty": -weights["cost"] * _cost_norm(cost, scale),
+        "latency_penalty": -weights["latency"] * min(1.0, latency / 3000.0),
+    }
+    return sum(parts.values()), parts
+
+
+def _strategy_sort_key(
+    strategy: RoutingStrategy | None,
+    item: CandidateScore,
+    breakdown: Mapping[str, Any],
+) -> tuple[Any, ...]:
+    if strategy == RoutingStrategy.MAX_QUALITY:
+        quality = float(breakdown.get("quality_combined", item.bench_score))
+        return (-quality, -item.reliability, item.cost_estimate, item.model_id)
+    if strategy == RoutingStrategy.MAX_EFFICIENCY:
+        quality = float(breakdown.get("quality_combined", item.bench_score))
+        return (item.cost_estimate, -quality, item.latency_estimate, item.model_id)
+    if strategy == RoutingStrategy.FASTEST:
+        return (item.latency_estimate, item.cost_estimate, item.model_id)
+    if strategy == RoutingStrategy.MANUAL:
+        return (0.0, item.model_id)
+    return (-item.score, item.cost_estimate, item.model_id)
+
+
 # --------------------------------------------------------------------------- #
 # Service
 # --------------------------------------------------------------------------- #
 
 
+def _policy_strategy_hint(policy: Any) -> RoutingStrategy | None:
+    """Only explicit strategy tokens become strategies; legacy profiles stay profiles."""
+    if isinstance(policy, RoutingStrategy):
+        return policy
+    if isinstance(policy, str):
+        token = policy.strip().upper()
+        if token in {"AUTOMATIC", "MAX_QUALITY", "MAX_EFFICIENCY", "FASTEST", "MANUAL"}:
+            return coerce_strategy(token)
+    return None
+
+
+def _sample_gate(min_samples: Any) -> int:
+    if min_samples is not None:
+        try:
+            return max(1, int(min_samples))
+        except (TypeError, ValueError):
+            return 5
+    try:
+        return max(1, int(str(os.getenv("ROUTER_MIN_SAMPLES", "5")).strip() or 5))
+    except (TypeError, ValueError):
+        return 5
+
+
 class ModelRouter:
-    """Route a task to the least expensive model that satisfies the contract."""
+    """Deterministic router: hard filters, then profile or strategy ranking."""
 
     @hybridmethod
     def route(
@@ -547,6 +830,15 @@ class ModelRouter:
         db_session_or_candidate_list: Any = None,
         *,
         entitlement: Any = None,
+        strategy: Any = None,
+        user_strategy: Any = None,
+        organization_id: Any = None,
+        db_session: Any = None,
+        observed_stats: Any = None,
+        min_samples: int | None = None,
+        weights: Mapping[str, Any] | None = None,
+        manual_model_id: Any = None,
+        use_policy: bool = False,
     ) -> RoutingDecision:
         # -- inputs --------------------------------------------------------- #
         if isinstance(analysis, TaskAnalysis):
@@ -585,58 +877,72 @@ class ModelRouter:
         required_caps = {_canonical_capability(c) for c in a.required_capabilities}
         needs_tools = bool(a.required_tools) or "tools" in required_caps
 
-        candidates = _resolve_candidates(db_session_or_candidate_list)
+        # -- strategy resolution (opt-in; legacy calls keep profile ranking) -- #
+        hinted = _policy_strategy_hint(policy)
+        requested_strategy = _first(
+            policy_data,
+            ("strategy", "routing_strategy", "selection_strategy", "user_strategy"),
+            None,
+        )
+        policy_org = _first(policy_data, ("organization_id", "org_id"), None)
+        effective_org = organization_id if organization_id is not None else policy_org
+        preference = user_strategy if user_strategy is not None else (
+            strategy if strategy is not None else (
+                hinted if hinted is not None else requested_strategy
+            )
+        )
+        new_path = any(
+            value is not None
+            for value in (strategy, user_strategy, hinted, requested_strategy, effective_org,
+                          db_session, observed_stats, weights, manual_model_id)
+        ) or use_policy
+        source_candidate = db_session_or_candidate_list
+        session_for_lookup = (
+            db_session if db_session is not None and _is_session(db_session)
+            else source_candidate if _is_session(source_candidate)
+            else None
+        )
+        if new_path:
+            resolution = resolve_strategy(
+                preference,
+                db_session=session_for_lookup,
+                organization_id=effective_org,
+                default=strategy or requested_strategy or RoutingStrategy.AUTOMATIC,
+            )
+            effective_strategy: RoutingStrategy | None = resolution.strategy
+            strategy_source = resolution.source
+            resolution_note = resolution.reason
+        else:
+            effective_strategy, strategy_source, resolution_note = None, "profile", ""
+
+        candidates = _resolve_candidates(source_candidate)
+        filter_ctx = {
+            "needed_tokens": needed_tokens,
+            "output_tokens": output_tokens,
+            "required_caps": required_caps,
+            "needs_tools": needs_tools,
+            "user_tier": user_tier,
+            "mode": mode,
+            "budget_limit": budget_limit,
+        }
         rejected: list[dict[str, Any]] = []
+        hard_ok: list[dict[str, Any]] = []
         eligible: list[dict[str, Any]] = []
 
         # -- Stage 1: hard filters ------------------------------------------ #
         for candidate in candidates:
-            reasons: list[str] = []
-            if not candidate["enabled"]:
-                reasons.append("model disabled")
-            if not candidate["provider_enabled"]:
-                reasons.append("provider disabled")
-            if not candidate["provider_healthy"]:
-                reasons.append("provider unhealthy")
-            if candidate["capabilities_declared"]:
-                for cap in sorted(required_caps):
-                    if not _capability_satisfied(cap, candidate["capabilities"]):
-                        reasons.append(f"missing capability: {cap}")
-            if candidate["context_window"] and candidate["context_window"] < needed_tokens:
-                reasons.append(
-                    f"context window {candidate['context_window']} < {needed_tokens} tokens needed"
-                )
-            if needs_tools:
-                if candidate["supports_tools"] is False:
-                    reasons.append("no tool support")
-                elif candidate["supports_tools"] is None and not (
-                    {"tools", "function_calling"} & candidate["capabilities"]
-                ):
-                    reasons.append("tool support not declared")
-            if user_tier is not None:
-                required_tier = enum_value(
-                    MODE_MIN_TIER.get(mode.value, "BASIC"), EntitlementTier, EntitlementTier.BASIC
-                )
-                if TIER_LEVEL[user_tier.value] < TIER_LEVEL[required_tier.value]:
-                    reasons.append(
-                        f"entitlement {user_tier.value} does not allow mode {mode.value}"
-                    )
-                if TIER_LEVEL[user_tier.value] < TIER_LEVEL.get(candidate["min_tier"], 0):
-                    reasons.append(f"requires tier {candidate['min_tier']}")
-                allowed = candidate["allowed_tiers"]
-                if allowed and user_tier.value not in allowed:
-                    reasons.append(f"tier {user_tier.value} not in allowed_tiers")
-            cost = _estimate_cost(candidate, needed_tokens, output_tokens)
-            if budget_limit is not None and cost > budget_limit:
-                reasons.append(f"cost ${cost:.6f} exceeds budget ${budget_limit:.6f}")
-            if candidate["rate_limited"]:
-                reasons.append("rate limited / quota exhausted")
-
+            reasons = _hard_filter_reasons(candidate, filter_ctx)
             if reasons:
                 rejected.append({"model_id": candidate["model_id"], "reason": "; ".join(reasons)})
                 continue
 
+            cost = _estimate_cost(candidate, needed_tokens, output_tokens)
             bench = _bench_for(candidate["raw"], a.task_category)
+            candidate["cost_estimate"] = cost
+            candidate["bench"] = bench
+            candidate["reliability"] = candidate["success_rate"]
+            candidate["latency"] = candidate["latency_ms"]
+            hard_ok.append(candidate)
             if bench < quality_threshold:
                 rejected.append(
                     {
@@ -645,14 +951,111 @@ class ModelRouter:
                     }
                 )
                 continue
-
-            candidate["cost_estimate"] = cost
-            candidate["bench"] = bench
-            candidate["reliability"] = candidate["success_rate"]
-            candidate["latency"] = candidate["latency_ms"]
             eligible.append(candidate)
 
-        # -- Stage 2: profile-weighted ranking ------------------------------ #
+        scale = max(
+            budget_limit or 0.0,
+            max((c["cost_estimate"] for c in (hard_ok or eligible)), default=0.0),
+            0.01,
+        )
+        composite_weights = routing_weights(weights)
+        gate = _sample_gate(min_samples)
+
+        # -- MANUAL: validate only the requested model; never substitute --- #
+        if effective_strategy == RoutingStrategy.MANUAL:
+            manual_raw = manual_model_id if manual_model_id is not None else _first(
+                policy_data, ("manual_model_id", "manual", "model_id", "model"), None
+            )
+            if manual_raw is None:
+                raise ManualModelRejected("<none>", ["MANUAL strategy requires manual_model_id"])
+            manual_id = str(manual_raw)
+            matches = [c for c in hard_ok if c["model_id"] == manual_id]
+            if not matches:
+                matches = [
+                    c for c in hard_ok if str(_first(c["raw"], _ID_KEYS, "")) == manual_id
+                ]
+            if not matches:
+                existing = [
+                    c for c in candidates
+                    if c["model_id"] == manual_id or str(_first(c["raw"], _ID_KEYS, "")) == manual_id
+                ]
+                reasons = (
+                    _hard_filter_reasons(existing[0], filter_ctx) or ["manual model failed validation"]
+                    if existing
+                    else ["manual model not found among evaluated candidates"]
+                )
+                raise ManualModelRejected(manual_id, reasons)
+            chosen = matches[0]
+            score, parts = _composite_parts(
+                chosen["bench"], chosen["bench"], chosen["cost_estimate"], chosen["latency"],
+                scale, composite_weights,
+            )
+            breakdown = {
+                manual_id: {
+                    "model_id": manual_id,
+                    "strategy": RoutingStrategy.MANUAL.value,
+                    "manual": True,
+                    "weights": dict(composite_weights),
+                    "bench": round(chosen["bench"], 6),
+                    "observed_success_rate": None,
+                    "history_status": "manual passthrough (hard filters only)",
+                    "quality_combined": chosen["bench"],
+                    "cost_estimate": chosen["cost_estimate"],
+                    "latency_ms_used": chosen["latency"],
+                    **{k: round(v, 6) for k, v in parts.items()},
+                    "total": round(score, 6),
+                    "eligible": True,
+                }
+            }
+            for entry in rejected:
+                breakdown.setdefault(
+                    entry["model_id"],
+                    {
+                        "model_id": entry["model_id"],
+                        "strategy": RoutingStrategy.MANUAL.value,
+                        "eligible": False,
+                        "reason": entry["reason"],
+                        "weights": dict(composite_weights),
+                    },
+                )
+            rationale = (
+                f"manual selection of {manual_id!r}: hard filters satisfied; "
+                f"no automatic substitution performed; bench {chosen['bench']:.3f}, "
+                f"cost ${chosen['cost_estimate']:.6f}, latency {chosen['latency']:.0f}ms"
+            )
+            explanation = (
+                f"MANUAL routing (source {strategy_source}): selected {manual_id!r} after "
+                f"validating hard filters. {len(candidates)} evaluated, {len(rejected)} rejected. "
+                f"{rationale}. Strategy resolution: {resolution_note}."
+            )
+            return RoutingDecision(
+                selected_model_id=manual_id,
+                model_id=manual_id,
+                candidates=[
+                    CandidateScore(
+                        model_id=manual_id,
+                        score=round(score, 6),
+                        cost_estimate=chosen["cost_estimate"],
+                        latency_estimate=round(chosen["latency"], 3),
+                        rationale=rationale,
+                        bench_score=chosen["bench"],
+                        reliability=chosen["reliability"],
+                        history_status="manual passthrough",
+                    )
+                ],
+                explanation_human_readable=explanation,
+                rationale=explanation,
+                estimated_cost=round(chosen["cost_estimate"] * task_count, 6),
+                profile=profile,
+                mode=mode,
+                rejected=rejected,
+                strategy=RoutingStrategy.MANUAL,
+                strategy_source=strategy_source,
+                eligible=[manual_id],
+                score_breakdown=breakdown,
+            )
+
+        # -- Stage 2: hard-filter survivors only ---------------------------- #
         if not eligible:
             sample = ", ".join(c["model_id"] for c in candidates[:5]) or "none"
             explanation = (
@@ -669,22 +1072,95 @@ class ModelRouter:
             )
             raise ValueError(explanation)
 
-        scale = max(budget_limit or 0.0, max(c["cost_estimate"] for c in eligible), 0.01)
-        weights = PROFILE_WEIGHTS[profile.value]
-        scored: list[CandidateScore] = []
-        for candidate in eligible:
-            score = (
-                weights["quality"] * candidate["bench"]
-                + weights["reliability"] * candidate["reliability"]
-                - weights["cost"] * _cost_norm(candidate["cost_estimate"], scale)
-                - weights["latency"] * min(1.0, candidate["latency"] / 3000.0)
+        aliases = {
+            str(candidate["raw"]["id"]): candidate["model_id"]
+            for candidate in candidates
+            if candidate["raw"].get("id") is not None
+        }
+        observations: dict[str, Observation] = {}
+        if effective_strategy is not None:
+            observations = _resolve_observed(
+                observed_stats, eligible, a.task_category, gate, session_for_lookup, aliases
             )
+
+        scored: list[CandidateScore] = []
+        breakdown: dict[str, dict[str, Any]] = {}
+        for candidate in eligible:
+            bench = candidate["bench"]
+            observation = observations.get(candidate["model_id"])
+            stats = observation.stats if observation is not None else None
+            if effective_strategy is None:
+                observed_component = bench
+                history_status = ""
+                used_latency = candidate["latency"]
+                used_cost = candidate["cost_estimate"]
+                profile_weights = PROFILE_WEIGHTS[profile.value]
+                score = (
+                    profile_weights["quality"] * bench
+                    + profile_weights["reliability"] * candidate["reliability"]
+                    - profile_weights["cost"] * _cost_norm(candidate["cost_estimate"], scale)
+                    - profile_weights["latency"] * min(1.0, candidate["latency"] / 3000.0)
+                )
+                parts: dict[str, float] = {}
+                quality_combined = bench
+            else:
+                if stats is not None and stats.success_rate is not None:
+                    observed_component = stats.success_rate
+                    history_status = "observed"
+                elif stats is not None:
+                    # Measured rows exist but success was not recorded: bench-only.
+                    observed_component = bench
+                    history_status = "observed (success unmeasured; bench-only fallback)"
+                else:
+                    observed_component = bench
+                    history_status = (
+                        observation.reason if observation is not None else "insufficient history"
+                    )
+                used_latency = (
+                    stats.avg_latency_ms
+                    if stats is not None and stats.avg_latency_ms is not None
+                    else candidate["latency"]
+                )
+                used_cost = (
+                    stats.avg_cost_usd
+                    if stats is not None and stats.avg_cost_usd is not None
+                    else candidate["cost_estimate"]
+                )
+                score, parts = _composite_parts(
+                    bench, observed_component, used_cost, used_latency, scale, composite_weights
+                )
+                quality_combined = (
+                    composite_weights["bench"] * bench
+                    + composite_weights["observed"] * observed_component
+                )
+                breakdown[candidate["model_id"]] = {
+                    "model_id": candidate["model_id"],
+                    "strategy": effective_strategy.value,
+                    "weights": dict(composite_weights),
+                    "bench": round(bench, 6),
+                    "observed_success_rate": stats.success_rate if stats is not None else None,
+                    "observed_avg_latency_ms": stats.avg_latency_ms if stats is not None else None,
+                    "observed_avg_cost_usd": stats.avg_cost_usd if stats is not None else None,
+                    "history_n_samples": stats.n_samples if stats is not None else 0,
+                    "history_status": history_status,
+                    "observed_component": round(observed_component, 6),
+                    "quality_combined": round(quality_combined, 6),
+                    "cost_estimate": candidate["cost_estimate"],
+                    "cost_usd_used": used_cost,
+                    "latency_ms_used": used_latency,
+                    **{k: round(v, 6) for k, v in parts.items()},
+                    "total": round(score, 6),
+                    "eligible": True,
+                }
+
             rationale = (
                 f"enabled, provider healthy; capabilities satisfied; context "
                 f"{candidate['context_window'] or 'unknown'}>={needed_tokens}; "
-                f"bench {candidate['bench']:.3f}>={quality_threshold:.3f}; "
+                f"bench {bench:.3f}>={quality_threshold:.3f}; "
                 f"cost ${candidate['cost_estimate']:.6f}; latency {candidate['latency']:.0f}ms"
             )
+            if effective_strategy is not None:
+                rationale += f"; history: {history_status}; composite score {score:.6f}"
             scored.append(
                 CandidateScore(
                     model_id=candidate["model_id"],
@@ -692,44 +1168,89 @@ class ModelRouter:
                     cost_estimate=candidate["cost_estimate"],
                     latency_estimate=round(candidate["latency"], 3),
                     rationale=rationale,
-                    bench_score=candidate["bench"],
+                    bench_score=bench,
                     reliability=candidate["reliability"],
+                    observed_score=round(observed_component, 6) if effective_strategy is not None else None,
+                    history_status=history_status,
                 )
             )
 
-        def sort_key(item: CandidateScore) -> tuple[Any, ...]:
-            bench = item.bench_score
-            if profile == OptimizationProfile.ECONOMY:
-                return (item.cost_estimate, -bench, item.latency_estimate, item.model_id)
-            if profile == OptimizationProfile.QUALITY:
-                return (-bench, -item.reliability, item.cost_estimate, item.model_id)
-            if profile == OptimizationProfile.SPEED:
-                return (item.latency_estimate, item.cost_estimate, item.model_id)
-            return (-item.score, item.cost_estimate, item.model_id)
+        if effective_strategy is not None:
+            # Rejected candidates are recorded too, explicitly ineligible.
+            for entry in rejected:
+                breakdown.setdefault(
+                    entry["model_id"],
+                    {
+                        "model_id": entry["model_id"],
+                        "strategy": effective_strategy.value,
+                        "eligible": False,
+                        "reason": entry["reason"],
+                        "weights": dict(composite_weights),
+                    },
+                )
+            scored.sort(
+                key=lambda item: _strategy_sort_key(
+                    effective_strategy, item, breakdown.get(item.model_id, {})
+                )
+            )
+        else:
+            def sort_key(item: CandidateScore) -> tuple[Any, ...]:
+                bench = item.bench_score
+                if profile == OptimizationProfile.ECONOMY:
+                    return (item.cost_estimate, -bench, item.latency_estimate, item.model_id)
+                if profile == OptimizationProfile.QUALITY:
+                    return (-bench, -item.reliability, item.cost_estimate, item.model_id)
+                if profile == OptimizationProfile.SPEED:
+                    return (item.latency_estimate, item.cost_estimate, item.model_id)
+                return (-item.score, item.cost_estimate, item.model_id)
 
-        scored.sort(key=sort_key)
+            scored.sort(key=sort_key)
         selected = scored[0]
         total_cost = round(selected.cost_estimate * task_count, 6)
 
         rejection_note = ""
         if rejected:
-            examples = "; ".join(
-                f"{r['model_id']} ({r['reason']})" for r in rejected[:3]
-            )
+            examples = "; ".join(f"{r['model_id']} ({r['reason']})" for r in rejected[:3])
             rejection_note = f" Rejected {len(rejected)}: {examples}."
-        reason_text = {
-            "ECONOMY": "least expensive model meeting the quality threshold",
-            "QUALITY": "highest benchmark score for the task category",
-            "SPEED": "lowest estimated latency",
-            "BALANCED": "best weighted quality/reliability/cost/latency score",
-        }[profile.value]
-        explanation = (
-            f"{profile.value} routing: {len(candidates)} evaluated, {len(scored)} eligible. "
-            f"Selected {selected.model_id!r} because it is the {reason_text} "
-            f"(bench {selected.bench_score:.3f}, cost ${selected.cost_estimate:.6f}/task, "
-            f"latency {selected.latency_estimate:.0f}ms).{rejection_note} "
-            f"Estimated total for {task_count} task(s): ${total_cost:.6f}."
-        )
+
+        if effective_strategy is None:
+            reason_text = {
+                "ECONOMY": "least expensive model meeting the quality threshold",
+                "QUALITY": "highest benchmark score for the task category",
+                "SPEED": "lowest estimated latency",
+                "BALANCED": "best weighted quality/reliability/cost/latency score",
+            }[profile.value]
+            explanation = (
+                f"{profile.value} routing: {len(candidates)} evaluated, {len(scored)} eligible. "
+                f"Selected {selected.model_id!r} because it is the {reason_text} "
+                f"(bench {selected.bench_score:.3f}, cost ${selected.cost_estimate:.6f}/task, "
+                f"latency {selected.latency_estimate:.0f}ms).{rejection_note} "
+                f"Estimated total for {task_count} task(s): ${total_cost:.6f}."
+            )
+        else:
+            reason_text = {
+                RoutingStrategy.AUTOMATIC: "best benchmark/observed/cost/latency blend",
+                RoutingStrategy.BALANCED: "best benchmark/observed/cost/latency blend",
+                RoutingStrategy.MAX_QUALITY: "highest combined benchmark and observed quality",
+                RoutingStrategy.MAX_EFFICIENCY: "lowest cost per task among eligible models",
+                RoutingStrategy.FASTEST: "lowest latency among eligible models",
+            }[effective_strategy]
+            selected_breakdown = breakdown.get(selected.model_id, {})
+            explanation = (
+                f"{effective_strategy.value} routing (source {strategy_source}): "
+                f"{len(candidates)} evaluated, {len(eligible)} eligible. "
+                f"Selected {selected.model_id!r} because it is the {reason_text} "
+                f"(bench {selected.bench_score:.3f}, observed {selected.observed_score}, "
+                f"history: {selected.history_status or 'insufficient history'}, "
+                f"cost ${selected.cost_estimate:.6f}/task, "
+                f"latency {selected.latency_estimate:.0f}ms, "
+                f"score {selected.score:.6f}). Weights: "
+                f"bench={composite_weights['bench']}, observed={composite_weights['observed']}, "
+                f"cost={composite_weights['cost']}, latency={composite_weights['latency']}. "
+                f"Score breakdown recorded for all {len(scored)} eligible candidates."
+                f"{rejection_note} Strategy resolution: {resolution_note}. "
+                f"Estimated total for {task_count} task(s): ${total_cost:.6f}."
+            )
 
         return RoutingDecision(
             selected_model_id=selected.model_id,
@@ -740,6 +1261,14 @@ class ModelRouter:
             profile=profile,
             mode=mode,
             rejected=rejected,
+            strategy=effective_strategy or RoutingStrategy.AUTOMATIC,
+            strategy_source=strategy_source,
+            eligible=[item.model_id for item in scored],
+            rationale=explanation,
+            score_breakdown=breakdown,
+            observed_history={
+                model_id: observation.to_dict() for model_id, observation in observations.items()
+            },
         )
 
 
@@ -749,9 +1278,13 @@ __all__ = [
     "CandidateScore",
     "RoutingDecision",
     "Rejection",
+    "ManualModelRejected",
+    "ManualModelError",
     "ModelRouter",
     "PROFILE_THRESHOLDS",
     "PROFILE_WEIGHTS",
+    "DEFAULT_ROUTING_WEIGHTS",
+    "routing_weights",
     "route",
     "enum_value",
 ]

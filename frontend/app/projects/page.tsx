@@ -17,6 +17,7 @@ export default function ProjectsPage() {
   const [description, setDescription] = useState("");
   const [editing, setEditing] = useState<number | null>(null);
   const [editName, setEditName] = useState("");
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!loading && !user) router.replace("/login");
@@ -38,21 +39,36 @@ export default function ProjectsPage() {
   const create = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
-    await api.post("/projects", { name, description });
-    setName("");
-    setDescription("");
-    load();
+    setError(null);
+    try {
+      await api.post("/projects", { name, description });
+      setName("");
+      setDescription("");
+      load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to create project");
+    }
   };
 
   const saveEdit = async (id: number) => {
-    await api.patch(`/projects/${id}`, { name: editName });
-    setEditing(null);
-    load();
+    setError(null);
+    try {
+      await api.patch(`/projects/${id}`, { name: editName });
+      setEditing(null);
+      load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update project");
+    }
   };
 
   const remove = async (id: number) => {
-    await api.delete(`/projects/${id}`);
-    load();
+    setError(null);
+    try {
+      await api.delete(`/projects/${id}`);
+      load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to delete project");
+    }
   };
 
   if (loading) return <p>Loading...</p>;
@@ -61,6 +77,11 @@ export default function ProjectsPage() {
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-semibold">Projects</h1>
+      {error && (
+        <div className="text-sm text-red-400 bg-red-950/40 border border-red-900 rounded px-3 py-2">
+          {error}
+        </div>
+      )}
       <Card>
         <form onSubmit={create} className="flex gap-2">
           <Input placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />

@@ -2,8 +2,10 @@
 
 The analyzer is intentionally cheap: it uses regex/keyword heuristics only and
 never issues a network call.  An optional ``cheap_model_hook`` can be supplied
-by a caller that *wants* an LLM refinement; its output is treated as untrusted
-suggestions and is strictly validated before being accepted.
+by a caller that *wants* an LLM refinement (only for complexity >= 4); its
+output is treated as untrusted suggestions and is merged additively — it can
+never weaken required capabilities or lower the deterministic complexity.  The
+deterministic path reports zero classification tokens/cost.
 
 All models are pydantic v2 and all public helpers are pure functions.
 """
@@ -12,7 +14,9 @@ from __future__ import annotations
 
 import functools
 import math
+import os
 import re
+from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Callable, Mapping
 
@@ -217,6 +221,26 @@ PLACEHOLDER_INTENTS = frozenset(
     {"hi", "hello", "hey", "thanks", "thank you", "help", "test", "yo", "ok", "okay"}
 )
 
+#: The model-assisted hook is strictly opt-in and only considered for prompts
+#: whose deterministic complexity is at least this value.
+HOOK_MIN_COMPLEXITY = 4
+
+#: Documented estimate rate for classification tokens when the hook does not
+#: report its own usage.  The deterministic path always reports zero.
+def _classification_rate() -> float:
+    try:
+        value = float(os.getenv("ANALYZER_CLASSIFICATION_COST_PER_1K", "0.0005"))
+    except (TypeError, ValueError):
+        return 0.0005
+    return max(0.0, value)
+
+
+RESEARCH_SIGNALS = re.compile(
+    r"\b(research|look up|look it up|sources?|citations?|recent|current|latest|up[- ]to[- ]date|"
+    r"web search|browse|investigate|evidence|references?)\b",
+    re.I,
+)
+
 _DELIVERABLES: dict[str, str] = {
     "coding": "working source code with tests and a short usage note",
     "math": "step-by-step derivation with a final numeric answer",
@@ -311,6 +335,14 @@ class TaskAnalysis(StrictModel):
     execution_budget_usd: float = Field(gt=0)
     needs_clarification: bool = False
     recommended_mode: ExecutionMode = ExecutionMode.SINGLE
+    # Additive fields (defaults keep every existing construction compatible).
+    decomposable: bool = False
+    needs_research: bool = False
+    needs_tools: bool = False
+    needs_multimodal: bool = False
+    classification_tokens_estimate: int = Field(default=0, ge=0)
+    classification_cost_usd: float = Field(default=0.0, ge=0)
+    classification_source: str = "deterministic"
     source_prompt: str | None = Field(default=None, exclude=True, repr=False)
 
     @field_validator("task_category")
@@ -600,19 +632,62 @@ def detect_mode(
     return ExecutionMode.SINGLE
 
 
+def detect_analysis_flags(
+    prompt: str,
+    category: str,
+    complexity: int,
+    capabilities: list[str],
+    tools: list[str],
+    verbs: list[str],
+    domains: set[str] | None = None,
+) -> dict[str, bool]:
+    """Deterministic capability flags; all derived from observed prompt signals."""
+    active_domains = domains if domains is not None else {category}
+    distinct = len(active_domains & set(BENCHMARK_CATEGORIES))
+    research = bool(RESEARCH_SIGNALS.search(prompt)) or "research" in capabilities
+    needs_tools = bool(tools) or "tools" in capabilities or category == "tool_use"
+    multimodal = "vision" in capabilities
+    decomposable = complexity >= 3 and (
+        len(verbs) >= 2 or distinct >= 2 or len(EFFORT_KEYWORDS.findall(prompt)) >= 3
+    )
+    return {
+        "decomposable": decomposable,
+        "needs_research": research,
+        "needs_tools": needs_tools,
+        "needs_multimodal": multimodal,
+    }
+
+
 # --------------------------------------------------------------------------- #
 # Service
 # --------------------------------------------------------------------------- #
 
 
-class TaskAnalyzer:
-    """Deterministic prompt analyzer.
+@dataclass
+class HookMerge:
+    """Validated, capability-monotonic result of an optional model hint."""
 
-    ``cheap_model_hook`` (optional) has signature ``(prompt, context) -> dict``
-    and may suggest ``task_category``, ``intent``, ``complexity``,
-    ``required_capabilities`` or ``expected_deliverable``.  Suggestions are
-    accepted only when they pass the same strict validation as heuristics; any
-    exception from the hook is swallowed so analysis stays deterministic.
+    category: str
+    intent: str
+    complexity: int
+    capabilities: list[str]
+    deliverable: str
+    tools: list[str]
+    flags: dict[str, bool]
+    classification_tokens: int = 0
+    classification_cost_usd: float = 0.0
+    applied: bool = False
+
+
+class TaskAnalyzer:
+    """Deterministic prompt analyzer (zero network calls by default).
+
+    ``cheap_model_hook`` (optional, signature ``(prompt, context) -> dict``) is
+    a model-assisted classification hook.  It is called *only* when the
+    deterministic complexity is >= :data:`HOOK_MIN_COMPLEXITY`; its output is
+    untrusted and merged additively: it can add capabilities/tools/flags but
+    can never remove them or lower complexity.  Without a hook the path stays
+    byte-for-byte deterministic and reports zero classification cost.
     """
 
     def __init__(self, cheap_model_hook: Callable[[str, dict], Any] | None = None) -> None:
@@ -641,6 +716,7 @@ class TaskAnalyzer:
         intent = _clean_intent(text)
         needs_clarification = detect_clarification_need(text, verbs, ctx)
         domains = detected_domains(text)
+        flags = detect_analysis_flags(text, category, complexity, capabilities, tools, verbs, domains)
 
         budget_raw = ctx.get("budget_usd", ctx.get("execution_budget_usd"))
         if isinstance(budget_raw, (int, float)) and not isinstance(budget_raw, bool):
@@ -651,10 +727,20 @@ class TaskAnalyzer:
         deliverable = str(ctx.get("expected_deliverable") or _DELIVERABLES[category])
 
         hook = cheap_model_hook if cheap_model_hook is not None else self.cheap_model_hook
-        if hook is not None:
-            category, intent, complexity, capabilities, deliverable = _apply_hook(
-                hook, text, ctx, category, intent, complexity, capabilities, deliverable, tools
+        classification_tokens = 0
+        classification_cost = 0.0
+        classification_source = "deterministic"
+        if hook is not None and complexity >= HOOK_MIN_COMPLEXITY:
+            merged = _apply_hook(
+                hook, text, ctx, category, intent, complexity, capabilities, deliverable, tools, flags
             )
+            category, intent, complexity = merged.category, merged.intent, merged.complexity
+            capabilities, deliverable = merged.capabilities, merged.deliverable
+            tools, flags = merged.tools, merged.flags
+            classification_tokens = merged.classification_tokens
+            classification_cost = merged.classification_cost_usd
+            classification_source = "model-assisted" if merged.applied else "deterministic"
+
         mode = detect_mode(category, complexity, verbs, capabilities, domains)
 
         # A prompt that is too short to act on must always request clarification,
@@ -673,8 +759,50 @@ class TaskAnalyzer:
             execution_budget_usd=budget,
             needs_clarification=needs_clarification,
             recommended_mode=mode,
+            decomposable=bool(flags.get("decomposable")),
+            needs_research=bool(flags.get("needs_research")),
+            needs_tools=bool(flags.get("needs_tools")),
+            needs_multimodal=bool(flags.get("needs_multimodal")),
+            classification_tokens_estimate=classification_tokens,
+            classification_cost_usd=round(classification_cost, 6),
+            classification_source=classification_source,
             source_prompt=text,
         )
+
+
+def _classification_usage(hint: Mapping[str, Any]) -> tuple[int, float]:
+    """Token/cost estimate for the classification call itself.
+
+    Reported usage from the hook wins; otherwise tokens are estimated from the
+    prompt/hint payload at four characters per token and priced with the
+    documented (env-overridable) rate.  This is an *estimate*, not a billed
+    amount, and is always zero on the deterministic path.
+    """
+    usage = hint.get("usage")
+    usage_map = usage if isinstance(usage, Mapping) else {}
+    raw_tokens = _first_value(hint, ("tokens", "total_tokens", "classification_tokens"))
+    raw_tokens = _first_value(usage_map, ("total_tokens", "input_tokens", "tokens"), raw_tokens)
+    try:
+        tokens = int(raw_tokens) if raw_tokens is not None else 0
+    except (TypeError, ValueError):
+        tokens = 0
+    if tokens <= 0:
+        payload = str(hint.get("raw_response") or hint.get("output") or dict(hint))
+        tokens = max(0, len(payload) // 4)
+    raw_cost = _first_value(hint, ("cost_usd", "classification_cost_usd"))
+    raw_cost = _first_value(usage_map, ("cost_usd",), raw_cost)
+    try:
+        cost = float(raw_cost) if raw_cost is not None else tokens / 1000.0 * _classification_rate()
+    except (TypeError, ValueError):
+        cost = tokens / 1000.0 * _classification_rate()
+    return max(0, tokens), max(0.0, cost)
+
+
+def _first_value(data: Mapping[str, Any], keys: tuple[str, ...], default: Any = None) -> Any:
+    for key in keys:
+        if key in data and data[key] is not None:
+            return data[key]
+    return default
 
 
 def _apply_hook(
@@ -687,53 +815,72 @@ def _apply_hook(
     capabilities: list[str],
     deliverable: str,
     tools: list[str],
-) -> tuple[str, str, int, list[str], str]:
-    """Merge untrusted cheap-model hints without letting them break the schema."""
+    flags: dict[str, bool],
+) -> HookMerge:
+    """Merge untrusted model hints additively — they may only strengthen."""
+    base = HookMerge(
+        category=category,
+        intent=intent,
+        complexity=complexity,
+        capabilities=list(capabilities),
+        deliverable=deliverable,
+        tools=list(tools),
+        flags=dict(flags),
+    )
     try:
         hint = hook(prompt, dict(context))
     except Exception:
-        return category, intent, complexity, capabilities, deliverable
+        return base
     if isinstance(hint, str):
         hint = {"task_category": hint}
     if not isinstance(hint, Mapping):
-        return category, intent, complexity, capabilities, deliverable
+        return base
 
-    new_category = category
     suggested_category = hint.get("task_category", hint.get("category"))
     if isinstance(suggested_category, str) and suggested_category.strip().lower() in TASK_CATEGORIES:
-        new_category = suggested_category.strip().lower()
+        base.category = suggested_category.strip().lower()
 
-    new_intent = intent
     suggested_intent = hint.get("intent")
     if isinstance(suggested_intent, str) and 1 <= len(suggested_intent.strip()) <= 500:
-        new_intent = suggested_intent.strip()
+        base.intent = suggested_intent.strip()
 
-    new_complexity = complexity
     suggested_complexity = hint.get("complexity")
     if isinstance(suggested_complexity, (int, float)) and not isinstance(suggested_complexity, bool):
-        new_complexity = max(1, min(5, int(suggested_complexity)))
+        # Monotonic: a model may raise the bar but never lower it.
+        base.complexity = max(complexity, min(5, int(suggested_complexity)))
 
-    new_caps = list(capabilities)
     suggested_caps = hint.get("required_capabilities", hint.get("capabilities"))
     if suggested_caps is not None:
-        merged: list[str] = list(new_caps)
         for capability in _as_string_list(suggested_caps):
             canonical = _canonical_capability(capability)
-            if canonical and canonical not in merged:
-                merged.append(canonical)
-        new_caps = merged
+            if canonical and canonical not in base.capabilities:
+                base.capabilities.append(canonical)
 
-    new_deliverable = deliverable
     suggested_deliverable = hint.get("expected_deliverable")
     if isinstance(suggested_deliverable, str) and suggested_deliverable.strip():
-        new_deliverable = suggested_deliverable.strip()[:500]
+        base.deliverable = suggested_deliverable.strip()[:500]
 
-    # Re-derive tools when the hook added the tools capability.
-    if "tools" in new_caps and "tools" not in capabilities:
-        extra_tools = detect_tools(prompt)
-        tools = sorted(set(tools) | set(extra_tools))
+    suggested_tools = hint.get("required_tools", hint.get("tools"))
+    if suggested_tools is not None:
+        for tool in _as_string_list(suggested_tools):
+            canonical_tool = re.sub(r"[^a-z0-9_]", "_", str(tool).strip().lower()).strip("_")
+            if canonical_tool and canonical_tool not in base.tools:
+                base.tools.append(canonical_tool)
 
-    return new_category, new_intent, new_complexity, new_caps, new_deliverable
+    # Only additive flags: a hook can turn a flag on, never off.
+    for key in ("decomposable", "needs_research", "needs_tools", "needs_multimodal"):
+        if hint.get(key) is True:
+            base.flags[key] = True
+    if "tools" in base.capabilities:
+        base.flags["needs_tools"] = True
+    if "vision" in base.capabilities:
+        base.flags["needs_multimodal"] = True
+    if "research" in base.capabilities:
+        base.flags["needs_research"] = True
+
+    base.classification_tokens, base.classification_cost_usd = _classification_usage(hint)
+    base.applied = True
+    return base
 
 
 # Class-style and instance-style convenience aliases.
@@ -760,4 +907,7 @@ __all__ = [
     "estimate_context_tokens",
     "detect_clarification_need",
     "detect_mode",
+    "detect_analysis_flags",
+    "HOOK_MIN_COMPLEXITY",
+    "HookMerge",
 ]

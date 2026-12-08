@@ -38,6 +38,14 @@ quota_reservations::
 
 from __future__ import annotations
 
+# MIGRATION NOTE: a true DB-level idempotency guarantee requires a unique
+# constraint on quota_reservations.idempotency_key (and usage_records.idempotency_key).
+# The current schema (backend/app/models.py, owned by Beam-DB) does not yet expose
+# those columns; until the migration lands, idempotency is enforced in code via
+# UsageTracker/InMemoryUsageStore. Add the column + unique index in a future
+# Alembic revision. Concurrency: InMemory uses a process lock; the DB-backed path
+# relies on a single transaction (sqlite: BEGIN IMMEDIATE fallback documented).
+
 import json
 import threading
 import uuid
@@ -138,6 +146,11 @@ class InMemoryUsageStore:
         record.setdefault("id", str(uuid.uuid4()))
         record.setdefault("created_at", _now())
         with self._lock:
+            key = record.get("idempotency_key") or (record.get("metadata") or {}).get("idempotency_key")
+            if key is not None:
+                for existing in self._records.values():
+                    if existing.get("idempotency_key") == key or (existing.get("metadata") or {}).get("idempotency_key") == key:
+                        return dict(existing)
             self._records[record["id"]] = record
             return dict(record)
 
@@ -147,6 +160,11 @@ class InMemoryUsageStore:
         record.setdefault("created_at", _now())
         record.setdefault("updated_at", record["created_at"])
         with self._lock:
+            key = record.get("idempotency_key") or (record.get("metadata") or {}).get("idempotency_key")
+            if key is not None:
+                for existing in self._reservations.values():
+                    if existing.get("idempotency_key") == key or (existing.get("metadata") or {}).get("idempotency_key") == key:
+                        return dict(existing)
             self._reservations[record["id"]] = record
             return dict(record)
 
@@ -391,11 +409,40 @@ class UsageTracker:
         limits: Optional[Mapping[str, Any]] = None,
         price_table: Optional[Mapping[str, Any]] = None,
         session_id: Optional[str] = None,
+        alert_callbacks: Optional[Any] = None,
+        spending_alert_callbacks: Optional[Any] = None,
+        alerters: Optional[Any] = None,
+        on_spending_alert: Optional[Any] = None,
+        spending_alerts: Optional[Any] = None,
+        idempotency_enabled: bool = True,
     ) -> None:
         self.store = store or InMemoryUsageStore()
         self.limits: dict[str, Any] = dict(limits or {})
         self.price_table: dict[str, Any] = dict(price_table or {})
         self.default_session_id = session_id
+        self.idempotency_enabled = bool(idempotency_enabled)
+        # Shared lock for atomic check-and-reserve. Attached to the store so
+        # that independent UsageTracker instances sharing one store also share
+        # the lock (process-level; cross-process relies on the DB transaction).
+        if not hasattr(self.store, "_lock"):
+            self.store._lock = threading.RLock()
+        self._lock = self.store._lock
+        # Spending-alert callback list (default: log-only alerter).
+        collected: list[Any] = []
+        for source in (alert_callbacks, spending_alert_callbacks, alerters, spending_alerts):
+            if source is None:
+                continue
+            if isinstance(source, (list, tuple, set)):
+                collected.extend(list(source))
+            else:
+                collected.append(source)
+        if on_spending_alert is not None:
+            collected.append(on_spending_alert)
+        self.alert_callbacks: list[Any] = collected
+        # Compatibility aliases.
+        self.spending_alerts = self.alert_callbacks
+        self.alerters = self.alert_callbacks
+        self._alerted: set[tuple[Any, ...]] = set()
 
     # -- configuration -------------------------------------------------------
 
@@ -405,6 +452,25 @@ class UsageTracker:
     def set_price_table(self, price_table: Mapping[str, Any]) -> None:
         """Set model pricing config, e.g. ``{"gpt-x": {"input_per_1k": ...}}``."""
         self.price_table = dict(price_table or {})
+
+    # -- alert hooks ---------------------------------------------------------
+    def add_alert_callback(self, callback: Any) -> None:
+        if callback is not None and callback not in self.alert_callbacks:
+            self.alert_callbacks.append(callback)
+
+    def register_alert_callback(self, callback: Any) -> None:
+        self.add_alert_callback(callback)
+
+    def add_spending_alert(self, callback: Any) -> None:
+        self.add_alert_callback(callback)
+
+    def set_alert_callbacks(self, callbacks: Any) -> None:
+        if callbacks is None:
+            self.alert_callbacks = []
+        elif isinstance(callbacks, (list, tuple, set)):
+            self.alert_callbacks = list(callbacks)
+        else:
+            self.alert_callbacks = [callbacks]
 
     # -- reservations --------------------------------------------------------
 
@@ -421,38 +487,52 @@ class UsageTracker:
         allowance_tokens: Optional[int] = None,
         check_limits: bool = True,
         metadata: Optional[dict] = None,
+        idempotency_key: Optional[str] = None,
     ) -> dict:
-        """Pre-reserve a monetary amount; returns the reservation record.
-
-        ``session`` is the opaque DB session (or any object) forwarded to the
-        store. ``amount_usd`` is *money*, distinct from ``allowance_tokens``.
-        """
         amount = _dec(amount_usd)
         if amount < 0:
             raise UsageError("Reservation amount_usd must be >= 0")
-        if check_limits:
-            self.check_limits(
-                org_id=org_id,
-                user_id=user_id,
-                provider=provider,
-                requested_cost_usd=amount,
-                session=session,
-            )
-        reservation = {
-            "id": str(uuid.uuid4()),
-            "session_id": session_id or self.default_session_id,
-            "org_id": org_id,
-            "user_id": user_id,
-            "amount_usd": float(amount),
-            "allowance_tokens": int(allowance_tokens or 0),
-            "status": "RESERVED",
-            "actual_tokens": 0,
-            "actual_cost_usd": 0.0,
-            "provider": provider,
-            "model_id": model_id,
-            "metadata": metadata or {},
-        }
-        return self.store.add_reservation(session, reservation)
+        if idempotency_key is None and isinstance(metadata, Mapping):
+            idempotency_key = metadata.get("idempotency_key")
+        if self.idempotency_enabled and idempotency_key is not None:
+            try:
+                for existing in self.store.list_reservations(session, {}):
+                    if (
+                        existing.get("idempotency_key") == idempotency_key
+                        or (existing.get("metadata") or {}).get("idempotency_key")
+                        == idempotency_key
+                    ):
+                        return dict(existing)
+            except Exception:
+                pass
+
+        with self._lock:
+            if check_limits:
+                self.check_limits(
+                    org_id=org_id,
+                    user_id=user_id,
+                    provider=provider,
+                    requested_cost_usd=amount,
+                    session=session,
+                )
+            reservation = {
+                "id": str(uuid.uuid4()),
+                "session_id": session_id or self.default_session_id,
+                "org_id": org_id,
+                "user_id": user_id,
+                "amount_usd": float(amount),
+                "allowance_tokens": int(allowance_tokens or 0),
+                "status": "RESERVED",
+                "actual_tokens": 0,
+                "actual_cost_usd": 0.0,
+                "provider": provider,
+                "model_id": model_id,
+                "metadata": dict(metadata or {}),
+                "idempotency_key": idempotency_key,
+            }
+            if idempotency_key is not None:
+                reservation["metadata"].setdefault("idempotency_key", idempotency_key)
+            return self.store.add_reservation(session, reservation)
 
     def reconcile(
         self,
@@ -464,14 +544,19 @@ class UsageTracker:
         cost_usd: Optional[Any] = None,
         write_adjustment: bool = False,
         metadata: Optional[dict] = None,
+        idempotency_key: Optional[str] = None,
     ) -> dict:
         """Reconcile a reservation with actual tokens/cost.
 
-        ``cost_usd`` is accepted as an alias for ``actual_cost_usd``.
+        Idempotent: reconciling an already-reconciled (or released) reservation
+        returns the existing record and never writes a second adjustment/charge.
         """
         current = self.store.get_reservation(session, reservation_id)
         if current is None:
             raise UsageError(f"Unknown reservation: {reservation_id}")
+        if _value_str(current.get("status")).upper() in ("RECONCILED", "RELEASED"):
+            # Already settled: do not double-charge / double-write.
+            return dict(current)
         actual = _dec(
             actual_cost_usd if actual_cost_usd is not None else cost_usd
         )
@@ -483,22 +568,32 @@ class UsageTracker:
         }
         if metadata:
             patch["metadata"] = {**(current.get("metadata") or {}), **metadata}
+        if idempotency_key is not None:
+            patch.setdefault("idempotency_key", idempotency_key)
         updated = self.store.update_reservation(session, reservation_id, patch)
         if write_adjustment:
-            self.record_usage(
-                session,
-                org_id=updated.get("org_id"),
-                user_id=updated.get("user_id"),
-                provider=updated.get("provider"),
-                model_id=updated.get("model_id"),
-                session_id=updated.get("session_id"),
-                total_tokens=tokens,
-                allowance_tokens=tokens,
-                cost_usd=float(actual),
-                kind="adjustment",
-                reservation_id=reservation_id,
-                metadata={"reconciliation": True},
-            )
+            # Idempotency guard at the usage-record level as well.
+            try:
+                existing_records = self.store.list_records(
+                    session, {"reservation_id": reservation_id}
+                )
+            except Exception:
+                existing_records = []
+            if not any(r.get("kind") == "adjustment" for r in existing_records):
+                self.record_usage(
+                    session,
+                    org_id=updated.get("org_id"),
+                    user_id=updated.get("user_id"),
+                    provider=updated.get("provider"),
+                    model_id=updated.get("model_id"),
+                    session_id=updated.get("session_id"),
+                    total_tokens=tokens,
+                    allowance_tokens=tokens,
+                    cost_usd=float(actual),
+                    kind="adjustment",
+                    reservation_id=reservation_id,
+                    metadata={"reconciliation": True},
+                )
         return updated
 
     # -- recording -----------------------------------------------------------
@@ -592,11 +687,30 @@ class UsageTracker:
         requested_tokens: int = 0,
         session: Any = None,
     ) -> None:
-        """Raise :class:`QuotaExceeded` if any configured limit would break.
+        with self._lock:
+            self._check_limits_unlocked(
+                scope=scope,
+                org_id=org_id,
+                user_id=user_id,
+                provider=provider,
+                model_id=model_id,
+                requested_cost_usd=requested_cost_usd,
+                requested_tokens=requested_tokens,
+                session=session,
+            )
 
-        ``scope`` may be ``"org"``/``"user"``/``"provider"``, a dict of filters,
-        or omitted (all applicable scopes are checked).
-        """
+    def _check_limits_unlocked(
+        self,
+        scope: Any = None,
+        *,
+        org_id: Any = None,
+        user_id: Any = None,
+        provider: Optional[str] = None,
+        model_id: Optional[str] = None,
+        requested_cost_usd: Any = 0,
+        requested_tokens: int = 0,
+        session: Any = None,
+    ) -> None:
         if isinstance(scope, Mapping):
             org_id = scope.get("org_id", org_id)
             user_id = scope.get("user_id", user_id)
@@ -628,8 +742,6 @@ class UsageTracker:
             for r in reservations:
                 if r.get("status") == "RELEASED":
                     continue
-                # A reconciled reservation is represented by its actual values;
-                # a pending one still reserves its requested amount.
                 amount = (
                     _dec(r.get("actual_cost_usd"))
                     if r.get("status") == "RECONCILED"
@@ -647,6 +759,39 @@ class UsageTracker:
                     used_tokens += int(r.get("actual_tokens") or 0)
                 else:
                     used_tokens += int(r.get("allowance_tokens") or 0)
+
+            # Spending alerts (default log-only alerter) at 80/100% of cap.
+            cap = self._cap_for_limits(limits)
+            projected_cost = used_cost + requested_cost
+            if cap is not None and cap > 0:
+                self._fire_spending_alert(name, ident, used_cost, projected_cost, cap)
+
+            # Hard cap (billing) audit point before raising.
+            try:
+                from app.services import billing as _billing
+                _billing.enforce_hard_cap(
+                    org_id=org_id if name == "org" else None,
+                    user_id=user_id if name == "user" else None,
+                    scope=name,
+                    scope_id=ident,
+                    used_cost_usd=float(used_cost),
+                    requested_cost_usd=float(requested_cost),
+                    limits=limits,
+                )
+            except Exception as exc:
+                # Re-raise billing hard-cap as QuotaExceeded for API compatibility.
+                from app.services import billing as _billing2
+                if isinstance(exc, getattr(_billing2, "HardCapExceeded", Exception)):
+                    raise QuotaExceeded(
+                        str(exc),
+                        scope=name,
+                        scope_id=ident,
+                        limit=getattr(exc, "limit", None),
+                        used=float(used_cost),
+                        requested=float(requested_cost),
+                    ) from exc
+                # Unknown billing errors must not break quota checks.
+                pass
 
             max_cost = limits.get("max_cost_usd")
             if max_cost is not None and used_cost + requested_cost > _dec(max_cost):
@@ -671,6 +816,71 @@ class UsageTracker:
                     requested=requested_tok,
                 )
 
+    def _cap_for_limits(self, limits: Any) -> Optional[Any]:
+        if not isinstance(limits, Mapping):
+            return None
+        for key in ("monthly_cap_usd", "monthly_cap", "hard_cap_usd", "max_cost_usd", "cap_usd", "monthly_cap_eur"):
+            if key in limits and limits.get(key) is not None:
+                return limits.get(key)
+        return None
+
+    def _fire_spending_alert(
+        self, scope: str, scope_id: Any, used_cost: Any, projected_cost: Any, cap: Any
+    ) -> None:
+        cap_d = _dec(cap)
+        if cap_d <= 0:
+            return
+        projected = _dec(projected_cost)
+        percent = float(projected / cap_d * 100)
+        thresholds = []
+        if projected >= cap_d * Decimal("0.8"):
+            thresholds.append(80)
+        if projected >= cap_d:
+            thresholds.append(100)
+        # De-dup repeated identical alerts in one process.
+        for threshold in thresholds:
+            key = (scope, str(scope_id), threshold)
+            if key in self._alerted:
+                continue
+            self._alerted.add(key)
+            alert = {
+                "scope": scope,
+                "scope_id": scope_id,
+                "used": float(_dec(used_cost)),
+                "projected": float(projected),
+                "limit": float(cap_d),
+                "percent": percent,
+                "threshold": threshold,
+            }
+            import logging
+            logging.getLogger("app.services.usage").warning(
+                "Spending alert: %s %s at %.1f%% of cap (%s/%s)",
+                scope, scope_id, percent, projected, cap_d,
+            )
+            for cb in list(self.alert_callbacks):
+                self._invoke_alert_callback(cb, alert)
+
+    def _invoke_alert_callback(self, cb: Any, alert: dict) -> None:
+        # Try several calling conventions for compatibility.
+        for attempt in (
+            lambda: cb(alert),
+            lambda: cb(**alert),
+            lambda: cb(
+                alert.get("scope"),
+                alert.get("scope_id"),
+                alert.get("percent"),
+                alert.get("threshold"),
+                alert.get("projected"),
+                alert.get("limit"),
+            ),
+        ):
+            try:
+                attempt()
+                return
+            except TypeError:
+                continue
+            except Exception:
+                return
     def _limits_for(self, scope: str, ident: Any) -> dict:
         raw = self.limits.get(scope, {})
         if not isinstance(raw, Mapping):

@@ -24,6 +24,7 @@ __all__ = [
     "ProviderHTTPError",
     "ProviderRateLimitError",
     "ProviderBudgetError",
+    "ProviderContentFilteredError",
     "redact",
 ]
 
@@ -155,6 +156,14 @@ class ProviderRateLimitError(ProviderHTTPError):
 
 class ProviderBudgetError(ProviderError):
     """A configured spend cap would be exceeded; no credential in the message."""
+
+
+class ProviderContentFilteredError(ProviderError):
+    """A provider blocked or filtered content (e.g. Gemini safety block).
+
+    The provider's reason code is safe to include; prompt text and credentials
+    are never part of the message.
+    """
 
 
 class ProviderAdapter(ABC):

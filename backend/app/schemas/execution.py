@@ -10,6 +10,8 @@ class ExecutionCreate(BaseModel):
     prompt: str = Field(min_length=1)
     mode: str = "SINGLE"
     profile: str = "BALANCED"
+    strategy: str | None = None
+    manual_model: str | None = None
     project_id: int | None = None
     conversation_id: int | None = None
     budget: float | None = None

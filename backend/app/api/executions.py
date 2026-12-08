@@ -336,6 +336,8 @@ def _route(
     profile: str,
     budget: float | None,
     mode: str,
+    strategy: str | None = None,
+    manual_model: str | None = None,
 ) -> tuple[dict, str]:
     """Persist a RoutingDecision row and return (decision_dict, rationale)."""
     from app.services.router import ModelRouter
@@ -346,8 +348,44 @@ def _route(
         # reflection fallback would open a second connection on the same
         # in-memory sqlite pool and invalidate this request's transaction.
         candidates = _routing_candidates(db)
-        raw = ModelRouter().route(analysis, tasks, profile, budget, candidates)
+        route_kwargs: dict[str, Any] = {}
+        if strategy:
+            route_kwargs["strategy"] = strategy
+        if manual_model:
+            route_kwargs["manual_model_id"] = manual_model
+            known = {
+                str(c.get("model_id") or c.get("id") or "")
+                for c in (candidates or []) if isinstance(c, dict)
+            }
+            if manual_model not in known:
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        f"Manual model rejected: {manual_model!r} is not a known "
+                        f"registered model ({len(known)} registered). Manual selection "
+                        "never falls back to another model silently."
+                    ),
+                )
+        try:
+            from app.services.policy import resolve_strategy
+
+            if strategy:
+                resolve_strategy(preference=strategy, db_session=db)
+        except HTTPException:
+            raise
+        except Exception:
+            pass
+        try:
+            raw = ModelRouter().route(analysis, tasks, profile, budget, candidates, **route_kwargs)
+        except Exception as exc:
+            from app.services.router import ManualModelRejected
+
+            if isinstance(exc, ManualModelRejected):
+                raise HTTPException(status_code=400, detail=f"Manual model rejected: {exc}")
+            raise
         decision = _as_dict(raw)
+    except HTTPException:
+        raise
     except Exception:
         # No verified models are registered in a fresh dev/test DB. Routing is
         # deterministic and never calls an LLM: record an explicit mock-backed
@@ -394,7 +432,12 @@ def _route(
     return decision, rationale
 
 
-def _enqueue_execution(db: Session, execution: Execution) -> str:
+def _enqueue_execution(
+    db: Session,
+    execution: Execution,
+    strategy: str | None = None,
+    manual_model: str | None = None,
+) -> str:
     """Run the synchronous pre-worker lifecycle and leave the row QUEUED.
 
     Returns the routing rationale. Analysis, plan, routing decision and the
@@ -487,7 +530,8 @@ def _enqueue_execution(db: Session, execution: Execution) -> str:
     execution.status = ExecutionStatus.ROUTING
     _event(db, execution_id, "ROUTING", {"task_count": len(tasks)})
     decision, rationale = _route(
-        db, execution_id, analysis, tasks, profile, budget, requested_mode
+        db, execution_id, analysis, tasks, profile, budget, requested_mode,
+        strategy=strategy, manual_model=manual_model,
     )
     _event(
         db,
@@ -581,8 +625,14 @@ def create_execution(payload: ExecutionCreate, user=Depends(get_current_user), d
         updated_at=execution.updated_at,
     )
     try:
-        rationale = _enqueue_execution(db, execution)
+        rationale = _enqueue_execution(
+            db, execution,
+            strategy=payload.strategy, manual_model=payload.manual_model,
+        )
         response.routing_explanation = rationale
+    except HTTPException:
+        db.rollback()
+        raise
     except Exception as exc:
         # Never fail the create request because of lifecycle bookkeeping: leave
         # a minimal QUEUED job so the worker can still drive a completion.

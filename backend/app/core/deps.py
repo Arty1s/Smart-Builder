@@ -53,6 +53,14 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.security import decode_access_token
 from app.db import SessionLocal
+from app.services.rate_limit import (
+    check_rate_limit as _rl_check_rate_limit,
+    reset_rate_limits as _rl_reset_rate_limits,
+    get_backend as get_rate_limit_backend,
+    redis_health as rate_limit_redis_health,
+    _memory_buckets as _rate_buckets,
+    _memory_lock as _rate_lock,
+)
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -139,34 +147,14 @@ def csrf_protect(request: Request) -> None:
 # ---------------------------------------------------------------------------
 # Rate limiting (in-memory sliding window)
 # ---------------------------------------------------------------------------
-_rate_buckets: dict[str, deque] = defaultdict(deque)
-_rate_lock = threading.Lock()
-
-
-def check_rate_limit(key: str, limit: int | None = None, window_seconds: int = 60) -> None:
-    """Raise 429 (+ Retry-After) when ``key`` exceeds its sliding window."""
-    effective = settings.rate_limit_per_min if limit is None else max(0, int(limit))
-    if effective <= 0:
-        return
-    now = time.monotonic()
-    with _rate_lock:
-        bucket = _rate_buckets[key]
-        while bucket and now - bucket[0] >= window_seconds:
-            bucket.popleft()
-        if len(bucket) >= effective:
-            retry = max(1, math.ceil(window_seconds - (now - bucket[0])))
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Rate limit exceeded",
-                headers={"Retry-After": str(retry)},
-            )
-        bucket.append(now)
+# Redis-backed limiter (in-memory fallback) — implementation in app.services.rate_limit.
+# _rate_buckets/_rate_lock are the memory store imported above.
+check_rate_limit = _rl_check_rate_limit
 
 
 def reset_rate_limits() -> None:
     """Clear limiter state (tests / configuration reloads)."""
-    with _rate_lock:
-        _rate_buckets.clear()
+    _rl_reset_rate_limits()
 
 
 def rate_limit_dependency(

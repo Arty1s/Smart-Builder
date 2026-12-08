@@ -12,6 +12,11 @@ Hard caps (constructor-overridable but never unbounded)::
 Parallel batches are scheduled with ``asyncio.gather`` after a topological sort
 of task dependencies; cycles are rejected. Progress is reported through
 ``progress_callback.emit(event_type, payload)`` (or a plain callable) for SSE.
+
+Quality hooks (additive, all optional): an ``evaluator``/``judge_fn`` can
+cross-check worker output (disagreement is flagged, judge cost is accounted),
+and ``escalate_to_stronger`` economics gate escalation decisions.  Lifecycle,
+cancellation, checkpoints and recovery logic are unchanged.
 """
 
 from __future__ import annotations
@@ -35,6 +40,7 @@ from .billing import (
     Entitlements,
 )
 from .tools_registry import UNTRUSTED_WARNING, ToolRegistry
+from .evaluator import EscalationDecision, Evaluator, escalate_to_stronger
 
 # --- cap constants ---------------------------------------------------------
 MAX_AGENTS = 8
@@ -284,6 +290,14 @@ class _RunContext:
     metadata: dict
     spent_usd: float = 0.0
     total_tokens: int = 0
+    # Additive quality/escalation wiring; defaults keep all existing callers valid.
+    evaluator: Optional[Any] = None
+    judge_fn: Optional[Callable[..., Any]] = None
+    economics_enabled: bool = False
+    escalation_expected_gain: float = 1.0
+    escalation_latency_cost: float = 0.0
+    max_escalations: int = 2
+    escalations_by_task: dict[str, int] = field(default_factory=dict)
 
 
 async def _maybe_await(value: Any) -> Any:
@@ -321,6 +335,13 @@ class AgentOrchestrator:
         escalation_callback: Router hook ``(task, reason, info)`` returning a
             new model id / dict with ``model_id`` when reassignment is wanted.
         validator: Optional global hook ``(output, task) -> bool|dict|str``.
+        judge_fn: Optional callable judge hook (default ``None`` = deterministic
+            only). May be sync/async and take 1-3 args; cost/tokens are tracked.
+        evaluator: Optional :class:`~app.services.evaluator.Evaluator`; created
+            from ``judge_fn`` when omitted.
+        escalation_expected_gain / escalation_latency_cost: economics inputs;
+            supplying either enables the bounded escalation decision gate.
+        max_escalations: hard total cap (2).
     """
 
     MAX_AGENTS = MAX_AGENTS
@@ -338,6 +359,11 @@ class AgentOrchestrator:
         progress_callback: Optional[Any] = None,
         escalation_callback: Optional[Callable[..., Any]] = None,
         validator: Optional[Callable[..., Any]] = None,
+        judge_fn: Optional[Callable[..., Any]] = None,
+        evaluator: Optional[Any] = None,
+        escalation_expected_gain: Optional[float] = None,
+        escalation_latency_cost: float = 0.0,
+        max_escalations: int = 2,
         max_agents: int = MAX_AGENTS,
         max_depth: int = MAX_DEPTH,
         max_duration_s: float = MAX_DURATION_S,
@@ -354,6 +380,28 @@ class AgentOrchestrator:
         self.progress_callback = progress_callback
         self.escalation_callback = escalation_callback
         self.validator = validator
+        self.judge_fn = cfg.get("judge_fn", judge_fn)
+        if self.judge_fn is not None and not callable(self.judge_fn):
+            raise TypeError("judge_fn must be callable or None")
+        self.evaluator = cfg.get("evaluator", evaluator)
+        if self.evaluator is None and self.judge_fn is not None:
+            self.evaluator = Evaluator(judge_fn=self.judge_fn)
+        configured_gain = cfg.get("escalation_expected_gain", escalation_expected_gain)
+        self.escalation_expected_gain = (
+            None if configured_gain is None else float(configured_gain)
+        )
+        self.escalation_latency_cost = max(
+            0.0,
+            float(cfg.get("escalation_latency_cost", escalation_latency_cost) or 0.0),
+        )
+        self.max_escalations = min(
+            2, max(0, int(cfg.get("max_escalations", max_escalations)))
+        )
+        self._economics_enabled = (
+            self.evaluator is not None
+            or self.escalation_expected_gain is not None
+            or self.escalation_latency_cost > 0
+        )
         self.max_agents = min(int(cfg.get("max_agents", max_agents)), MAX_AGENTS)
         self.max_depth = min(int(cfg.get("max_depth", max_depth)), MAX_DEPTH)
         self.max_duration_s = min(
@@ -489,6 +537,20 @@ class AgentOrchestrator:
 
         parallel = normalized_mode != SINGLE
         ctx_meta = dict(context or {})
+        judge_fn = kwargs.get("judge_fn") or ctx_meta.get("judge_fn") or self.judge_fn
+        if judge_fn is not None and not callable(judge_fn):
+            raise TypeError("judge_fn must be callable or None")
+        evaluator = kwargs.get("evaluator") or ctx_meta.get("evaluator") or self.evaluator
+        if evaluator is None and judge_fn is not None:
+            evaluator = Evaluator(judge_fn=judge_fn)
+        run_gain = kwargs.get("escalation_expected_gain", self.escalation_expected_gain)
+        economics_enabled = bool(
+            self._economics_enabled
+            or evaluator is not None
+            or judge_fn is not None
+            or run_gain is not None
+            or kwargs.get("escalation_latency_cost") is not None
+        )
         ctx = _RunContext(
             mode=normalized_mode,
             tasks=task_list,
@@ -506,6 +568,24 @@ class AgentOrchestrator:
                 max(1, min(self.max_parallel, agent_cap))
             ),
             metadata=ctx_meta,
+            evaluator=evaluator,
+            judge_fn=judge_fn,
+            economics_enabled=economics_enabled,
+            escalation_expected_gain=(
+                1.0 if run_gain is None else float(run_gain)
+            ),
+            escalation_latency_cost=max(
+                0.0,
+                float(
+                    kwargs.get(
+                        "escalation_latency_cost", self.escalation_latency_cost
+                    )
+                    or 0.0
+                ),
+            ),
+            max_escalations=min(
+                2, max(0, int(kwargs.get("max_escalations", self.max_escalations)))
+            ),
         )
         started = time.monotonic()
         try:
@@ -753,8 +833,17 @@ class AgentOrchestrator:
                 valid, feedback = await self._validate(task, text, ctx)
                 run.attempts = attempt
                 run.output = text
+                if ctx.evaluator is not None or ctx.judge_fn is not None:
+                    valid, feedback, validation_meta = await self._evaluate_output(
+                        task, run, text, ctx, valid, feedback
+                    )
+                else:
+                    validation_meta = {
+                        "valid": bool(valid),
+                        "feedback": str(feedback or ""),
+                    }
+                run.validation = validation_meta
                 if valid:
-                    run.validation = {"valid": True}
                     run.error = None
                     self._transition(run, AgentState.COMPLETED)
                     ctx.artifacts[f"task:{task.id}"] = text
@@ -773,7 +862,11 @@ class AgentOrchestrator:
                     return run
 
                 reason = str(feedback or "validation failed")
-                run.validation = {"valid": False, "feedback": reason}
+                run.validation = {
+                    **(run.validation or {}),
+                    "valid": False,
+                    "feedback": reason,
+                }
                 run.error = reason
                 self._emit(
                     "validation_failed",
@@ -782,7 +875,12 @@ class AgentOrchestrator:
                 if attempt >= max_attempts:
                     new_model = await self._escalate(
                         task, reason, ctx,
-                        {"attempt": attempt, "output": text, "terminal": True},
+                        {
+                            "attempt": attempt,
+                            "output": text,
+                            "terminal": True,
+                            "validator_demands": True,
+                        },
                     )
                     if new_model:
                         run.model_id = new_model
@@ -793,7 +891,9 @@ class AgentOrchestrator:
                     )
                     break
                 attempt += 1
-                model_id = await self._reassign(task, reason, ctx, model_id, attempt)
+                model_id = await self._reassign(
+                    task, reason, ctx, model_id, attempt, validator_demands=True
+                )
                 run.model_id = model_id
                 messages.append(
                     {
@@ -866,6 +966,8 @@ class AgentOrchestrator:
         ctx: _RunContext,
         current: Optional[str],
         attempt: int,
+        *,
+        validator_demands: bool = False,
     ) -> Optional[str]:
         info = {
             "attempt": attempt,
@@ -873,6 +975,7 @@ class AgentOrchestrator:
             "current_model_id": current,
             "terminal": False,
             "mode": ctx.mode,
+            "validator_demands": bool(validator_demands),
         }
         new_model = await self._escalate(task, reason, ctx, info)
         if new_model:
@@ -882,9 +985,46 @@ class AgentOrchestrator:
                 return candidate
         return current
 
+    def _escalation_decision(
+        self, task: AgentTask, ctx: _RunContext, info: dict
+    ) -> Optional[EscalationDecision]:
+        """Bounded economics gate; ``None`` keeps the legacy (un-gated) path."""
+        if not ctx.economics_enabled:
+            return None
+        max_cost = ctx.budget.get("max_cost_usd")
+        remaining = (
+            max(0.0, float(max_cost) - ctx.spent_usd)
+            if max_cost is not None
+            else 1_000_000_000.0
+        )
+        decision = escalate_to_stronger(
+            ctx.escalation_expected_gain,
+            remaining,
+            ctx.escalation_latency_cost,
+            escalations_used=ctx.escalations_by_task.get(task.id, 0),
+            validator_demands=bool(info.get("validator_demands")),
+            max_escalations=ctx.max_escalations,
+        )
+        self._emit(
+            "escalation_decision",
+            {"task_id": task.id, "allowed": decision.allowed, **decision.model_dump(mode="json")},
+        )
+        return decision
+
     async def _escalate(
         self, task: AgentTask, reason: str, ctx: _RunContext, info: dict
     ) -> Optional[str]:
+        decision = self._escalation_decision(task, ctx, info)
+        if decision is not None and not decision.allowed:
+            self._emit(
+                "escalation_blocked",
+                {
+                    "task_id": task.id,
+                    "reason": reason,
+                    "decision": decision.model_dump(mode="json"),
+                },
+            )
+            return None
         hooks = [h for h in (ctx.router, self.escalation_callback) if h]
         if not hooks:
             return None
@@ -906,6 +1046,8 @@ class AgentOrchestrator:
             if isinstance(result, str) and result:
                 picked = result
             if picked:
+                used = ctx.escalations_by_task.get(task.id, 0) + 1
+                ctx.escalations_by_task[task.id] = used
                 self._emit(
                     "escalation",
                     {
@@ -913,6 +1055,7 @@ class AgentOrchestrator:
                         "reason": reason,
                         "model_id": str(picked),
                         "terminal": bool(info.get("terminal")),
+                        "escalations_used": used,
                     },
                 )
                 return str(picked)
@@ -950,6 +1093,97 @@ class AgentOrchestrator:
             {"role": "user", "content": user_text},
         ]
 
+    async def _evaluate_output(
+        self,
+        task: AgentTask,
+        run: AgentRun,
+        output: str,
+        ctx: _RunContext,
+        valid: bool,
+        feedback: Any,
+    ) -> tuple[bool, Any, dict]:
+        """Cross-check a worker result with the optional judge hook.
+
+        Never changes the lifecycle: it only enriches ``run.validation`` with a
+        disagreement flag/usage and can downgrade a positive deterministic
+        result when the judge and worker conflict (which feeds the existing
+        bounded retry path).
+        """
+        base = {"valid": bool(valid), "feedback": str(feedback or "")}
+        evaluator = ctx.evaluator
+        if evaluator is None:
+            if ctx.judge_fn is None:
+                return bool(valid), feedback, base
+            evaluator = Evaluator(judge_fn=ctx.judge_fn)
+        criteria = (
+            task.metadata.get("acceptance_criteria")
+            or ctx.metadata.get("acceptance_criteria")
+            or task.task
+        )
+        try:
+            evaluation = await evaluator.evaluate(
+                output,
+                criteria,
+                worker_claim=bool(valid),
+                context={"task": task.to_dict(), "mode": ctx.mode},
+            )
+        except Exception as exc:
+            self._emit(
+                "judge_evaluation_error",
+                {"task_id": task.id, "error": f"{type(exc).__name__}: {exc}"},
+            )
+            return bool(valid), feedback, base
+
+        usage = dict(evaluation.usage_breakdown or {})
+        judge_cost = float(usage.get("judge_cost_usd") or 0.0)
+        if judge_cost > 0:
+            try:
+                self._account(
+                    task,
+                    run,
+                    ctx,
+                    judge_cost,
+                    int(usage.get("judge_input_tokens") or 0),
+                    int(usage.get("judge_output_tokens") or 0),
+                    kind="judge_evaluation",
+                )
+            except CapExceeded:
+                self._mark_failed(run, "judge evaluation would exceed budget")
+                raise
+
+        effective_valid = bool(valid)
+        effective_feedback = feedback
+        if evaluation.disagreement and evaluation.status.value in ("UNVERIFIED", "FAILED"):
+            effective_valid = False
+            effective_feedback = "judge disagreement: " + "; ".join(evaluation.reasons)
+
+        meta = {
+            "valid": effective_valid,
+            "feedback": str(effective_feedback or ""),
+            "status": evaluation.status.value,
+            "disagreement": evaluation.disagreement,
+            "judge_used": evaluation.judge_used,
+            "judge_verdict": (
+                None
+                if evaluation.judge is None or evaluation.judge.verdict is None
+                else evaluation.judge.verdict
+            ),
+            "usage": usage,
+            "verification": evaluation.verification.model_dump(mode="json"),
+            "reasons": list(evaluation.reasons),
+        }
+        self._emit(
+            "judge_evaluation",
+            {
+                "task_id": task.id,
+                "status": evaluation.status.value,
+                "disagreement": evaluation.disagreement,
+                "judge_cost_usd": judge_cost,
+                "usage": usage,
+            },
+        )
+        return effective_valid, effective_feedback, meta
+
     async def _validate(
         self, task: AgentTask, output: str, ctx: _RunContext
     ) -> tuple[bool, str]:
@@ -983,6 +1217,8 @@ class AgentOrchestrator:
         cost: float,
         input_tokens: int,
         output_tokens: int,
+        *,
+        kind: str = "agent_chat",
     ) -> None:
         cost = float(cost or 0.0)
         max_cost = ctx.budget.get("max_cost_usd")
@@ -1007,7 +1243,7 @@ class AgentOrchestrator:
                     input_tokens=input_tokens,
                     output_tokens=output_tokens,
                     cost_usd=cost,
-                    kind="agent_chat",
+                    kind=kind,
                 )
             except Exception as exc:
                 self._emit(

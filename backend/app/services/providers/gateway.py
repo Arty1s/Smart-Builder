@@ -10,9 +10,11 @@ from __future__ import annotations
 
 import inspect
 import os
+import time
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Mapping, Sequence
 
+from .anthropic import AnthropicAdapter
 from .base import (
     ChatRequest,
     ChatResponse,
@@ -25,7 +27,10 @@ from .base import (
     UsageRecord,
     redact,
 )
+from .circuit import DEFAULT_COOLDOWN_S, DEFAULT_FAILURE_THRESHOLD, CircuitBreaker
+from .gemini import GeminiAdapter
 from .mock_provider import MockProvider
+from .openai import OpenAIAdapter
 from .opencode import (
     BLOCKER_MESSAGE,
     DEFAULT_MAX_TOKENS,
@@ -56,6 +61,8 @@ class ProviderConfig:
         enabled: Disabled providers are skipped by the gateway.
         options: Extra adapter kwargs (timeout, allowed_hosts, api_key_env,
             cli_orchestration, inference_api, etc.).
+        disabled_reason: Explicit, secret-free explanation when a provider is
+            skipped (for example a missing credential).  ``None`` when usable.
     """
 
     provider_id: str
@@ -66,6 +73,7 @@ class ProviderConfig:
     fallback_provider_ids: list[str] = field(default_factory=list)
     enabled: bool = True
     options: dict[str, Any] = field(default_factory=dict)
+    disabled_reason: str | None = None
 
     @classmethod
     def from_mapping(cls, provider_id: str, data: Mapping[str, Any]) -> "ProviderConfig":
@@ -99,18 +107,26 @@ class ProviderConfig:
             f"<ProviderConfig provider_id={self.provider_id!r} type={self.type!r} "
             f"api_key={redact(self.api_key)} "
             f"encrypted_api_key={redact(self.encrypted_api_key)} "
-            f"fallback_provider_ids={self.fallback_provider_ids!r} enabled={self.enabled}>"
+            f"fallback_provider_ids={self.fallback_provider_ids!r} enabled={self.enabled} "
+            f"disabled_reason={self.disabled_reason!r}>"
         )
 
 
 class ProviderGateway:
     """Select adapters by ``provider.type`` and orchestrate fallback.
 
-    Fallback policy: the primary provider is always attempted; on timeout,
-    connection failure, or HTTP 5xx the gateway tries the next provider in the
-    chain, skipping disabled/unregistered providers and any whose health check
-    fails.  HTTP 4xx (including exhausted 429 retries) is a client error and is
-    re-raised without fallback.
+    Fallback policy: the primary provider is attempted unless its circuit is
+    open; on timeout, connection failure, or HTTP 5xx the gateway tries the next
+    provider in the chain, skipping disabled/unregistered providers, providers
+    whose circuit is open, and any whose health check fails.  HTTP 4xx
+    (including exhausted 429 retries) is a client error and is re-raised
+    without fallback.
+
+    A provider type that needs a credential is disabled at registration when no
+    key can be resolved (``api_key``, ``api_key_env``, or ``encrypted_api_key``);
+    :meth:`disabled_reason` explains why.  Injected adapters are trusted to hold
+    their own credentials and are not disabled by this rule.  Mock providers
+    need no credential and always remain explicitly flagged as mocks.
 
     Args:
         adapters: Pre-built adapters keyed by provider id (test seam).
@@ -118,13 +134,26 @@ class ProviderGateway:
         decrypt_fn: Callable decrypting ``encrypted_api_key`` to a string/bytes.
         usage_callback: Sync or async callable receiving each :class:`UsageRecord`.
         default_timeout: Default HTTP timeout for built adapters.
+        breaker: Optional pre-built circuit breaker (test seam).
+        failure_threshold: Consecutive failures before a circuit opens.
+        cooldown_s: Seconds an open circuit waits before allowing a probe.
+        clock: Injectable monotonic clock for the default breaker.
     """
 
     ADAPTER_TYPES: dict[str, type[ProviderAdapter]] = {
         "openai_compatible": OpenAICompatibleAdapter,
         "opencode": OpenCodeAdapter,
+        "openai": OpenAIAdapter,
+        "anthropic": AnthropicAdapter,
+        "gemini": GeminiAdapter,
         "mock": MockProvider,
     }
+
+    #: Types the gateway builds from a config and that therefore require a
+    #: credential to be present before the provider is considered enabled.
+    CREDENTIAL_REQUIRED_TYPES = frozenset(
+        {"openai_compatible", "opencode", "openai", "anthropic", "gemini"}
+    )
 
     def __init__(
         self,
@@ -134,12 +163,21 @@ class ProviderGateway:
         decrypt_fn: DecryptFn | None = None,
         usage_callback: UsageCallback | None = None,
         default_timeout: float = 30.0,
+        breaker: CircuitBreaker | None = None,
+        failure_threshold: int = DEFAULT_FAILURE_THRESHOLD,
+        cooldown_s: float = DEFAULT_COOLDOWN_S,
+        clock: Callable[[], float] | None = None,
     ) -> None:
         self._adapters: dict[str, ProviderAdapter] = dict(adapters or {})
         self._configs: dict[str, ProviderConfig] = {}
         self.decrypt_fn = decrypt_fn
         self.usage_callback = usage_callback
         self.default_timeout = float(default_timeout)
+        self.breaker = breaker if breaker is not None else CircuitBreaker(
+            failure_threshold=failure_threshold,
+            cooldown_s=cooldown_s,
+            clock=clock,
+        )
         self.usage_records: list[UsageRecord] = []
         self.last_provider_id: str | None = None
         for provider_id, raw_config in (configs or {}).items():
@@ -148,7 +186,7 @@ class ProviderGateway:
                 if isinstance(raw_config, ProviderConfig)
                 else ProviderConfig.from_mapping(provider_id, raw_config)
             )
-            self.register_provider(config)
+            self.register_provider(config, injected=provider_id in self._adapters)
 
     @classmethod
     def from_env(
@@ -211,9 +249,46 @@ class ProviderGateway:
         self._adapters[provider_id] = adapter
         return adapter
 
-    def register_provider(self, config: ProviderConfig) -> None:
-        """Register a provider config without eagerly resolving credentials."""
+    def _has_credential(self, config: ProviderConfig, options: Mapping[str, Any]) -> bool:
+        """Check credential presence only; never log or return the value."""
+        try:
+            return bool(self._resolve_api_key(config, dict(options)))
+        except ProviderError:
+            return False
+
+    def register_provider(
+        self, config: ProviderConfig, *, injected: bool = False
+    ) -> None:
+        """Register a config, disabling credential-requiring types without a key.
+
+        ``injected=True`` means an already-built adapter supplies its own
+        credential (used by tests and by direct API wiring); no config-level key
+        is then required.
+        """
+        if not config.enabled:
+            config.disabled_reason = "explicitly disabled by configuration"
+        else:
+            provider_type = config.type.strip().lower().replace("-", "_")
+            needs_key = provider_type in self.CREDENTIAL_REQUIRED_TYPES and not injected
+            if needs_key and not self._has_credential(config, config.options):
+                config.enabled = False
+                config.disabled_reason = (
+                    f"missing credential for provider {config.provider_id!r}: "
+                    "provide api_key, api_key_env, or encrypted_api_key"
+                )
+            else:
+                config.disabled_reason = None
         self._configs[config.provider_id] = config
+
+    def disabled_reason(self, provider_id: str) -> str | None:
+        """Return the explicit reason a provider is disabled, if any."""
+        config = self._configs.get(provider_id)
+        return config.disabled_reason if config is not None else None
+
+    def is_enabled(self, provider_id: str) -> bool:
+        """Return whether a registered provider is eligible for calls."""
+        config = self._configs.get(provider_id)
+        return bool(config is not None and config.enabled and config.disabled_reason is None)
 
     def register_adapter(
         self,
@@ -234,6 +309,7 @@ class ProviderGateway:
             )
             self._configs[provider_id] = config
         config.enabled = enabled
+        config.disabled_reason = None if enabled else "explicitly disabled by configuration"
         if fallback_provider_ids is not None:
             config.fallback_provider_ids = list(fallback_provider_ids)
 
@@ -253,7 +329,7 @@ class ProviderGateway:
 
     def _build_adapter(self, config: ProviderConfig) -> ProviderAdapter:
         """Instantiate the adapter matching ``config.type``."""
-        provider_type = config.type.strip().lower()
+        provider_type = config.type.strip().lower().replace("-", "_")
         adapter_cls = self.ADAPTER_TYPES.get(provider_type)
         if adapter_cls is None:
             raise ProviderError(f"Unknown provider type {provider_type!r}")
@@ -267,6 +343,19 @@ class ProviderGateway:
             options.setdefault("cli_orchestration", True)
             options.setdefault("inference_api", True)
             return OpenCodeAdapter(base_url=config.base_url, api_key=api_key, **options)
+        if provider_type in {"openai", "anthropic", "gemini"}:
+            # Only pass kwargs the target adapter actually accepts; extra DB
+            # options are configuration noise, not adapter arguments.
+            allowed = {
+                "timeout", "max_retries", "backoff_base", "allowed_hosts",
+                "allow_private_hosts", "models_path", "max_tokens_cap",
+            }
+            if provider_type == "anthropic":
+                allowed.add("anthropic_version")
+            if provider_type == "gemini":
+                allowed.add("api_key_env")
+            kwargs = {key: value for key, value in options.items() if key in allowed}
+            return adapter_cls(base_url=config.base_url, api_key=api_key, **kwargs)
         options.pop("cli_orchestration", None)
         options.pop("inference_api", None)
         return OpenAICompatibleAdapter(base_url=config.base_url, api_key=api_key, **options)
@@ -346,23 +435,39 @@ class ProviderGateway:
             raise ProviderError("A ChatRequest is required for gateway.chat")
         chain = self._fallback_chain(provider_id, fallback_provider_ids)
         last_error: ProviderError | None = None
+        skipped: list[str] = []
         for index, candidate_id in enumerate(chain):
-            adapter = self.get_adapter(candidate_id)
             config = self._configs.get(candidate_id)
-            if adapter is None or (config is not None and not config.enabled):
+            if config is not None and not config.enabled:
+                skipped.append(f"{candidate_id}: {config.disabled_reason or 'disabled'}")
+                continue
+            adapter = self.get_adapter(candidate_id)
+            if adapter is None:
+                skipped.append(f"{candidate_id}: unregistered")
+                continue
+            if not self.breaker.is_allowed(candidate_id):
+                skipped.append(f"{candidate_id}: circuit open")
                 continue
             if index > 0 and not await self._safe_health_check(adapter):
+                self.breaker.record_failure(candidate_id)
+                skipped.append(f"{candidate_id}: health check failed")
                 continue
             try:
                 response = await adapter.chat(request)
             except (ProviderTimeoutError, ProviderConnectionError) as exc:
+                self.breaker.record_failure(candidate_id)
                 last_error = exc
                 continue
             except ProviderHTTPError as exc:
+                self.breaker.record_failure(candidate_id)
                 if 500 <= exc.status_code < 600:
                     last_error = exc
                     continue
                 raise
+            except ProviderError as exc:
+                self.breaker.record_failure(candidate_id)
+                raise
+            self.breaker.record_success(candidate_id, latency_ms=response.latency_ms)
             self.last_provider_id = candidate_id
             await self._record_usage(candidate_id, request, response)
             return response
@@ -370,7 +475,8 @@ class ProviderGateway:
             raise ProviderError(
                 f"All providers failed in fallback chain {chain!r}: {last_error}"
             ) from last_error
-        raise ProviderError(f"No usable provider in fallback chain {chain!r}")
+        detail = f" ({'; '.join(skipped)})" if skipped else ""
+        raise ProviderError(f"No usable provider in fallback chain {chain!r}{detail}")
 
     async def list_models(self, provider_id: str) -> list[ProviderModel]:
         """Return models advertised by a single provider."""
@@ -380,11 +486,20 @@ class ProviderGateway:
         return await adapter.list_models()
 
     async def health_check(self, provider_id: str) -> bool:
-        """Check a single provider's health."""
+        """Check a single provider's health (open circuits report unhealthy)."""
         adapter = self.get_adapter(provider_id)
-        if adapter is None:
+        if adapter is None or not self.is_enabled(provider_id):
             return False
-        return await self._safe_health_check(adapter)
+        if not self.breaker.is_allowed(provider_id):
+            return False
+        healthy = await self._safe_health_check(adapter)
+        # A health probe is an outcome too: release a claimed half-open probe
+        # and keep consecutive-failure accounting consistent.
+        if healthy:
+            self.breaker.record_success(provider_id)
+        else:
+            self.breaker.record_failure(provider_id)
+        return healthy
 
     def is_mock(self, provider_id: str) -> bool:
         """Return True if the provider is a mock (never presented as real)."""

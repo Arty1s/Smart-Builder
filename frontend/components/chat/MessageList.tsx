@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import MarkdownContent from "@/components/chat/MarkdownContent";
 
 export type ChatMessage = {
   id: string;
@@ -15,11 +16,11 @@ export default function MessageList({ messages }: { messages: ChatMessage[] }) {
       {messages.map((m) => (
         <div key={m.id} className={`max-w-3xl ${m.role === "user" ? "ml-auto" : ""}`}>
           <div
-            className={`rounded-lg px-4 py-2 text-sm whitespace-pre-wrap ${
+            className={`rounded-lg px-4 py-2 text-sm ${
               m.role === "user" ? "bg-indigo-600 text-white" : "bg-gray-800 text-gray-100"
             }`}
           >
-            {m.content}
+            {m.role === "assistant" ? <MarkdownContent content={m.content} /> : <span className="whitespace-pre-wrap">{m.content}</span>}
           </div>
         </div>
       ))}
