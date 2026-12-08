@@ -261,7 +261,7 @@ export default function ExecutionDetailPage() {
         </div>
 
         {error && (
-          <div className="text-sm text-red-400 bg-red-950/40 border border-red-900 rounded px-3 py-2 space-y-1">
+          <div className="text-sm text-red-400 bg-red-950/40 border border-red-900 rounded-md px-3 py-2 space-y-1">
             <div>{error}</div>
             <div className="text-xs text-[var(--muted)]">
               Recovery: retry the execution, adjust the prompt, or verify model availability.
@@ -303,7 +303,7 @@ export default function ExecutionDetailPage() {
           {showDetails && (
             <div className="mt-3 space-y-4">
               {execution && <RoutingTransparency execution={execution} events={events} />}
-              <EfficiencyReport executionId={id} />
+              <EfficiencyReport executionId={id} routingExplanation={execution?.routing_explanation} />
             </div>
           )}
         </Card>
@@ -356,7 +356,9 @@ export default function ExecutionDetailPage() {
         <button
           type="button"
           onClick={() => setShowRightPanel((v) => !v)}
-          className="text-xs text-[var(--accent)]"
+          aria-expanded={showRightPanel}
+          aria-label={showRightPanel ? "Collapse details panel" : "Open details panel"}
+          className="text-xs text-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] rounded"
         >
           {showRightPanel ? "Collapse" : "Details"}
         </button>

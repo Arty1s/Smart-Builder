@@ -88,6 +88,13 @@ export function ThemeProvider({
 
 export function useTheme() {
   const ctx = useContext(ThemeContext);
-  if (!ctx) throw new Error("useTheme must be used within ThemeProvider");
+  if (!ctx) {
+    // Fallback for tests / non-provider contexts.
+    return {
+      theme: "dark" as Theme,
+      resolvedTheme: "dark" as ResolvedTheme,
+      setTheme: () => {},
+    };
+  }
   return ctx;
 }

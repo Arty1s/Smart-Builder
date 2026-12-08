@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import RoutingTransparency from "@/components/execution/RoutingTransparency";
 
 describe("RoutingTransparency", () => {
@@ -17,6 +17,7 @@ describe("RoutingTransparency", () => {
         ]}
       />
     );
+    fireEvent.click(screen.getByRole("button", { name: /routing transparency/i }));
     expect(screen.getByText(/Models used:/)).toBeInTheDocument();
     expect(screen.getByText(/mock-echo/)).toBeInTheDocument();
     expect(screen.getByText(/Escalation occurred:/)).toBeInTheDocument();

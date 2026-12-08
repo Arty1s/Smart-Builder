@@ -8,8 +8,10 @@ import { streamSSE } from "@/lib/sse";
 import type { ChatMessage } from "@/components/chat/MessageList";
 import MessageList from "@/components/chat/MessageList";
 import PromptBar from "@/components/chat/PromptBar";
-import Selectors from "@/components/chat/Selectors";
 import WelcomeState from "@/components/chat/WelcomeState";
+import TopBar from "@/components/chat/TopBar";
+import SuggestionChips from "@/components/chat/SuggestionChips";
+import { CATEGORIES } from "@/components/chat/CategoryCards";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import type { Conversation, Execution, Message } from "@/lib/types";
@@ -38,6 +40,9 @@ export default function ChatPage() {
   const [attachmentErrors, setAttachmentErrors] = useState<string[]>([]);
   const [researchEnabled, setResearchEnabled] = useState(false);
   const [toolsEnabled, setToolsEnabled] = useState(false);
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [composerPlaceholder, setComposerPlaceholder] = useState("Ask anything...");
+  const [taskCategoryHint, setTaskCategoryHint] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
   const lastUserPromptRef = useRef<string>("");
@@ -191,7 +196,7 @@ export default function ChatPage() {
         strategy: routingPolicy,
         manual_model: routingPolicy.toLowerCase() === "manual" ? manualModel : undefined,
         conversation_id: convId,
-        metadata: { research: researchEnabled, tools: toolsEnabled },
+        metadata: { research: researchEnabled, tools: toolsEnabled, category: taskCategoryHint },
       });
       setExecution(exec);
       await streamExecution(exec.id);
@@ -217,59 +222,99 @@ export default function ChatPage() {
     }
   };
 
+  const handleCategory = (id: string) => {
+    setSelectedCategory(id);
+    const cat = CATEGORIES.find((c) => c.id === id);
+    if (cat) {
+      setComposerPlaceholder(cat.placeholder);
+    }
+    setTaskCategoryHint(id);
+  };
+
   if (loading) return <p>Loading...</p>;
   if (!user) return null;
 
+  const isEmpty = messages.length === 0 && !running;
+
   return (
-    <div className="flex flex-col min-h-0 h-full gap-4 min-w-0">
-      <div className="flex items-center gap-2 flex-wrap min-w-0">
-        <Selectors
-          routingPolicy={routingPolicy}
-          manualModel={manualModel}
-          onRoutingPolicy={setRoutingPolicy}
-          onManualModel={setManualModel}
-        />
-      </div>
-      {error && (
-        <div className="text-sm text-red-400 bg-red-950/40 border border-red-900 rounded px-3 py-2 flex items-center justify-between gap-2">
-          <span>{error}</span>
-          {!running && lastUserPromptRef.current && (
-            <Button size="sm" variant="secondary" onClick={() => {
-              setPrompt(lastUserPromptRef.current);
-            }}>
-              Retry
-            </Button>
+    <div className="flex flex-col h-full min-h-0">
+      <TopBar
+        routingPolicy={routingPolicy}
+        manualModel={manualModel}
+        onRoutingPolicy={setRoutingPolicy}
+        onManualModel={setManualModel}
+      />
+      <div className="flex-1 overflow-auto">
+        <div className="mx-auto w-full max-w-[1120px] px-6 py-8 flex flex-col gap-6">
+          {error && (
+            <div className="text-sm text-red-400 bg-red-950/40 border border-red-900 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
+              <span>{error}</span>
+              {!running && lastUserPromptRef.current && (
+                <Button size="sm" variant="secondary" onClick={() => setPrompt(lastUserPromptRef.current)}>
+                  Retry
+                </Button>
+              )}
+            </div>
+          )}
+          {isEmpty ? (
+            <>
+              <WelcomeState selectedCategory={selectedCategory} onCategorySelect={handleCategory} />
+              <PromptBar
+                value={prompt}
+                onChange={setPrompt}
+                onSubmit={send}
+                disabled={running}
+                running={running}
+                onStop={cancel}
+                attachments={attachments}
+                onAttachmentsChange={setAttachments}
+                attachmentErrors={attachmentErrors}
+                onAttachmentErrors={setAttachmentErrors}
+                researchEnabled={researchEnabled}
+                onResearchToggle={setResearchEnabled}
+                toolsEnabled={toolsEnabled}
+                onToolsToggle={setToolsEnabled}
+                placeholder={composerPlaceholder}
+                routingPolicy={routingPolicy}
+                manualModel={manualModel}
+                onRoutingPolicy={setRoutingPolicy}
+                onManualModel={setManualModel}
+              />
+              <SuggestionChips onPick={(t) => setPrompt(t)} />
+            </>
+          ) : (
+            <>
+              <Card className="flex-1 flex flex-col overflow-hidden p-0 min-h-0">
+                <MessageList messages={messages} />
+                <div className="min-h-[1.5rem] px-4 text-xs text-[var(--muted)]">
+                  {running && stage ? `Stage: ${stage}` : ""}
+                </div>
+              </Card>
+              <PromptBar
+                value={prompt}
+                onChange={setPrompt}
+                onSubmit={send}
+                disabled={running}
+                running={running}
+                onStop={cancel}
+                attachments={attachments}
+                onAttachmentsChange={setAttachments}
+                attachmentErrors={attachmentErrors}
+                onAttachmentErrors={setAttachmentErrors}
+                researchEnabled={researchEnabled}
+                onResearchToggle={setResearchEnabled}
+                toolsEnabled={toolsEnabled}
+                onToolsToggle={setToolsEnabled}
+                placeholder="Ask anything..."
+                routingPolicy={routingPolicy}
+                manualModel={manualModel}
+                onRoutingPolicy={setRoutingPolicy}
+                onManualModel={setManualModel}
+              />
+            </>
           )}
         </div>
-      )}
-      <Card className="flex-1 flex flex-col overflow-hidden p-0 min-h-0 min-w-0">
-        {messages.length === 0 && !running ? (
-          <WelcomeState onSuggest={(t) => setPrompt(t)} />
-        ) : (
-          <MessageList messages={messages} />
-        )}
-        <div className="min-h-[1.5rem] px-4 text-xs text-[var(--muted)]">
-          {running && stage ? `Stage: ${stage}` : ""}
-        </div>
-        <div className="p-4 border-t border-[var(--border)]">
-          <PromptBar
-            value={prompt}
-            onChange={setPrompt}
-            onSubmit={send}
-            disabled={running}
-            running={running}
-            onStop={cancel}
-            attachments={attachments}
-            onAttachmentsChange={setAttachments}
-            attachmentErrors={attachmentErrors}
-            onAttachmentErrors={setAttachmentErrors}
-            researchEnabled={researchEnabled}
-            onResearchToggle={setResearchEnabled}
-            toolsEnabled={toolsEnabled}
-            onToolsToggle={setToolsEnabled}
-          />
-        </div>
-      </Card>
+      </div>
     </div>
   );
 }

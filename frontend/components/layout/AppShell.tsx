@@ -26,9 +26,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <>
+    <div className="flex h-screen w-full overflow-hidden bg-[var(--bg)]">
       <Sidebar />
       <MainColumn>{children}</MainColumn>
-    </>
+    </div>
   );
 }

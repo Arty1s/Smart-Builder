@@ -1,16 +1,12 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import Button from "@/components/ui/Button";
+import RoutingSelect from "@/components/chat/RoutingSelect";
+import { Loader2, Paperclip, Plus, Search, Send, Square, Wrench } from "lucide-react";
 
 const MAX_FILES = 5;
 const MAX_BYTES = 5 * 1024 * 1024;
-const ALLOWED = [
-  "image/",
-  "text/",
-  "application/pdf",
-  "application/json",
-];
+const ALLOWED = ["image/", "text/", "application/pdf", "application/json"];
 
 function isAllowed(file: File): boolean {
   return ALLOWED.some((t) => file.type.startsWith(t) || file.type === t);
@@ -31,6 +27,11 @@ export default function PromptBar({
   onResearchToggle,
   toolsEnabled,
   onToolsToggle,
+  routingPolicy,
+  manualModel,
+  onRoutingPolicy,
+  onManualModel,
+  placeholder,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -46,6 +47,11 @@ export default function PromptBar({
   onResearchToggle?: (v: boolean) => void;
   toolsEnabled?: boolean;
   onToolsToggle?: (v: boolean) => void;
+  routingPolicy?: string;
+  manualModel?: string;
+  onRoutingPolicy?: (v: string) => void;
+  onManualModel?: (v: string) => void;
+  placeholder?: string;
 }) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -63,7 +69,7 @@ export default function PromptBar({
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 240)}px`;
+    el.style.height = `${Math.min(Math.max(el.scrollHeight, 120), 240)}px`;
   };
 
   useEffect(() => {
@@ -114,11 +120,17 @@ export default function PromptBar({
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      if (!disabled && !running && value.trim()) onSubmit();
+    }
     if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
       e.preventDefault();
-      if (!disabled && value.trim()) onSubmit();
+      if (!disabled && !running && value.trim()) onSubmit();
     }
   };
+
+  const canSend = !disabled && !running && !!value.trim();
 
   return (
     <div className="space-y-2">
@@ -127,17 +139,13 @@ export default function PromptBar({
           {files.map((f, i) => (
             <div
               key={`${f.name}-${i}`}
-              className="flex items-center gap-2 bg-[var(--panel)] border border-[var(--border)] rounded-md px-2 py-1 text-xs"
+              className="flex items-center gap-2 bg-[var(--panel)] border border-[var(--border)] rounded-xl px-2 py-1 text-xs"
             >
               {f.type.startsWith("image/") ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={URL.createObjectURL(f)}
-                  alt={f.name}
-                  className="w-8 h-8 object-cover rounded"
-                />
+                <img src={URL.createObjectURL(f)} alt={f.name} className="w-8 h-8 object-cover rounded" />
               ) : (
-                <span className="text-[var(--muted)]">📄</span>
+                <Paperclip size={14} className="text-[var(--muted)]" />
               )}
               <span className="truncate max-w-[120px]">{f.name}</span>
               <button
@@ -159,64 +167,97 @@ export default function PromptBar({
           ))}
         </div>
       )}
-      <div className="flex items-end gap-2">
+      <div className="rounded-3xl border border-[var(--border)] bg-[var(--composer)] px-5 py-4 shadow-sm">
         <textarea
           ref={textareaRef}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={onKeyDown}
-          placeholder="Enter prompt... (Ctrl+Enter to send)"
+          placeholder={placeholder || "Ask anything..."}
           disabled={disabled}
-          rows={1}
-          className="flex-1 resize-none bg-[var(--panel)] border border-[var(--border)] rounded-xl px-4 py-3 text-sm text-[var(--text)] placeholder:text-[var(--muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)] min-h-[56px] max-h-[240px]"
+          rows={4}
+          className="w-full resize-none bg-transparent border-0 outline-none text-[16px] text-[var(--text)] placeholder:text-[var(--muted)] min-h-[120px] max-h-[240px]"
         />
-        <input
-          ref={fileInputRef}
-          type="file"
-          multiple
-          className="hidden"
-          onChange={(e) => handleFiles(e.target.files)}
-        />
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          onClick={() => fileInputRef.current?.click()}
-          disabled={disabled}
-        >
-          Attach
-        </Button>
-        <div className="flex items-center gap-2 text-xs">
-          <label className="flex items-center gap-1">
-            <input
-              type="checkbox"
-              checked={!!researchEnabled}
-              onChange={(e) => onResearchToggle?.(e.target.checked)}
+        <div className="mt-3 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled
+              title="Attachments coming soon"
+              className="p-2 rounded-xl text-[var(--muted)] opacity-60 cursor-not-allowed"
+              aria-label="Add"
+            >
+              <Plus size={18} />
+            </button>
+            <button
+              type="button"
+              disabled
+              title="Attachments coming soon"
+              className="p-2 rounded-xl text-[var(--muted)] opacity-60 cursor-not-allowed"
+              aria-label="Attach"
+            >
+              <Paperclip size={18} />
+            </button>
+            <button
+              type="button"
+              onClick={() => onResearchToggle?.(!researchEnabled)}
+              disabled={disabled}
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm transition-colors ${
+                researchEnabled
+                  ? "bg-[var(--accent-subtle)] text-[var(--accent)]"
+                  : "text-[var(--text-secondary)] hover:bg-[var(--hover)]"
+              }`}
+            >
+              <Search size={16} />
+              <span className="hidden sm:inline">Research</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onToolsToggle?.(!toolsEnabled)}
+              disabled={disabled}
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm transition-colors ${
+                toolsEnabled
+                  ? "bg-[var(--accent-subtle)] text-[var(--accent)]"
+                  : "text-[var(--text-secondary)] hover:bg-[var(--hover)]"
+              }`}
+            >
+              <Wrench size={16} />
+              <span className="hidden sm:inline">Tools</span>
+            </button>
+          </div>
+          <div className="flex items-center gap-2">
+            <RoutingSelect
+              value={routingPolicy}
+              manualModel={manualModel}
+              onChange={onRoutingPolicy}
+              onManualModel={onManualModel}
+              compact
             />
-            Research
-          </label>
-          <label className="flex items-center gap-1">
-            <input
-              type="checkbox"
-              checked={!!toolsEnabled}
-              onChange={(e) => onToolsToggle?.(e.target.checked)}
-            />
-            Tools
-          </label>
+            {running ? (
+              <button
+                type="button"
+                onClick={onStop}
+                disabled={!onStop}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-red-500/10 text-red-400 border border-red-500/30 hover:bg-red-500/20 transition-colors"
+              >
+                <Square size={16} />
+                Stop
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onSubmit}
+                disabled={!canSend}
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-white transition-colors ${
+                  canSend ? "bg-[var(--accent)] hover:bg-[var(--accent-hover)]" : "bg-[var(--muted)] opacity-60 cursor-not-allowed"
+                }`}
+              >
+                {disabled ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
+                Send
+              </button>
+            )}
+          </div>
         </div>
-        {running ? (
-          <Button type="button" variant="danger" onClick={onStop} disabled={!onStop}>
-            Stop
-          </Button>
-        ) : (
-          <Button
-            type="button"
-            onClick={onSubmit}
-            disabled={disabled || !value.trim()}
-          >
-            Send
-          </Button>
-        )}
       </div>
     </div>
   );

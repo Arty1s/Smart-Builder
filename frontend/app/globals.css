@@ -4,24 +4,34 @@
 
 :root {
   color-scheme: dark;
-  --bg: #0b0d12;
-  --panel: #12151c;
-  --border: #23262f;
-  --text: #e8eaf0;
-  --muted: #9aa0ae;
-  --accent: #2f4bff;
-  --accent-hover: #1f3ae0;
+  --bg: #101116;
+  --sidebar: #16181f;
+  --panel: #191c24;
+  --composer: #191c24;
+  --border: #2b303b;
+  --hover: #222630;
+  --text: #f5f7fa;
+  --text-secondary: #a7b0c0;
+  --muted: #788294;
+  --accent: #4070ff;
+  --accent-hover: #5a85ff;
+  --accent-subtle: #1e2740;
 }
 
 :root.light {
   color-scheme: light;
-  --bg: #f7f8fa;
+  --bg: #ffffff;
+  --sidebar: #f5f7fa;
   --panel: #ffffff;
-  --border: #e4e7ee;
-  --text: #14161c;
-  --muted: #5b6170;
-  --accent: #2f4bff;
-  --accent-hover: #1f3ae0;
+  --composer: #ffffff;
+  --border: #dce2eb;
+  --hover: #f1f4f9;
+  --text: #0b1020;
+  --text-secondary: #475569;
+  --muted: #64748b;
+  --accent: #1455ff;
+  --accent-hover: #0f43cc;
+  --accent-subtle: #e8efff;
 }
 
 html, body {
@@ -30,6 +40,27 @@ html, body {
 }
 
 body {
-  font-family: -apple-system, Inter, "Segoe UI", Roboto, sans-serif;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   font-size: 15px;
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  transition-property: color, background-color, border-color, box-shadow, opacity, transform;
+  transition-duration: 150ms;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }

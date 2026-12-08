@@ -11,19 +11,28 @@ export type ChatMessage = {
 
 export default function MessageList({ messages }: { messages: ChatMessage[] }) {
   return (
-    <div className="flex-1 overflow-auto space-y-3 p-4">
-      {messages.length === 0 && <p className="text-gray-500 text-sm">No messages yet.</p>}
-      {messages.map((m) => (
-        <div key={m.id} className={`max-w-3xl ${m.role === "user" ? "ml-auto" : ""}`}>
+    <div className="flex-1 overflow-auto min-h-[12rem] py-6">
+      <div className="mx-auto w-full max-w-[840px] px-4 space-y-6">
+        {messages.length === 0 && (
+          <p className="text-sm text-[var(--muted)]">No messages yet.</p>
+        )}
+        {messages.map((m) => (
           <div
-            className={`rounded-lg px-4 py-2 text-sm ${
-              m.role === "user" ? "bg-indigo-600 text-white" : "bg-gray-800 text-gray-100"
-            }`}
+            key={m.id}
+            className={m.role === "user" ? "flex justify-end" : "flex justify-start"}
           >
-            {m.role === "assistant" ? <MarkdownContent content={m.content} /> : <span className="whitespace-pre-wrap">{m.content}</span>}
+            {m.role === "user" ? (
+              <div className="max-w-[80%] rounded-2xl border border-[var(--border)] bg-[var(--panel)] px-4 py-2.5 text-sm text-[var(--text)] whitespace-pre-wrap">
+                {m.content}
+              </div>
+            ) : (
+              <div className="w-full space-y-3 text-[15px] leading-relaxed text-[var(--text)]">
+                <MarkdownContent content={m.content} />
+              </div>
+            )}
           </div>
-        </div>
-      ))}
+        ))}
+      </div>
     </div>
   );
 }

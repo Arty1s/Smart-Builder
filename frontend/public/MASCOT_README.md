@@ -1,0 +1,1 @@
+drop the approved transparent PNG at frontend/public/skept-owl.png

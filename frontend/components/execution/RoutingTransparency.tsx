@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Card from "@/components/ui/Card";
 import type { Execution, ExecutionEvent } from "@/lib/types";
 
@@ -16,8 +16,8 @@ function modelList(events: ExecutionEvent[]): string[] {
         }
       }
     }
-    if (ev.event_type.startsWith("agent:")) {
-      if (p.model_id) models.add(String(p.model_id));
+    if (ev.event_type.startsWith("agent:") && p.model_id) {
+      models.add(String(p.model_id));
     }
   }
   return Array.from(models);
@@ -29,10 +29,23 @@ function agentsList(events: ExecutionEvent[]): string[] {
     const p: any = ev.payload || {};
     if (ev.event_type.startsWith("agent:")) {
       if (p.role) agents.add(String(p.role));
-      if (p.agent) agents.add(String(p.agent));
+      else if (p.agent) agents.add(String(p.agent));
     }
   }
   return Array.from(agents);
+}
+
+function taskClassification(events: ExecutionEvent[]): string | null {
+  for (const ev of events) {
+    if (ev.event_type.toUpperCase() === "ANALYSIS" || ev.event_type.toUpperCase() === "ANALYZED") {
+      const p: any = ev.payload || {};
+      const category = p.task_category ?? p.category ?? p.task_type ?? p.intent;
+      const complexity = p.complexity;
+      const parts = [category, complexity].filter((x) => x != null && String(x).trim() !== "");
+      if (parts.length) return parts.map(String).join(" · ");
+    }
+  }
+  return null;
 }
 
 function escalationOccurred(events: ExecutionEvent[]): boolean {
@@ -43,21 +56,26 @@ function escalationOccurred(events: ExecutionEvent[]): boolean {
   });
 }
 
-function verificationStatus(events: ExecutionEvent[]): { status: string; evidence: string } {
-  // look for validation payloads
+function verificationStatus(events: ExecutionEvent[]): { status: string } {
   for (const ev of [...events].reverse()) {
     const p: any = ev.payload || {};
     const v = p.validation || p;
     const raw = String(v?.status ?? v?.verification_status ?? v?.quality ?? "").toUpperCase();
-    if (raw.includes("PARTIAL")) return { status: "PARTIALLY", evidence: "validation payload" };
-    if (raw.includes("UNVERIFIED")) return { status: "UNVERIFIED", evidence: "validation payload" };
-    if (raw.includes("FAIL")) return { status: "FAILED", evidence: "validation payload" };
+    if (raw.includes("PARTIAL")) return { status: "PARTIALLY" };
+    if (raw.includes("UNVERIFIED")) return { status: "UNVERIFIED" };
+    if (raw.includes("FAIL")) return { status: "FAILED" };
     if (raw.includes("VERIFIED") || raw === "VALID" || raw === "OK" || raw === "TRUE") {
-      return { status: "VERIFIED", evidence: "validation payload" };
+      return { status: "VERIFIED" };
     }
   }
-  // fallback to execution status
-  return { status: "UNVERIFIED", evidence: "no validation evidence" };
+  return { status: "UNVERIFIED" };
+}
+
+function verificationColor(status: string): string {
+  if (status === "VERIFIED") return "text-green-400";
+  if (status === "PARTIALLY") return "text-yellow-400";
+  if (status === "FAILED") return "text-red-400";
+  return "text-[var(--muted)]";
 }
 
 function durationFrom(events: ExecutionEvent[]): string {
@@ -65,6 +83,14 @@ function durationFrom(events: ExecutionEvent[]): string {
     const p: any = ev.payload || {};
     if (typeof p.duration_s === "number") return `${p.duration_s}s`;
     if (typeof p.duration === "number") return `${p.duration}s`;
+  }
+  if (events.length >= 2) {
+    const first = events[0]?.created_at;
+    const last = events[events.length - 1]?.created_at;
+    if (first && last) {
+      const d = (new Date(last).getTime() - new Date(first).getTime()) / 1000;
+      if (Number.isFinite(d) && d >= 0) return `${d.toFixed(1)}s`;
+    }
   }
   return "Not available";
 }
@@ -86,64 +112,84 @@ export default function RoutingTransparency({
   execution: Execution;
   events: ExecutionEvent[];
 }) {
+  const [expanded, setExpanded] = useState(false);
   const models = modelList(events);
   const agents = agentsList(events);
+  const multiAgent = agents.length >= 2;
   const escalated = escalationOccurred(events);
   const verification = verificationStatus(events);
   const routeEvent = [...events].reverse().find((e) => e.event_type === "ROUTE_DECISION");
   const routePayload: any = routeEvent?.payload || {};
   const rationale =
-    (typeof routePayload.rationale === "string" && routePayload.rationale) ||
-    execution.routing_explanation ||
+    (typeof routePayload.rationale === "string" && routePayload.rationale.trim()) ||
+    (typeof execution.routing_explanation === "string" && execution.routing_explanation.trim()) ||
     "Not available";
+  const classification = taskClassification(events);
   const limitations = execution.error || "None reported";
 
-  const badgeColor =
-    verification.status === "VERIFIED"
-      ? "text-green-400"
-      : verification.status === "PARTIALLY"
-      ? "text-yellow-400"
-      : verification.status === "FAILED"
-      ? "text-red-400"
-      : "text-gray-400";
+  const contentId = `routing-details-${execution.id}`;
 
   return (
     <Card className="space-y-2 text-sm">
-      <div className="font-semibold">Routing transparency</div>
-      <div>
-        <span className="text-gray-400">Models used: </span>
-        {models.length ? models.join(", ") : "Not available"}
-      </div>
-      <div>
-        <span className="text-gray-400">Why selected: </span>
-        {rationale}
-      </div>
-      <div>
-        <span className="text-gray-400">Agents collaborated: </span>
-        {agents.length ? agents.join(", ") : "Not available"}
-      </div>
-      <div>
-        <span className="text-gray-400">Escalation occurred: </span>
-        {escalated ? "Yes" : "No"}
-      </div>
-      <div>
-        <span className="text-gray-400">Verification status: </span>
-        <span className={badgeColor}>
-          {verification.status} ({verification.evidence})
-        </span>
-      </div>
-      <div>
-        <span className="text-gray-400">Duration: </span>
-        {durationFrom(events)}
-      </div>
-      <div>
-        <span className="text-gray-400">Cost: </span>
-        {costFrom(execution, events)}
-      </div>
-      <div>
-        <span className="text-gray-400">Limitations: </span>
-        {limitations}
-      </div>
+      <button
+        type="button"
+        onClick={() => setExpanded((v) => !v)}
+        aria-expanded={expanded}
+        aria-controls={contentId}
+        className="w-full flex items-center justify-between text-left font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] rounded"
+      >
+        <span>Routing transparency</span>
+        <span className="text-[var(--muted)] text-xs">{expanded ? "Hide" : "Show"}</span>
+      </button>
+
+      {expanded && (
+        <div id={contentId} className="space-y-2 pt-2 border-t border-[var(--border)]">
+          <div>
+            <span className="text-[var(--muted)]">Task classification: </span>
+            {classification || "Not available"}
+          </div>
+          <div>
+            <span className="text-[var(--muted)]">Models used: </span>
+            {models.length ? models.join(", ") : "Not available"}
+          </div>
+          <div>
+            <span className="text-[var(--muted)]">Why selected: </span>
+            {rationale}
+          </div>
+          {multiAgent && (
+            <div>
+              <span className="text-[var(--muted)]">Collaboration stages: </span>
+              {agents.join(" → ")}
+            </div>
+          )}
+          <div>
+            <span className="text-[var(--muted)]">Escalation occurred: </span>
+            {escalated ? "Yes" : "No"}
+          </div>
+          <div>
+            <span className="text-[var(--muted)]">Verification status: </span>
+            <span className={verificationColor(verification.status)}>
+              {verification.status}
+            </span>
+          </div>
+          <div>
+            <span className="text-[var(--muted)]">Progress: </span>
+            {execution.status}
+          </div>
+          <div>
+            <span className="text-[var(--muted)]">Duration: </span>
+            {durationFrom(events)}
+          </div>
+          <div>
+            <span className="text-[var(--muted)]">Cost: </span>
+            {costFrom(execution, events)}
+          </div>
+          <div>
+            <span className="text-[var(--muted)]">Limitations: </span>
+            {limitations}
+          </div>
+        </div>
+      )}
     </Card>
   );
 }
