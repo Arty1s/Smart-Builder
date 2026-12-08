@@ -10,10 +10,11 @@ import MessageList from "@/components/chat/MessageList";
 import PromptBar from "@/components/chat/PromptBar";
 import Selectors from "@/components/chat/Selectors";
 import UsageSummary from "@/components/chat/UsageSummary";
+import WelcomeState from "@/components/chat/WelcomeState";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import Input from "@/components/ui/Input";
-import type { Conversation, Execution, Message } from "@/lib/types";
+import type { Conversation, Execution, Message, Project } from "@/lib/types";
 
 export default function ChatPage() {
   const { user, loading } = useAuth();
@@ -22,15 +23,24 @@ export default function ChatPage() {
   const [prompt, setPrompt] = useState("");
   const [mode, setMode] = useState("SINGLE");
   const [profile, setProfile] = useState("BALANCED");
-  const [routingPolicy, setRoutingPolicy] = useState("AUTOMATIC");
+  const [routingPolicy, setRoutingPolicy] = useState("auto");
   const [manualModel, setManualModel] = useState("");
   const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [projects, setProjects] = useState<Project[]>([]);
   const [conversationId, setConversationId] = useState<number | null>(null);
   const [execution, setExecution] = useState<Execution | null>(null);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [stage, setStage] = useState<string | null>(null);
   const [editingConv, setEditingConv] = useState<number | null>(null);
   const [editTitle, setEditTitle] = useState("");
+  const [search, setSearch] = useState("");
+  const [attachments, setAttachments] = useState<File[]>([]);
+  const [attachmentErrors, setAttachmentErrors] = useState<string[]>([]);
+  const [researchEnabled, setResearchEnabled] = useState(false);
+  const [toolsEnabled, setToolsEnabled] = useState(false);
+  const [moveTarget, setMoveTarget] = useState<Record<number, string>>({});
+
   const abortRef = useRef<AbortController | null>(null);
   const lastUserPromptRef = useRef<string>("");
 
@@ -47,8 +57,20 @@ export default function ChatPage() {
     }
   };
 
+  const loadProjects = async () => {
+    try {
+      const list = await api.get<Project[]>("/projects");
+      setProjects(list);
+    } catch {
+      // ignore
+    }
+  };
+
   useEffect(() => {
-    if (user) loadConversations();
+    if (user) {
+      loadConversations();
+      loadProjects();
+    }
   }, [user]);
 
   const loadMessages = async (id: number) => {
@@ -74,6 +96,7 @@ export default function ChatPage() {
       setMessages([]);
       setExecution(null);
       setError(null);
+      setStage(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to create conversation");
     }
@@ -83,6 +106,7 @@ export default function ChatPage() {
     setConversationId(id);
     setExecution(null);
     setError(null);
+    setStage(null);
     loadMessages(id);
   };
 
@@ -102,6 +126,7 @@ export default function ChatPage() {
   };
 
   const deleteConversation = async (id: number) => {
+    if (!window.confirm("Delete this conversation?")) return;
     try {
       await api.delete(`/conversations/${id}`);
       if (conversationId === id) {
@@ -113,6 +138,32 @@ export default function ChatPage() {
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to delete conversation");
     }
+  };
+
+  const pinConversation = async (id: number, pinned: boolean) => {
+    try {
+      await api.post(`/conversations/${id}/${pinned ? "pin" : "unpin"}`);
+      loadConversations();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to update pin");
+    }
+  };
+
+  const moveConversation = async (id: number, projectId: number | null) => {
+    try {
+      await api.post(`/conversations/${id}/move`, { project_id: projectId });
+      loadConversations();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to move conversation");
+    }
+  };
+
+  const stageForEvent = (eventType: string) => {
+    const t = (eventType || "").toLowerCase();
+    if (t.includes("route") || t.includes("select")) return "Selecting model";
+    if (t.includes("valid") || t.includes("verif")) return "Verifying";
+    if (t.includes("agent") || t.includes("collab")) return "Collaborating";
+    return "Working";
   };
 
   const streamExecution = async (id: number) => {
@@ -141,6 +192,8 @@ export default function ChatPage() {
           const key = `${msg.event}:${seq ?? ""}`;
           if (seq != null && seen.has(key)) continue;
           if (seq != null) seen.add(key);
+
+          setStage(stageForEvent(msg.event));
 
           const payload = msg.data?.payload ?? msg.data;
           let content = "";
@@ -177,6 +230,7 @@ export default function ChatPage() {
     }
     setRunning(false);
     abortRef.current = null;
+    setStage(null);
   };
 
   const send = async () => {
@@ -186,6 +240,7 @@ export default function ChatPage() {
     setPrompt("");
     setMessages((prev) => [...prev, { id: String(Date.now()), role: "user", content: text }]);
     setError(null);
+    setStage("Understanding");
 
     let convId = conversationId;
     if (!convId) {
@@ -205,13 +260,17 @@ export default function ChatPage() {
         prompt: text,
         mode,
         profile,
+        strategy: routingPolicy,
+        manual_model: routingPolicy.toLowerCase() === "manual" ? manualModel : undefined,
         conversation_id: convId,
+        metadata: { research: researchEnabled, tools: toolsEnabled },
       });
       setExecution(exec);
       await streamExecution(exec.id);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to start execution");
       setRunning(false);
+      setStage(null);
     }
   };
 
@@ -226,6 +285,7 @@ export default function ChatPage() {
       setError(e instanceof Error ? e.message : "Cancel failed");
     } finally {
       setRunning(false);
+      setStage(null);
     }
   };
 
@@ -234,32 +294,48 @@ export default function ChatPage() {
     if (!text) return;
     setMessages((prev) => [...prev, { id: String(Date.now()), role: "user", content: text }]);
     setError(null);
+    setStage("Understanding");
     setRunning(true);
     try {
       const exec = await api.post<Execution>("/executions", {
         prompt: text,
         mode,
         profile,
+        strategy: routingPolicy,
+        manual_model: routingPolicy.toLowerCase() === "manual" ? manualModel : undefined,
         conversation_id: conversationId,
+        metadata: { research: researchEnabled, tools: toolsEnabled },
       });
       setExecution(exec);
       await streamExecution(exec.id);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Retry failed");
       setRunning(false);
+      setStage(null);
     }
   };
 
   if (loading) return <p>Loading...</p>;
   if (!user) return null;
 
+  const filteredConversations = conversations.filter((c) =>
+    (c.title || "").toLowerCase().includes(search.toLowerCase())
+  );
+  const pinned = filteredConversations.filter((c) => c.pinned);
+  const rest = filteredConversations.filter((c) => !c.pinned);
+
   return (
     <div className="flex h-[calc(100vh-3rem)] gap-4">
       <div className="w-64 shrink-0 space-y-2">
         <Button onClick={newChat} className="w-full">New chat</Button>
-        <div className="space-y-1 overflow-auto max-h-[calc(100vh-6rem)]">
-          {conversations.map((c) => (
-            <div key={c.id} className="flex items-center gap-1">
+        <Input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search conversations..."
+        />
+        <div className="space-y-1 overflow-auto max-h-[calc(100vh-8rem)]">
+          {[...pinned, ...rest].map((c) => (
+            <div key={c.id} className="group flex items-center gap-1">
               {editingConv === c.id ? (
                 <>
                   <Input
@@ -267,20 +343,46 @@ export default function ChatPage() {
                     onChange={(e) => setEditTitle(e.target.value)}
                     className="flex-1"
                   />
-                  <Button onClick={() => renameConversation(c.id)}>Save</Button>
-                  <Button variant="secondary" onClick={() => setEditingConv(null)}>X</Button>
+                  <Button size="sm" onClick={() => renameConversation(c.id)}>Save</Button>
+                  <Button size="sm" variant="secondary" onClick={() => setEditingConv(null)}>X</Button>
                 </>
               ) : (
                 <>
                   <button
                     onClick={() => selectConversation(c.id)}
                     className={`flex-1 text-left px-3 py-2 rounded-md text-sm truncate ${
-                      conversationId === c.id ? "bg-gray-800" : "hover:bg-gray-800/50"
+                      conversationId === c.id ? "bg-[var(--panel)]" : "hover:bg-[var(--panel)]"
                     }`}
                   >
+                    {c.pinned ? "📌 " : ""}
                     {c.title || `Conversation ${c.id}`}
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => pinConversation(c.id, !c.pinned)}
+                    className="text-xs text-[var(--muted)] hover:text-[var(--accent)]"
+                    title={c.pinned ? "Unpin" : "Pin"}
+                  >
+                    {c.pinned ? "★" : "☆"}
+                  </button>
+                  <select
+                    className="text-xs bg-[var(--panel)] border border-[var(--border)] rounded px-1"
+                    value={moveTarget[c.id] ?? (c.project_id ? String(c.project_id) : "")}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setMoveTarget((prev) => ({ ...prev, [c.id]: v }));
+                      moveConversation(c.id, v ? Number(v) : null);
+                    }}
+                  >
+                    <option value="">No project</option>
+                    {projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
                   <Button
+                    size="sm"
                     variant="secondary"
                     onClick={() => {
                       setEditingConv(c.id);
@@ -289,7 +391,7 @@ export default function ChatPage() {
                   >
                     Rename
                   </Button>
-                  <Button variant="danger" onClick={() => deleteConversation(c.id)}>
+                  <Button size="sm" variant="danger" onClick={() => deleteConversation(c.id)}>
                     Del
                   </Button>
                 </>
@@ -297,11 +399,9 @@ export default function ChatPage() {
             </div>
           ))}
         </div>
-        <p className="text-xs text-gray-500 px-1">
-          Attachments are not supported by the current conversation API (documented gap).
-        </p>
       </div>
-      <div className="flex-1 flex flex-col">
+
+      <div className="flex-1 flex flex-col min-w-0">
         <div className="flex items-center gap-2 mb-2 flex-wrap">
           <Selectors
             mode={mode}
@@ -319,30 +419,41 @@ export default function ChatPage() {
             {error}
           </div>
         )}
-        <Card className="flex-1 flex flex-col overflow-hidden p-0">
-          <MessageList messages={messages} />
-          <div className="p-4 border-t border-gray-800 flex gap-2">
-            <div className="flex-1">
-              <PromptBar value={prompt} onChange={setPrompt} onSubmit={send} disabled={running} />
-            </div>
-            {running && (
-              <Button variant="danger" onClick={cancel}>
-                Cancel
-              </Button>
-            )}
-            {!running && messages.length > 0 && (
-              <Button variant="secondary" onClick={retry}>
-                Retry
-              </Button>
-            )}
+        <Card className="flex-1 flex flex-col overflow-hidden p-0 min-h-0">
+          {messages.length === 0 && !running ? (
+            <WelcomeState onSuggest={(t) => setPrompt(t)} />
+          ) : (
+            <MessageList messages={messages} />
+          )}
+          <div className="min-h-[1.5rem] px-4 text-xs text-[var(--muted)]">
+            {running && stage ? `Stage: ${stage}` : ""}
+          </div>
+          <div className="p-4 border-t border-[var(--border)]">
+            <PromptBar
+              value={prompt}
+              onChange={setPrompt}
+              onSubmit={send}
+              disabled={running}
+              running={running}
+              onStop={cancel}
+              attachments={attachments}
+              onAttachmentsChange={setAttachments}
+              attachmentErrors={attachmentErrors}
+              onAttachmentErrors={setAttachmentErrors}
+              researchEnabled={researchEnabled}
+              onResearchToggle={setResearchEnabled}
+              toolsEnabled={toolsEnabled}
+              onToolsToggle={setToolsEnabled}
+            />
           </div>
         </Card>
       </div>
-      <div className="w-64 shrink-0">
+
+      <div className="w-64 shrink-0 hidden lg:block">
         <UsageSummary execution={execution} />
         {execution && (
-          <div className="mt-2">
-            <Button variant="secondary" className="w-full" onClick={retry}>
+          <div className="mt-2 space-y-2">
+            <Button variant="secondary" className="w-full" onClick={retry} disabled={running}>
               Regenerate
             </Button>
           </div>

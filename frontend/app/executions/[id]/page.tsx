@@ -7,10 +7,75 @@ import { api, downloadArtifact } from "@/lib/api";
 import { streamSSE } from "@/lib/sse";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
+import Input from "@/components/ui/Input";
 import type { Execution, ExecutionEvent } from "@/lib/types";
 import RoutingTransparency from "@/components/execution/RoutingTransparency";
+import EfficiencyReport from "@/components/efficiency/EfficiencyReport";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+
+function durationOf(events: ExecutionEvent[]): string {
+  for (const ev of [...events].reverse()) {
+    const p: any = ev.payload || {};
+    if (typeof p.duration_s === "number") return `${p.duration_s}s`;
+    if (typeof p.duration === "number") return `${p.duration}s`;
+  }
+  if (events.length >= 2) {
+    const first = events[0]?.created_at;
+    const last = events[events.length - 1]?.created_at;
+    if (first && last) {
+      const d = (new Date(last).getTime() - new Date(first).getTime()) / 1000;
+      if (Number.isFinite(d) && d >= 0) return `${d.toFixed(1)}s`;
+    }
+  }
+  return "Not available";
+}
+
+function modelsOf(events: ExecutionEvent[]): string[] {
+  const models = new Set<string>();
+  for (const ev of events) {
+    const p: any = ev.payload || {};
+    if (ev.event_type === "ROUTE_DECISION") {
+      if (p.model_id) models.add(String(p.model_id));
+      if (Array.isArray(p.candidates)) {
+        for (const c of p.candidates) if (c?.model_id) models.add(String(c.model_id));
+      }
+    }
+    if (ev.event_type.startsWith("agent:") && p.model_id) models.add(String(p.model_id));
+  }
+  return Array.from(models);
+}
+
+function strategyOf(execution: Execution, events: ExecutionEvent[]): string {
+  for (const ev of [...events].reverse()) {
+    const p: any = ev.payload || {};
+    if (typeof p.strategy === "string") return p.strategy;
+  }
+  return (execution as any).strategy || "Not available";
+}
+
+function verificationOf(events: ExecutionEvent[]): string {
+  for (const ev of [...events].reverse()) {
+    const p: any = ev.payload || {};
+    const v = p.validation || p;
+    const raw = String(v?.status ?? v?.verification_status ?? v?.quality ?? "").toUpperCase();
+    if (raw.includes("PARTIAL")) return "PARTIALLY";
+    if (raw.includes("UNVERIFIED")) return "UNVERIFIED";
+    if (raw.includes("FAIL")) return "FAILED";
+    if (raw.includes("VERIFIED") || raw === "VALID" || raw === "OK" || raw === "TRUE") return "VERIFIED";
+  }
+  return "UNVERIFIED";
+}
+
+function costActual(events: ExecutionEvent[], execution: Execution): string {
+  if (typeof execution.total_cost === "number") return `$${execution.total_cost.toFixed(4)}`;
+  for (const ev of [...events].reverse()) {
+    const p: any = ev.payload || {};
+    if (typeof p.total_cost_usd === "number") return `$${p.total_cost_usd.toFixed(4)}`;
+    if (typeof p.total_cost === "number") return `$${p.total_cost.toFixed(4)}`;
+  }
+  return "Not available";
+}
 
 export default function ExecutionDetailPage() {
   const params = useParams();
@@ -22,6 +87,9 @@ export default function ExecutionDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [artifacts, setArtifacts] = useState<any[]>([]);
   const [artifactContent, setArtifactContent] = useState<Record<number, string>>({});
+  const [showDetails, setShowDetails] = useState(false);
+  const [showRightPanel, setShowRightPanel] = useState(true);
+  const [editPrompt, setEditPrompt] = useState("");
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -32,6 +100,7 @@ export default function ExecutionDetailPage() {
     try {
       const ex = await api.get<Execution>(`/executions/${id}`);
       setExecution(ex);
+      setEditPrompt(ex.prompt || "");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load execution");
     }
@@ -65,6 +134,7 @@ export default function ExecutionDetailPage() {
               try {
                 const ex = await api.get<Execution>(`/executions/${id}`);
                 setExecution(ex);
+                setEditPrompt(ex.prompt || "");
               } catch {
                 // ignore
               }
@@ -130,10 +200,27 @@ export default function ExecutionDetailPage() {
         profile: execution.profile,
         project_id: execution.project_id,
         conversation_id: execution.conversation_id,
+        strategy: strategyOf(execution, events),
       });
       router.push(`/executions/${exec.id}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Retry failed");
+    }
+  };
+
+  const runEdited = async () => {
+    if (!execution || !editPrompt.trim()) return;
+    try {
+      const exec = await api.post<Execution>("/executions", {
+        prompt: editPrompt.trim(),
+        mode: execution.mode,
+        profile: execution.profile,
+        project_id: execution.project_id,
+        conversation_id: execution.conversation_id,
+      });
+      router.push(`/executions/${exec.id}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to run edited prompt");
     }
   };
 
@@ -153,82 +240,132 @@ export default function ExecutionDetailPage() {
     ? ["COMPLETED", "FAILED", "CANCELLED"].includes(execution.status)
     : false;
 
+  const models = modelsOf(events);
+  const verification = verificationOf(events);
+
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Execution {id}</h1>
-        <div className="flex gap-2">
-          {!isTerminal && (
-            <Button variant="danger" onClick={cancel}>
-              Cancel
+    <div className="flex gap-4">
+      <div className="flex-1 space-y-6 min-w-0">
+        <div className="flex items-center justify-between">
+          <h1 className="text-2xl font-semibold">Execution {id}</h1>
+          <div className="flex gap-2">
+            {!isTerminal && (
+              <Button variant="danger" onClick={cancel}>
+                Cancel
+              </Button>
+            )}
+            <Button variant="secondary" onClick={retry}>
+              Retry / Regenerate
             </Button>
-          )}
-          <Button variant="secondary" onClick={retry}>
-            Retry / Regenerate
+          </div>
+        </div>
+
+        {error && (
+          <div className="text-sm text-red-400 bg-red-950/40 border border-red-900 rounded px-3 py-2 space-y-1">
+            <div>{error}</div>
+            <div className="text-xs text-[var(--muted)]">
+              Recovery: retry the execution, adjust the prompt, or verify model availability.
+            </div>
+          </div>
+        )}
+
+        {execution && (
+          <Card className="space-y-1 text-sm">
+            <div className="font-semibold mb-2">Summary</div>
+            <div>Status: {execution.status}</div>
+            <div>Models: {models.length ? models.join(", ") : "Not available"}</div>
+            <div>Strategy: {strategyOf(execution, events)}</div>
+            <div>Duration: {durationOf(events)}</div>
+            <div>Cost (actual): {costActual(events, execution)}</div>
+            <div>Verification: {verification}</div>
+            {execution.error && <div className="text-red-400">Error: {execution.error}</div>}
+          </Card>
+        )}
+
+        <Card className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="font-semibold">Edit prompt and rerun</h2>
+          </div>
+          <Input value={editPrompt} onChange={(e) => setEditPrompt(e.target.value)} />
+          <Button onClick={runEdited} disabled={!editPrompt.trim()}>
+            Run edited prompt
           </Button>
-        </div>
-      </div>
-
-      {error && (
-        <div className="text-sm text-red-400 bg-red-950/40 border border-red-900 rounded px-3 py-2">
-          {error}
-        </div>
-      )}
-
-      {execution && (
-        <Card className="space-y-1 text-sm">
-          <div>Status: {execution.status}</div>
-          <div>Mode: {execution.mode}</div>
-          <div>Profile: {execution.profile}</div>
-          <div>Prompt: {execution.prompt}</div>
-          <div>Total cost: {execution.total_cost ?? "-"}</div>
-          {execution.error && <div className="text-red-400">Error: {execution.error}</div>}
-          {execution.routing_explanation && <div>Routing: {execution.routing_explanation}</div>}
         </Card>
-      )}
 
-      {execution && <RoutingTransparency execution={execution} events={events} />}
-
-      {artifacts.length > 0 && (
         <Card>
-          <h2 className="font-semibold mb-2">Artifacts</h2>
-          <div className="space-y-3">
-            {artifacts.map((a) => (
-              <div key={a.id} className="border border-gray-800 rounded p-3 space-y-2">
-                <div className="flex items-center justify-between">
-                  <div className="text-sm font-medium">{a.name}</div>
-                  <div className="flex gap-2">
-                    <Button variant="secondary" onClick={() => loadArtifactContent(a.id)}>
-                      Preview
-                    </Button>
-                    <Button variant="secondary" onClick={() => downloadArtifact(a.id, a.name)}>
-                      Download
-                    </Button>
+          <button
+            type="button"
+            onClick={() => setShowDetails((v) => !v)}
+            className="text-sm font-semibold text-[var(--accent)]"
+          >
+            {showDetails ? "Hide details" : "Show details"}
+          </button>
+          {showDetails && (
+            <div className="mt-3 space-y-4">
+              {execution && <RoutingTransparency execution={execution} events={events} />}
+              <EfficiencyReport executionId={id} />
+            </div>
+          )}
+        </Card>
+
+        {artifacts.length > 0 && (
+          <Card>
+            <h2 className="font-semibold mb-2">Artifacts</h2>
+            <div className="space-y-3">
+              {artifacts.map((a) => (
+                <div key={a.id} className="border border-[var(--border)] rounded p-3 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <div className="text-sm font-medium">{a.name}</div>
+                    <div className="flex gap-2">
+                      <Button variant="secondary" onClick={() => loadArtifactContent(a.id)}>
+                        Preview
+                      </Button>
+                      <Button variant="secondary" onClick={() => downloadArtifact(a.id, a.name)}>
+                        Download
+                      </Button>
+                    </div>
                   </div>
+                  {artifactContent[a.id] !== undefined && (
+                    <pre className="whitespace-pre-wrap text-xs bg-[var(--bg)] p-2 rounded border border-[var(--border)] max-h-60 overflow-auto">
+                      {artifactContent[a.id]}
+                    </pre>
+                  )}
                 </div>
-                {artifactContent[a.id] !== undefined && (
-                  <pre className="whitespace-pre-wrap text-xs bg-gray-950/50 p-2 rounded border border-gray-800 max-h-60 overflow-auto">
-                    {artifactContent[a.id]}
-                  </pre>
-                )}
+              ))}
+            </div>
+          </Card>
+        )}
+
+        <Card>
+          <h2 className="font-semibold mb-2">Live events</h2>
+          <div className="space-y-2 max-h-[60vh] overflow-auto">
+            {events.length === 0 && <p className="text-[var(--muted)] text-sm">No events yet.</p>}
+            {events.map((ev) => (
+              <div key={ev.id + "-" + ev.sequence} className="text-sm border-b border-[var(--border)] pb-2">
+                <div className="text-[var(--muted)]">{ev.event_type} (seq {ev.sequence})</div>
+                <pre className="whitespace-pre-wrap text-xs">{JSON.stringify(ev.payload, null, 2)}</pre>
               </div>
             ))}
           </div>
         </Card>
-      )}
+      </div>
 
-      <Card>
-        <h2 className="font-semibold mb-2">Live events</h2>
-        <div className="space-y-2 max-h-[60vh] overflow-auto">
-          {events.length === 0 && <p className="text-gray-500 text-sm">No events yet.</p>}
-          {events.map((ev) => (
-            <div key={ev.id + "-" + ev.sequence} className="text-sm border-b border-gray-800 pb-2">
-              <div className="text-gray-400">{ev.event_type} (seq {ev.sequence})</div>
-              <pre className="whitespace-pre-wrap text-xs">{JSON.stringify(ev.payload, null, 2)}</pre>
-            </div>
-          ))}
-        </div>
-      </Card>
+      <aside
+        className={`shrink-0 space-y-4 ${showRightPanel ? "w-80" : "w-10"} hidden lg:block`}
+      >
+        <button
+          type="button"
+          onClick={() => setShowRightPanel((v) => !v)}
+          className="text-xs text-[var(--accent)]"
+        >
+          {showRightPanel ? "Collapse" : "Details"}
+        </button>
+        {showRightPanel && (
+          <div className="w-80">
+            {execution && <RoutingTransparency execution={execution} events={events} />}
+          </div>
+        )}
+      </aside>
     </div>
   );
 }

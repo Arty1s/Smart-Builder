@@ -4,9 +4,32 @@
 
 :root {
   color-scheme: dark;
+  --bg: #0b0d12;
+  --panel: #12151c;
+  --border: #23262f;
+  --text: #e8eaf0;
+  --muted: #9aa0ae;
+  --accent: #2f4bff;
+  --accent-hover: #1f3ae0;
+}
+
+:root.light {
+  color-scheme: light;
+  --bg: #f7f8fa;
+  --panel: #ffffff;
+  --border: #e4e7ee;
+  --text: #14161c;
+  --muted: #5b6170;
+  --accent: #2f4bff;
+  --accent-hover: #1f3ae0;
+}
+
+html, body {
+  background-color: var(--bg);
+  color: var(--text);
 }
 
 body {
-  background-color: #0b0d10;
-  color: #e6e8eb;
+  font-family: -apple-system, Inter, "Segoe UI", Roboto, sans-serif;
+  font-size: 15px;
 }

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.api._tenant import (
@@ -27,11 +27,21 @@ router = APIRouter(prefix="/conversations", tags=["conversations"])
 
 
 @router.get("", response_model=list[ConversationRead])
-def list_conversations(user=Depends(get_current_user), db: Session = Depends(get_db)):
+def list_conversations(
+    q: str | None = Query(default=None, alias="search"),
+    project_id: int | None = Query(default=None),
+    user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     orgs = user_org_ids(db, user)
-    q = db.query(Conversation)
-    q = scope_query_orgs(q, Conversation, orgs)
-    return q.order_by(Conversation.id.desc()).all()
+    query = db.query(Conversation)
+    query = scope_query_orgs(query, Conversation, orgs)
+    if project_id is not None:
+        query = query.filter(Conversation.project_id == project_id)
+    if q:
+        like = f"%{q.strip()}%"
+        query = query.filter(Conversation.title.ilike(like))
+    return query.order_by(Conversation.pinned.desc(), Conversation.id.desc()).all()
 
 
 @router.post("", response_model=ConversationRead, status_code=status.HTTP_201_CREATED)
@@ -47,6 +57,7 @@ def create_conversation(payload: ConversationCreate, user=Depends(get_current_us
         title=payload.title,
         project_id=payload.project_id,
         context=payload.context,
+        pinned=bool(payload.pinned) if payload.pinned is not None else False,
         organization_id=org_id,
         user_id=getattr(user, "id", None),
     )
@@ -68,6 +79,14 @@ def update_conversation(conversation_id: int, payload: ConversationUpdate, user=
         conv.title = payload.title
     if payload.context is not None:
         conv.context = payload.context
+    if payload.project_id is not None:
+        if payload.project_id == 0:
+            conv.project_id = None
+        else:
+            get_project(db, payload.project_id, user)
+            conv.project_id = payload.project_id
+    if payload.pinned is not None:
+        conv.pinned = bool(payload.pinned)
     db.commit()
     db.refresh(conv)
     return conv
@@ -79,6 +98,50 @@ def delete_conversation(conversation_id: int, user=Depends(get_current_user), db
     db.delete(conv)
     db.commit()
     return None
+
+
+@router.post("/{conversation_id}/pin", response_model=ConversationRead)
+def pin_conversation(conversation_id: int, user=Depends(get_current_user), db: Session = Depends(get_db)):
+    conv = get_conversation(db, conversation_id, user)
+    conv.pinned = True
+    db.commit()
+    db.refresh(conv)
+    return conv
+
+
+@router.post("/{conversation_id}/unpin", response_model=ConversationRead)
+def unpin_conversation(conversation_id: int, user=Depends(get_current_user), db: Session = Depends(get_db)):
+    conv = get_conversation(db, conversation_id, user)
+    conv.pinned = False
+    db.commit()
+    db.refresh(conv)
+    return conv
+
+
+@router.post("/{conversation_id}/move", response_model=ConversationRead)
+def move_conversation(
+    conversation_id: int,
+    payload: dict | None = None,
+    project_id: int | None = Query(default=None),
+    user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    conv = get_conversation(db, conversation_id, user)
+    pid = project_id
+    if payload and "project_id" in payload:
+        pid = payload.get("project_id")
+    try:
+        pid = int(pid) if pid is not None else None
+    except (TypeError, ValueError):
+        pid = None
+    if pid is None or pid == 0:
+        conv.project_id = None
+    else:
+        get_project(db, pid, user)
+        conv.project_id = pid
+    db.commit()
+    db.refresh(conv)
+    return conv
 
 
 @router.get("/{conversation_id}/messages", response_model=list[MessageRead])

@@ -201,6 +201,7 @@ class Project(Base, TimestampMixin):
     )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    instructions: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     __table_args__ = (Index("ix_projects_org_user", "organization_id", "user_id"),)
 
@@ -237,6 +238,7 @@ class Conversation(Base, TimestampMixin):
     )
     title: Mapped[str | None] = mapped_column(String(255), nullable=True)
     context: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    pinned: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     __table_args__ = (Index("ix_conversations_org_user", "organization_id", "user_id"),)
 

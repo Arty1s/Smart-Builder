@@ -37,6 +37,16 @@ class ModelCreate(BaseModel):
     extra: dict[str, Any] | None = None
 
 
+class ModelUpdate(BaseModel):
+    display_name: str | None = None
+    is_enabled: bool | None = None
+    context_window: int | None = None
+    max_output_tokens: int | None = None
+    supports_tools: bool | None = None
+    supports_vision: bool | None = None
+    extra: dict[str, Any] | None = None
+
+
 class ModelTestResponse(BaseModel):
     ok: bool
     model_id: int

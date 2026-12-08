@@ -2,11 +2,13 @@ import React from "react";
 import type { EvidenceLevel } from "@/lib/costApi";
 
 const COLORS: Record<string, string> = {
-  MEASURED: "bg-emerald-900/60 text-emerald-300 border-emerald-700",
-  VERIFIED_OFFICIAL: "bg-blue-900/60 text-blue-300 border-blue-700",
-  CALCULATED_ESTIMATE: "bg-amber-900/60 text-amber-300 border-amber-700",
-  OBSERVED: "bg-purple-900/60 text-purple-300 border-purple-700",
-  UNKNOWN: "bg-gray-800 text-gray-400 border-gray-700",
+  MEASURED: "bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-900/60 dark:text-emerald-300 dark:border-emerald-700",
+  DECLARED: "bg-blue-100 text-blue-800 border-blue-300 dark:bg-blue-900/60 dark:text-blue-300 dark:border-blue-700",
+  PROVISIONAL: "bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-900/60 dark:text-amber-300 dark:border-amber-700",
+  VERIFIED_OFFICIAL: "bg-blue-100 text-blue-800 border-blue-300 dark:bg-blue-900/60 dark:text-blue-300 dark:border-blue-700",
+  CALCULATED_ESTIMATE: "bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-900/60 dark:text-amber-300 dark:border-amber-700",
+  OBSERVED: "bg-purple-100 text-purple-800 border-purple-300 dark:bg-purple-900/60 dark:text-purple-300 dark:border-purple-700",
+  UNKNOWN: "bg-gray-200 text-gray-600 border-gray-300 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700",
 };
 
 export default function EvidenceBadge({ evidence }: { evidence: EvidenceLevel | string }) {

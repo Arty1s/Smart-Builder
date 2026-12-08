@@ -1,7 +1,17 @@
 import React from "react";
 
-export default function Card({ className = "", children }: { className?: string; children: React.ReactNode }) {
+export default function Card({
+  className = "",
+  children,
+}: {
+  className?: string;
+  children: React.ReactNode;
+}) {
   return (
-    <div className={`bg-gray-900 border border-gray-800 rounded-lg p-4 ${className}`}>{children}</div>
+    <div
+      className={`bg-[var(--panel)] border border-[var(--border)] rounded-[10px] p-4 text-[var(--text)] ${className}`}
+    >
+      {children}
+    </div>
   );
 }

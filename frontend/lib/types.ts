@@ -13,6 +13,7 @@ export type Project = {
   id: number;
   name: string;
   description?: string | null;
+  instructions?: string | null;
   organization_id?: number | null;
   user_id?: number | null;
   created_at?: string | null;
@@ -23,6 +24,8 @@ export type Conversation = {
   id: number;
   title?: string | null;
   project_id?: number | null;
+  pinned?: boolean;
+  context?: Record<string, unknown> | null;
 };
 
 export type Message = {
@@ -52,8 +55,10 @@ export type Model = {
   is_enabled: boolean;
   is_verified?: boolean;
   context_window?: number | null;
+  max_output_tokens?: number | null;
   supports_tools?: boolean;
   supports_vision?: boolean;
+  extra?: Record<string, unknown> | null;
 };
 
 export type Execution = {
@@ -79,6 +84,13 @@ export type ExecutionEvent = {
   payload?: Record<string, unknown> | null;
   sequence: number;
   created_at?: string | null;
+};
+
+export type Workspace = {
+  id: number;
+  name: string;
+  path?: string | null;
+  project_id?: number | null;
 };
 
 export type Entitlement = {

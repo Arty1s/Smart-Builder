@@ -10,11 +10,14 @@ class ConversationCreate(BaseModel):
     title: str | None = None
     project_id: int | None = None
     context: dict[str, Any] | None = None
+    pinned: bool | None = None
 
 
 class ConversationUpdate(BaseModel):
     title: str | None = None
     context: dict[str, Any] | None = None
+    project_id: int | None = None
+    pinned: bool | None = None
 
 
 class ConversationRead(BaseModel):
@@ -26,6 +29,7 @@ class ConversationRead(BaseModel):
     organization_id: int | None = None
     user_id: int | None = None
     context: dict[str, Any] | None = None
+    pinned: bool = False
     created_at: datetime | None = None
     updated_at: datetime | None = None
 

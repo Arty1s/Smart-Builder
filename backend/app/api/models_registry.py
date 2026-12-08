@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.api._tenant import get_model, get_provider, scope_query_orgs, user_org_ids
 from app.core.deps import get_current_user, get_db, require_admin
 from app.models import Model, Provider
-from app.schemas.models_registry import ModelCreate, ModelRead, ModelTestResponse
+from app.schemas.models_registry import ModelCreate, ModelRead, ModelTestResponse, ModelUpdate
 
 router = APIRouter(prefix="/models", tags=["models_registry"])
 
@@ -55,6 +55,28 @@ def create_model(payload: ModelCreate, user=Depends(require_admin), db: Session 
         extra=payload.extra,
     )
     db.add(model)
+    db.commit()
+    db.refresh(model)
+    return model
+
+
+@router.patch("/{model_id}", response_model=ModelRead)
+def update_model(model_id: int, payload: ModelUpdate, user=Depends(require_admin), db: Session = Depends(get_db)):
+    model = get_model(db, model_id, user)
+    if payload.display_name is not None:
+        model.display_name = payload.display_name
+    if payload.is_enabled is not None:
+        model.is_enabled = payload.is_enabled
+    if payload.context_window is not None:
+        model.context_window = payload.context_window
+    if payload.max_output_tokens is not None:
+        model.max_output_tokens = payload.max_output_tokens
+    if payload.supports_tools is not None:
+        model.supports_tools = payload.supports_tools
+    if payload.supports_vision is not None:
+        model.supports_vision = payload.supports_vision
+    if payload.extra is not None:
+        model.extra = payload.extra
     db.commit()
     db.refresh(model)
     return model

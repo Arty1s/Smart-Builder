@@ -9,12 +9,14 @@ from pydantic import BaseModel, ConfigDict, Field
 class ProjectCreate(BaseModel):
     name: str = Field(min_length=1)
     description: str | None = None
+    instructions: str | None = None
     organization_id: int | None = None
 
 
 class ProjectUpdate(BaseModel):
     name: str | None = None
     description: str | None = None
+    instructions: str | None = None
 
 
 class ProjectRead(BaseModel):
@@ -23,6 +25,7 @@ class ProjectRead(BaseModel):
     id: int
     name: str
     description: str | None = None
+    instructions: str | None = None
     organization_id: int | None = None
     user_id: int | None = None
     created_at: datetime | None = None

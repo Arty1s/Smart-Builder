@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import Input from "@/components/ui/Input";
+import EmptyState from "@/components/ui/EmptyState";
 import type { Entitlement, Model, Provider } from "@/lib/types";
 
 type AuditEvent = {
@@ -45,6 +46,7 @@ export default function AdminPage() {
   const [users, setUsers] = useState<any[]>([]);
   const [orgs, setOrgs] = useState<any[]>([]);
   const [routingPolicies, setRoutingPolicies] = useState<any[]>([]);
+  const [error, setError] = useState<string | null>(null);
 
   const [pname, setPname] = useState("");
   const [purl, setPurl] = useState("");
@@ -52,66 +54,102 @@ export default function AdminPage() {
   const [tier, setTier] = useState("BASIC");
   const [flagName, setFlagName] = useState("");
   const [flagEnabled, setFlagEnabled] = useState(true);
+  const [orgId, setOrgId] = useState<number | null>(null);
 
   useEffect(() => {
     if (!loading && !user) router.replace("/login");
   }, [loading, user, router]);
 
   const load = async () => {
-    try { setProviders(await api.get<Provider[]>("/providers")); } catch { setProviders([]); }
-    try { setModels(await api.get<Model[]>("/models")); } catch { setModels([]); }
-    try { setEntitlement(await api.get<Entitlement>("/admin/entitlements")); } catch { setEntitlement(null); }
-    try { setHealth(await api.get<{ status: string; db: string }>("/admin/health")); } catch { setHealth(null); }
-    try { setReadyz(await api.get<any>("/readyz")); } catch { setReadyz(null); }
-    try { setMetrics(await api.get<any>("/metrics")); } catch { setMetrics(null); }
-    try { setAuditEvents(await api.get<AuditEvent[]>("/admin/audit-events")); } catch { setAuditEvents([]); }
-    try { setFlags(await api.get<Flag[]>("/admin/flags")); } catch { setFlags([]); }
-    try { setBenchmarkResults(await api.get<BenchmarkResult[]>("/admin/benchmark-results")); } catch { setBenchmarkResults([]); }
-    try {
-      if (user?.organization_id) setOrgUsage(await api.get<any>(`/admin/orgs/${user.organization_id}/usage`));
-    } catch { setOrgUsage(null); }
-    // users/orgs read: no dedicated endpoint -> empty state
-    setUsers([]);
-    setOrgs([]);
-    // routing policies read: no dedicated endpoint -> empty state
-    setRoutingPolicies([]);
+    setError(null);
+    const safe = async <T,>(fn: () => Promise<T>, fallback: T) => {
+      try { return await fn(); } catch (e) { setError(e instanceof Error ? e.message : "Request failed"); return fallback; }
+    };
+    setProviders(await safe(() => api.get<Provider[]>("/providers"), []));
+    setModels(await safe(() => api.get<Model[]>("/models"), []));
+    setEntitlement(await safe(() => api.get<Entitlement>("/admin/entitlements"), null));
+    setHealth(await safe(() => api.get<{ status: string; db: string }>("/admin/health"), null));
+    setReadyz(await safe(() => api.get<any>("/readyz"), null));
+    setMetrics(await safe(() => api.get<any>("/metrics"), null));
+    setAuditEvents(await safe(() => api.get<AuditEvent[]>("/admin/audit-events"), []));
+    setFlags(await safe(() => api.get<Flag[]>("/admin/flags"), []));
+    setBenchmarkResults(await safe(() => api.get<BenchmarkResult[]>("/admin/benchmark-results"), []));
+    setUsers(await safe(() => api.get<any[]>("/admin/users"), []));
+    setOrgs(await safe(() => api.get<any[]>("/admin/orgs"), []));
+    setRoutingPolicies(await safe(() => api.get<any[]>("/admin/routing-policies"), []));
+    const oid = user?.organization_id ?? null;
+    setOrgId(oid);
+    if (oid) {
+      try { setOrgUsage(await api.get<any>(`/admin/orgs/${oid}/usage`)); } catch { setOrgUsage(null); }
+    }
   };
 
   useEffect(() => {
     if (user) load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
   const createProvider = async (e: React.FormEvent) => {
     e.preventDefault();
-    await api.post("/providers", { name: pname, base_url: purl, api_key: pkey || undefined });
-    setPname(""); setPurl(""); setPkey("");
-    load();
+    setError(null);
+    try {
+      await api.post("/providers", { name: pname, base_url: purl, api_key: pkey || undefined });
+      setPname(""); setPurl(""); setPkey("");
+      load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to create provider");
+    }
   };
 
   const testProvider = async (id: number) => {
-    const res = await api.post<{ healthy: boolean; models_count: number }>(`/providers/${id}/test`);
-    alert(`healthy=${res.healthy} models=${res.models_count}`);
-  };
-
-  const testModel = async (id: number) => {
-    const res = await api.post<{ ok: boolean; latency_ms?: number }>(`/models/${id}/test`);
-    alert(`ok=${res.ok} latency=${res.latency_ms}`);
-  };
-
-  const saveEntitlement = async () => {
-    await api.put("/admin/entitlements", { tier, allowed_modes: tier === "BASIC" ? ["SINGLE"] : tier === "PRO" ? ["SINGLE", "SAME_MODEL_MULTI"] : ["SINGLE", "SAME_MODEL_MULTI", "MULTI_MODEL_MULTI", "AUTO"] });
-    load();
+    try {
+      const res = await api.post<{ healthy: boolean; models_count: number }>(`/providers/${id}/test`);
+      alert(`healthy=${res.healthy} models=${res.models_count}`);
+    } catch (e) {
+      alert(e instanceof Error ? e.message : "Test failed");
+    }
   };
 
   const removeProvider = async (id: number) => {
-    await api.delete(`/providers/${id}`);
-    load();
+    if (!window.confirm("Delete provider?")) return;
+    try { await api.delete(`/providers/${id}`); load(); } catch (e) { setError(e instanceof Error ? e.message : "Delete failed"); }
+  };
+
+  const toggleModel = async (m: Model) => {
+    try {
+      await api.patch(`/models/${m.id}`, { is_enabled: !m.is_enabled });
+      load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Update failed");
+    }
+  };
+
+  const testModel = async (id: number) => {
+    try {
+      const res = await api.post<{ ok: boolean; latency_ms?: number }>(`/models/${id}/test`);
+      alert(`ok=${res.ok} latency=${res.latency_ms}`);
+    } catch (e) {
+      alert(e instanceof Error ? e.message : "Test failed");
+    }
+  };
+
+  const saveEntitlement = async () => {
+    try {
+      await api.put("/admin/entitlements", { tier, allowed_modes: tier === "BASIC" ? ["SINGLE"] : tier === "PRO" ? ["SINGLE", "SAME_MODEL_MULTI"] : ["SINGLE", "SAME_MODEL_MULTI", "MULTI_MODEL_MULTI", "AUTO"] });
+      load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Save failed");
+    }
   };
 
   const saveFlag = async () => {
-    await api.put("/admin/flags", { name: flagName, enabled: flagEnabled });
-    setFlagName("");
-    load();
+    try {
+      await api.put("/admin/flags", { name: flagName, enabled: flagEnabled });
+      setFlagName("");
+      load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Save failed");
+    }
   };
 
   const triggerBenchmark = async () => {
@@ -125,21 +163,23 @@ export default function AdminPage() {
 
   if (loading) return <p>Loading...</p>;
   if (!user) return null;
+  if (!user.is_admin) return <p className="text-sm text-red-400">Admin access required.</p>;
 
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-semibold">Admin</h1>
+      {error && <div className="text-sm text-red-400 bg-red-950/40 border border-red-900 rounded px-3 py-2">{error}</div>}
 
       <Card>
-        <h2 className="font-semibold mb-2">Health</h2>
+        <h2 className="font-semibold mb-2">System overview</h2>
         <div className="text-sm">admin/health: {health ? JSON.stringify(health) : "unavailable"}</div>
         <div className="text-sm">readyz: {readyz ? JSON.stringify(readyz) : "unavailable"}</div>
-        <div className="text-sm">metrics: {metrics ? "available" : "unavailable (endpoint gap)"}</div>
+        <div className="text-sm">metrics: {metrics ? JSON.stringify(metrics) : "unavailable"}</div>
       </Card>
 
       <Card>
-        <h2 className="font-semibold mb-2">Create provider (no secrets returned)</h2>
-        <form onSubmit={createProvider} className="flex gap-2">
+        <h2 className="font-semibold mb-2">Create provider</h2>
+        <form onSubmit={createProvider} className="flex gap-2 flex-wrap">
           <Input placeholder="Name" value={pname} onChange={(e) => setPname(e.target.value)} />
           <Input placeholder="Base URL" value={purl} onChange={(e) => setPurl(e.target.value)} />
           <Input placeholder="API key (write-only)" value={pkey} onChange={(e) => setPkey(e.target.value)} />
@@ -149,7 +189,7 @@ export default function AdminPage() {
 
       <Card>
         <h2 className="font-semibold mb-2">Providers</h2>
-        {providers.length ? providers.map((p) => (
+        {providers.length === 0 ? <EmptyState title="No providers" /> : providers.map((p) => (
           <div key={p.id} className="flex items-center justify-between border-b border-gray-800 py-2">
             <div className="text-sm">{p.name} ({p.kind}) enabled={String(p.is_enabled)} healthy={String(p.is_healthy)} mock={String(p.is_mock)}</div>
             <div className="flex gap-2">
@@ -157,30 +197,41 @@ export default function AdminPage() {
               <Button variant="danger" onClick={() => removeProvider(p.id)}>Delete</Button>
             </div>
           </div>
-        )) : <p className="text-sm text-gray-500">No providers.</p>}
+        ))}
       </Card>
 
       <Card>
-        <h2 className="font-semibold mb-2">Model registry</h2>
-        {models.length ? models.map((m) => (
+        <h2 className="font-semibold mb-2">Model registry (enable/disable/test)</h2>
+        {models.length === 0 ? <EmptyState title="No models" /> : models.map((m) => (
           <div key={m.id} className="flex items-center justify-between border-b border-gray-800 py-2">
-            <div className="text-sm">{m.display_name || m.name}</div>
-            <Button variant="secondary" onClick={() => testModel(m.id)}>Test</Button>
+            <div className="text-sm">{m.display_name || m.name} (enabled={String(m.is_enabled)}, verified={String(!!m.is_verified)})</div>
+            <div className="flex gap-2">
+              <Button variant="secondary" onClick={() => toggleModel(m)}>{m.is_enabled ? "Disable" : "Enable"}</Button>
+              <Button variant="secondary" onClick={() => testModel(m.id)}>Test</Button>
+            </div>
           </div>
-        )) : <p className="text-sm text-gray-500">No models.</p>}
+        ))}
       </Card>
 
       <Card>
         <h2 className="font-semibold mb-2">Routing policies (read)</h2>
-        {routingPolicies.length ? routingPolicies.map((r, idx) => (
+        {routingPolicies.length === 0 ? <EmptyState title="No routing policies" /> : routingPolicies.map((r, idx) => (
           <div key={idx} className="text-sm border-b border-gray-800 py-2">{JSON.stringify(r)}</div>
-        )) : <p className="text-sm text-gray-500">No routing policy endpoint exposed (gap).</p>}
+        ))}
       </Card>
 
       <Card>
-        <h2 className="font-semibold mb-2">Users / Orgs (read)</h2>
-        <div className="text-sm text-gray-500">Users: {users.length ? users.length : "no endpoint exposed (gap)"}</div>
-        <div className="text-sm text-gray-500">Orgs: {orgs.length ? orgs.length : "no endpoint exposed (gap)"}</div>
+        <h2 className="font-semibold mb-2">Users</h2>
+        {users.length === 0 ? <EmptyState title="No users" /> : users.map((u) => (
+          <div key={u.id} className="text-sm border-b border-gray-800 py-2">{u.email} admin={String(u.is_admin)} org={u.organization_id}</div>
+        ))}
+      </Card>
+
+      <Card>
+        <h2 className="font-semibold mb-2">Orgs</h2>
+        {orgs.length === 0 ? <EmptyState title="No orgs" /> : orgs.map((o) => (
+          <div key={o.id} className="text-sm border-b border-gray-800 py-2">{o.name} ({o.slug}) active={String(o.is_active)}</div>
+        ))}
       </Card>
 
       <Card>
@@ -198,30 +249,26 @@ export default function AdminPage() {
 
       <Card>
         <h2 className="font-semibold mb-2">Usage / budgets</h2>
-        {orgUsage ? (
-          <pre className="text-xs">{JSON.stringify(orgUsage, null, 2)}</pre>
-        ) : (
-          <p className="text-sm text-gray-500">No usage data.</p>
-        )}
+        {orgUsage ? <pre className="text-xs">{JSON.stringify(orgUsage, null, 2)}</pre> : <EmptyState title="No usage data" />}
       </Card>
 
       <Card>
         <h2 className="font-semibold mb-2">Benchmark jobs + results</h2>
         <Button onClick={triggerBenchmark}>Trigger (default suite)</Button>
-        {benchmarkResults.length ? benchmarkResults.map((r) => (
+        {benchmarkResults.length === 0 ? <EmptyState title="No benchmark results" /> : benchmarkResults.map((r) => (
           <div key={r.id} className="text-sm border-b border-gray-800 py-2">
             result #{r.id} run={r.run_id} score={r.score ?? "n/a"} passed={String(r.passed)} latency={r.latency_ms ?? "n/a"}
           </div>
-        )) : <p className="text-sm text-gray-500 mt-2">No benchmark results.</p>}
+        ))}
       </Card>
 
       <Card>
         <h2 className="font-semibold mb-2">Audit events</h2>
-        {auditEvents.length ? auditEvents.slice(0, 20).map((e) => (
+        {auditEvents.length === 0 ? <EmptyState title="No audit events" /> : auditEvents.slice(0, 20).map((e) => (
           <div key={e.id} className="text-sm border-b border-gray-800 py-2">
             {e.action} {e.resource_type || ""} {e.resource_id || ""}
           </div>
-        )) : <p className="text-sm text-gray-500">No audit events.</p>}
+        ))}
       </Card>
 
       <Card>
@@ -234,11 +281,11 @@ export default function AdminPage() {
           </select>
           <Button onClick={saveFlag}>Save</Button>
         </div>
-        {flags.length ? flags.map((f) => (
+        {flags.length === 0 ? <EmptyState title="No flags" /> : flags.map((f) => (
           <div key={f.name} className="text-sm border-b border-gray-800 py-2">
             {f.name} = {String(f.enabled)} ({f.source})
           </div>
-        )) : <p className="text-sm text-gray-500">No flags.</p>}
+        ))}
       </Card>
     </div>
   );

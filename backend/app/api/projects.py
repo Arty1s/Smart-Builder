@@ -39,6 +39,7 @@ def create_project(payload: ProjectCreate, user=Depends(get_current_user), db: S
     project = Project(
         name=payload.name,
         description=payload.description,
+        instructions=payload.instructions,
         organization_id=org_id,
         user_id=getattr(user, "id", None),
     )
@@ -60,6 +61,8 @@ def update_project(project_id: int, payload: ProjectUpdate, user=Depends(get_cur
         project.name = payload.name
     if payload.description is not None:
         project.description = payload.description
+    if payload.instructions is not None:
+        project.instructions = payload.instructions
     db.commit()
     db.refresh(project)
     return project

@@ -19,17 +19,17 @@ const profileOptions = [
 ];
 
 const routingPolicyOptions = [
-  { value: "AUTOMATIC", label: "Automatic" },
-  { value: "MAX_QUALITY", label: "Max quality" },
-  { value: "MAX_EFFICIENCY", label: "Max efficiency" },
-  { value: "FASTEST", label: "Fastest" },
-  { value: "MANUAL", label: "Manual" },
+  { value: "auto", label: "Auto" },
+  { value: "efficiency", label: "Efficiency" },
+  { value: "quality", label: "Quality" },
+  { value: "speed", label: "Speed" },
+  { value: "manual", label: "Manual" },
 ];
 
 export default function Selectors({
   mode,
   profile,
-  routingPolicy = "AUTOMATIC",
+  routingPolicy = "auto",
   manualModel = "",
   onMode,
   onProfile,
@@ -45,6 +45,7 @@ export default function Selectors({
   onRoutingPolicy?: (v: string) => void;
   onManualModel?: (v: string) => void;
 }) {
+  const isManual = String(routingPolicy || "").toLowerCase() === "manual";
   return (
     <div className="flex flex-wrap gap-2 items-center">
       <Select options={modeOptions} value={mode} onChange={(e) => onMode(e.target.value)} />
@@ -54,7 +55,7 @@ export default function Selectors({
         value={routingPolicy}
         onChange={(e) => onRoutingPolicy?.(e.target.value)}
       />
-      {routingPolicy === "MANUAL" && (
+      {isManual && (
         <Input
           placeholder="Manual model id"
           value={manualModel}
