@@ -17,6 +17,7 @@ logger = logging.getLogger("app.main")
 
 # Routers
 from app.api.admin import router as admin_router
+from app.api.cost_intelligence import router as cost_intelligence_router
 from app.api.auth import router as auth_router
 from app.api.conversations import router as conversations_router
 from app.api.executions import router as executions_router
@@ -86,8 +87,10 @@ app.include_router(providers_router)
 app.include_router(models_router)
 app.include_router(executions_router)
 app.include_router(admin_router)
+app.include_router(cost_intelligence_router)
 
 
 @app.get("/")
 def root():
     return {"name": settings.APP_NAME, "status": "ok"}
+

@@ -1,0 +1,221 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Card from "@/components/ui/Card";
+import Button from "@/components/ui/Button";
+import EvidenceBadge from "@/components/efficiency/EvidenceBadge";
+import DetailedComparison from "@/components/efficiency/DetailedComparison";
+import {
+  getEfficiency,
+  type EfficiencyReport,
+  type Counterfactual,
+} from "@/lib/costApi";
+
+const COMPETITOR_LABELS: Record<string, string> = {
+  claude: "Claude",
+  openai_codex: "OpenAI/Codex",
+  openai: "OpenAI/Codex",
+  codex: "OpenAI/Codex",
+  gemini: "Gemini",
+};
+
+function labelFor(competitor: string): string {
+  return COMPETITOR_LABELS[competitor.toLowerCase()] || competitor;
+}
+
+function fmtUsd(v: number | null | undefined): string {
+  if (v == null || !Number.isFinite(v)) return "Not available";
+  const decimals = Math.abs(v) < 0.01 ? 4 : 2;
+  return `$${v.toFixed(decimals)}`;
+}
+
+function fmtDuration(v: number | null | undefined): string {
+  if (v == null || !Number.isFinite(v)) return "Not available";
+  return `${v} s`;
+}
+
+function renderList(v: unknown): string {
+  if (v == null) return "Not available";
+  if (Array.isArray(v)) {
+    const parts = v.map((x) => {
+      if (typeof x === "string") return x;
+      if (x && typeof x === "object") {
+        const o = x as Record<string, unknown>;
+        return String(o.name ?? o.model ?? o.model_name ?? o.display_name ?? JSON.stringify(o));
+      }
+      return String(x);
+    });
+    return parts.length ? parts.join(", ") : "Not available";
+  }
+  if (typeof v === "object") return JSON.stringify(v);
+  return String(v);
+}
+
+interface Props {
+  executionId: number;
+  routingExplanation?: string | null;
+}
+
+export default function EfficiencyReport({ executionId, routingExplanation }: Props) {
+  const [expanded, setExpanded] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [report, setReport] = useState<EfficiencyReport | null>(null);
+  const [fetched, setFetched] = useState(false);
+  const [showDetailed, setShowDetailed] = useState(false);
+
+  const load = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const r = await getEfficiency(executionId);
+      setReport(r);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to load efficiency report");
+      setReport(null);
+    } finally {
+      setLoading(false);
+      setFetched(true);
+    }
+  };
+
+  useEffect(() => {
+    if (expanded && !fetched) load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expanded, fetched]);
+
+  const counterfactuals: Counterfactual[] = report?.counterfactuals ?? [];
+  const routingText = report?.routing_explanation ?? routingExplanation ?? null;
+
+  const centralValues = counterfactuals
+    .map((c) => c.cost_central_usd)
+    .filter((x): x is number => typeof x === "number" && Number.isFinite(x));
+  const maxBar = Math.max(report?.actual_cost_usd ?? 0, ...centralValues, 0) || 1;
+
+  const hasDemo = Boolean(report?.is_demo || counterfactuals.some((c) => c.is_demo));
+
+  return (
+    <Card className="space-y-3">
+      <button
+        type="button"
+        onClick={() => setExpanded((v) => !v)}
+        className="w-full flex items-center justify-between text-left"
+      >
+        <span className="font-semibold">Efficiency report</span>
+        <span className="text-gray-400 text-sm">{expanded ? "Collapse" : "Expand"}</span>
+      </button>
+
+      {expanded && (
+        <div className="space-y-4 pt-2 border-t border-gray-800">
+          {loading && <p className="text-sm text-gray-400">Loading...</p>}
+          {error && <p className="text-sm text-red-400">{error}</p>}
+          {!loading && !error && !report && fetched && (
+            <p className="text-sm text-gray-500">No efficiency report available.</p>
+          )}
+
+          {report && (
+            <>
+              {hasDemo && (
+                <span className="inline-block text-xs px-2 py-0.5 rounded bg-yellow-900/60 text-yellow-300 border border-yellow-700">
+                  Demonstration data
+                </span>
+              )}
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+                <div className="space-y-1">
+                  <div className="text-gray-400">Actual cost <EvidenceBadge evidence="MEASURED" /></div>
+                  <div>{fmtUsd(report.actual_cost_usd)}</div>
+                </div>
+                <div className="space-y-1">
+                  <div className="text-gray-400">Duration <EvidenceBadge evidence="MEASURED" /></div>
+                  <div>{fmtDuration(report.duration_s)}</div>
+                </div>
+                <div className="space-y-1">
+                  <div className="text-gray-400">Models used <EvidenceBadge evidence="MEASURED" /></div>
+                  <div>{renderList(report.models_used)}</div>
+                </div>
+                <div className="space-y-1">
+                  <div className="text-gray-400">Agents used <EvidenceBadge evidence="MEASURED" /></div>
+                  <div>{renderList(report.agents_used)}</div>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <div className="font-medium text-sm">Per-competitor comparison</div>
+                {counterfactuals.length === 0 && (
+                  <p className="text-sm text-gray-500">No competitor estimates available.</p>
+                )}
+                {counterfactuals.map((c, idx) => {
+                  const central = c.cost_central_usd;
+                  const pct = central != null && maxBar > 0 ? (central / maxBar) * 100 : 0;
+                  const savings =
+                    central != null && report.actual_cost_usd != null && central > 0
+                      ? ((central - report.actual_cost_usd) / central) * 100
+                      : null;
+                  return (
+                    <div key={idx} className="space-y-1">
+                      <div className="flex items-center justify-between text-sm">
+                        <span>{labelFor(c.competitor)}</span>
+                        <span className="flex items-center gap-2">
+                          <span>{central == null ? "Not available" : fmtUsd(central)}</span>
+                          <EvidenceBadge evidence={c.evidence} />
+                        </span>
+                      </div>
+                      <div className="h-2 bg-gray-800 rounded">
+                        <div
+                          className="h-2 bg-indigo-600 rounded"
+                          style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
+                        />
+                      </div>
+                      <div className="text-xs text-gray-500 flex gap-4">
+                        <span>
+                          Range: {c.cost_low_usd == null ? "Not available" : fmtUsd(c.cost_low_usd)} �{" "}
+                          {c.cost_high_usd == null ? "Not available" : fmtUsd(c.cost_high_usd)}
+                        </span>
+                        <span>
+                          Savings vs this competitor:{" "}
+                          {savings == null ? "Unknown" : `${savings.toFixed(1)}%`}{" "}
+                          <EvidenceBadge evidence={savings == null ? "UNKNOWN" : "CALCULATED_ESTIMATE"} />
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="space-y-1">
+                <div className="font-medium text-sm">Validation summary <EvidenceBadge evidence="MEASURED" /></div>
+                <div className="text-sm text-gray-300">
+                  {report.validation_summary ? (
+                    <pre className="whitespace-pre-wrap text-xs bg-gray-950/50 p-2 rounded border border-gray-800">
+                      {JSON.stringify(report.validation_summary, null, 2)}
+                    </pre>
+                  ) : (
+                    "Not available"
+                  )}
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <div className="font-medium text-sm">Why these models</div>
+                <div className="text-sm text-gray-300">
+                  {routingText ? routingText : "Not available"}
+                </div>
+              </div>
+
+              <div>
+                <Button variant="secondary" onClick={() => setShowDetailed((v) => !v)}>
+                  {showDetailed ? "Hide detailed comparison" : "Explore detailed comparison"}
+                </Button>
+              </div>
+
+              {showDetailed && (
+                <DetailedComparison executionId={executionId} onClose={() => setShowDetailed(false)} />
+              )}
+            </>
+          )}
+        </div>
+      )}
+    </Card>
+  );
+}

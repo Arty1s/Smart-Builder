@@ -31,3 +31,14 @@ Definition of done reference: ARCHITECTURE.md §22 (test contract + routes).
 - [ ] Frontend auth guard is client-side only; token in localStorage
 
 Marked incomplete items remain incomplete.
+## Cost & Performance Intelligence (frontend, 2026-12-08)
+- [x] frontend/lib/costApi.ts (efficiency/detailed/monthly fetchers + types)
+- [x] frontend/components/efficiency/EfficiencyReport.tsx (collapsible, collapsed by default)
+- [x] frontend/components/efficiency/DetailedComparison.tsx (methodology, assumptions, sources, confidence, quality caveat, subscription impact)
+- [x] frontend/components/efficiency/EvidenceBadge.tsx
+- [x] frontend/components/efficiency/MonthlyReport.tsx (stats + SVG donut, empty state, demo tag)
+- [x] frontend/app/reports/monthly/page.tsx (new route)
+- [x] frontend/app/executions/[id]/page.tsx (embeds EfficiencyReport below detail)
+- [x] Sidebar link to /reports/monthly
+- [x] COST_METHODOLOGY.md (public methodology)
+- [ ] Backend efficiency/monthly endpoints not present in this checkout; frontend targets contract paths

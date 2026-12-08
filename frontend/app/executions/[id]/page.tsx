@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import type { Execution, ExecutionEvent } from "@/lib/types";
+import EfficiencyReport from "@/components/efficiency/EfficiencyReport";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -120,6 +121,9 @@ export default function ExecutionDetailPage() {
           {execution.error && <div className="text-red-400">Error: {execution.error}</div>}
           {execution.routing_explanation && <div>Routing: {execution.routing_explanation}</div>}
         </Card>
+      )}
+      {execution && (
+        <EfficiencyReport executionId={id} routingExplanation={execution.routing_explanation} />
       )}
       <Card>
         <h2 className="font-semibold mb-2">Live events</h2>

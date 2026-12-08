@@ -748,3 +748,119 @@ class AuditLog(Base, TimestampMixin):
     ip_address: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     __table_args__ = (Index("ix_audit_logs_org_action", "organization_id", "action"),)
+
+# ---------------------------------------------------------------------------
+# Cost & Performance Intelligence (addendum)
+# ---------------------------------------------------------------------------
+class CompetitorPrice(Base, TimestampMixin):
+    __tablename__ = "competitor_prices"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    competitor: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    model_match: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    input_per_1m_usd: Mapped[float | None] = mapped_column(Numeric(12, 6), nullable=True)
+    output_per_1m_usd: Mapped[float | None] = mapped_column(Numeric(12, 6), nullable=True)
+    cache_read_per_1m_usd: Mapped[float | None] = mapped_column(Numeric(12, 6), nullable=True)
+    reasoning_pricing_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    verification_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    confidence: Mapped[str] = mapped_column(String(16), default="medium", nullable=False)
+    is_current: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    __table_args__ = (Index("ix_competitor_prices_competitor_current", "competitor", "is_current"),)
+
+
+class CompetitorPriceHistory(Base, TimestampMixin):
+    __tablename__ = "competitor_price_history"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    price_id: Mapped[int] = mapped_column(
+        ForeignKey("competitor_prices.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    competitor: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    model_match: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    input_per_1m_usd: Mapped[float | None] = mapped_column(Numeric(12, 6), nullable=True)
+    output_per_1m_usd: Mapped[float | None] = mapped_column(Numeric(12, 6), nullable=True)
+    cache_read_per_1m_usd: Mapped[float | None] = mapped_column(Numeric(12, 6), nullable=True)
+    reasoning_pricing_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    verification_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    confidence: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    is_current: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    snapshot: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    changed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+    change_source: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+    __table_args__ = (Index("ix_competitor_price_history_price", "price_id"),)
+
+
+class CompetitorSubscription(Base, TimestampMixin):
+    __tablename__ = "competitor_subscriptions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    competitor: Mapped[str] = mapped_column(String(64), nullable=False)
+    plan_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    price_monthly_usd: Mapped[float | None] = mapped_column(Numeric(12, 6), nullable=True)
+    usage_limit_desc: Mapped[str | None] = mapped_column(Text, nullable=True)
+    limit_window: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    allowance_model: Mapped[str] = mapped_column(String(32), default="unknown", nullable=False)
+    source_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    verification_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    evidence: Mapped[str] = mapped_column(String(32), default="UNKNOWN", nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    __table_args__ = (Index("ix_competitor_subscriptions_competitor", "competitor"),)
+
+
+class EfficiencyReport(Base, TimestampMixin):
+    __tablename__ = "efficiency_reports"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    execution_id: Mapped[int] = mapped_column(
+        ForeignKey("executions.id", ondelete="CASCADE"), nullable=False, unique=True, index=True
+    )
+    actual_cost_usd: Mapped[float | None] = mapped_column(Numeric(12, 6), nullable=True)
+    duration_s: Mapped[float | None] = mapped_column(Float, nullable=True)
+    models_used: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    agents_used: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    validation_summary: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    counterfactuals: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    subscription_impacts: Mapped[list | dict | None] = mapped_column(JSON, nullable=True)
+    methodology_version: Mapped[str | None] = mapped_column(String(32), default="1.0", nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint("execution_id", name="uq_efficiency_reports_execution"),
+        Index("ix_efficiency_reports_exec", "execution_id"),
+    )
+
+
+class MonthlyReport(Base, TimestampMixin):
+    __tablename__ = "monthly_reports"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    organization_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    year_month: Mapped[str] = mapped_column(String(7), nullable=False, index=True)
+    tasks_completed: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    models_used: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    total_cost_usd: Mapped[float | None] = mapped_column(Numeric(12, 6), nullable=True)
+    savings_vs_reference: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    aggregates: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint("organization_id", "user_id", "year_month", name="uq_monthly_reports_org_user_month"),
+        Index("ix_monthly_reports_org_month", "organization_id", "year_month"),
+    )
