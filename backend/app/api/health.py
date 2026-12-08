@@ -14,6 +14,12 @@ def healthz():
     return {"status": "ok"}
 
 
+@router.get("/health")
+def health():
+    # Alias for generic health-checkers/monitors that default to /health.
+    return {"status": "ok"}
+
+
 @router.get("/readyz")
 def readyz(db: Session = Depends(get_db)):
     try:
