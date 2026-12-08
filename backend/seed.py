@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.models import (
     Base,
+    Conversation,
     Entitlement,
     Model,
     ModelCapability,
@@ -33,6 +34,7 @@ from backend.app.models import (
     OptimizationProfile,
     Organization,
     OrganizationMember,
+    Project,
     Provider,
     RoutingPolicy,
     Tier,
@@ -199,7 +201,121 @@ def seed_demo() -> None:
 
         session.commit()
 
+        # Optional demo projects (DEMO ONLY, never seeded by default).
+        # Enable with SKEPT_SEED_DEMO_PROJECTS=1. All rows are prefixed [Demo]
+        # and scoped to the demo org so real accounts stay clean.
+        if os.environ.get("SKEPT_SEED_DEMO_PROJECTS") == "1":
+            seed_demo_projects(session, org, user)
+            session.commit()
+
     print("Demo seed complete.")
+
+
+DEMO_PROJECTS: list[dict] = [
+    {
+        "name": "[Demo] Marketing Website",
+        "description": "Demo company landing page with pricing and FAQ.",
+        "instructions": "Prefer concise copy. Match the Skept brand voice.",
+        "type": "website",
+        "icon": "globe",
+        "is_favorite": True,
+        "is_archived": False,
+        "conversations": ["Homepage hero copy", "Pricing section draft"],
+    },
+    {
+        "name": "[Demo] Usage Analytics",
+        "description": "Demo dashboard for usage, costs and model mix.",
+        "instructions": "Aggregate costs in USD. Never invent numbers.",
+        "type": "data",
+        "icon": "bar-chart-3",
+        "is_favorite": False,
+        "is_archived": False,
+        "conversations": ["Q4 cost breakdown"],
+    },
+    {
+        "name": "[Demo] LLM Routing Research",
+        "description": "Demo study of routing strategies and trade-offs.",
+        "instructions": "Cite sources. Mark estimates as estimates.",
+        "type": "research",
+        "icon": "flask-conical",
+        "is_favorite": True,
+        "is_archived": False,
+        "conversations": ["Routing strategy notes", "Benchmark reading list"],
+    },
+    {
+        "name": "[Demo] API Refactor",
+        "description": "Demo cleanup of the billing endpoints.",
+        "instructions": "Keep backward compatibility. Add tests for new code.",
+        "type": "coding",
+        "icon": "code",
+        "is_favorite": False,
+        "is_archived": False,
+        "conversations": ["Refactor plan"],
+    },
+    {
+        "name": "[Demo] Launch Blog Draft",
+        "description": "Demo announcement post draft.",
+        "instructions": "Short paragraphs. No hype words.",
+        "type": "writing",
+        "icon": "pen-line",
+        "is_favorite": False,
+        "is_archived": False,
+        "conversations": [],
+    },
+    {
+        "name": "[Demo] Old Prototype (archived)",
+        "description": "Demo archived prototype for filter testing.",
+        "instructions": None,
+        "type": "application",
+        "icon": "app-window",
+        "is_favorite": False,
+        "is_archived": True,
+        "conversations": [],
+    },
+]
+
+
+def seed_demo_projects(session: Session, org: Organization, user: User) -> None:
+    """Create clearly-marked demo projects + conversations (idempotent)."""
+    for spec in DEMO_PROJECTS:
+        project = (
+            session.query(Project)
+            .filter(Project.organization_id == org.id, Project.name == spec["name"])
+            .first()
+        )
+        if project is None:
+            project = Project(
+                organization_id=org.id,
+                user_id=user.id,
+                name=spec["name"],
+                description=spec["description"],
+                instructions=spec["instructions"],
+                type=spec["type"],
+                icon=spec["icon"],
+                is_favorite=spec["is_favorite"],
+                is_archived=spec["is_archived"],
+            )
+            session.add(project)
+            session.flush()
+        for title in spec.get("conversations", []):
+            exists = (
+                session.query(Conversation)
+                .filter(
+                    Conversation.organization_id == org.id,
+                    Conversation.project_id == project.id,
+                    Conversation.title == f"[Demo] {title}",
+                )
+                .first()
+            )
+            if exists is None:
+                session.add(
+                    Conversation(
+                        organization_id=org.id,
+                        user_id=user.id,
+                        project_id=project.id,
+                        title=f"[Demo] {title}",
+                    )
+                )
 
 
 if __name__ == "__main__":
