@@ -123,6 +123,13 @@ try:
 except Exception as exc:  # audit middleware must never break boot
     logger.warning("audit middleware unavailable: %s", exc)
 
+try:
+    from app.core.csrf_middleware import setup_csrf
+
+    setup_csrf(app)
+except Exception as exc:  # CSRF must never break boot; endpoints enforce individually too
+    logger.warning("csrf middleware unavailable: %s", exc)
+
 
 @app.get("/")
 def root():

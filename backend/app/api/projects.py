@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import base64
 import importlib.util
+import os
 import json
 import uuid
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
@@ -91,17 +92,18 @@ def _artifact_bytes(art: Artifact):
 
 
 def _project_artifacts(db: Session, project: Project):
-    exec_ids = set()
-    try:
-        rows = db.query(Execution.id).filter(Execution.project_id == project.id).all()
-        exec_ids = {r[0] for r in rows}
-    except Exception:
-        exec_ids = set()
+    orgs = {project.organization_id} if project.organization_id is not None else set()
+    # Tenant-scoped execution chain for this project.
+    exec_q = db.query(Execution.id).filter(Execution.project_id == project.id)
+    if orgs:
+        exec_q = exec_q.filter(Execution.organization_id.in_(sorted(orgs)))
+    exec_ids = {r[0] for r in exec_q.all()}
     result = []
-    for art in db.query(Artifact).all():
-        if art.execution_id is not None and art.execution_id in exec_ids:
+    if exec_ids:
+        for art in db.query(Artifact).filter(Artifact.execution_id.in_(sorted(exec_ids))).all():
             result.append(art)
-            continue
+    # Artifacts without an execution (e.g. uploaded thumbnails) scoped by project id.
+    for art in db.query(Artifact).filter(Artifact.execution_id.is_(None)).all():
         extra = _parse_extra(art.extra)
         if extra.get("project_id") == project.id:
             result.append(art)
@@ -109,6 +111,7 @@ def _project_artifacts(db: Session, project: Project):
 
 
 def _resolve_thumbnail_artifact(db: Session, project: Project):
+    orgs = {project.organization_id} if project.organization_id is not None else set()
     if project.thumbnail_artifact_id is not None:
         art = db.query(Artifact).filter(Artifact.id == project.thumbnail_artifact_id).first()
         if art is not None:
@@ -121,6 +124,11 @@ def _resolve_thumbnail_artifact(db: Session, project: Project):
                 ex = db.query(Execution).filter(Execution.id == art.execution_id).first()
                 if ex is None or ex.project_id != project.id:
                     ok = False
+                if ok and orgs and ex is not None and ex.organization_id not in orgs:
+                    ok = False
+            if ok and art.execution_id is None:
+                if extra.get("project_id") not in (None, project.id):
+                    ok = False
             if ok:
                 return art
     candidates = [a for a in _project_artifacts(db, project) if str(a.kind or "").lower() == "thumbnail"]
@@ -131,11 +139,16 @@ def _resolve_thumbnail_artifact(db: Session, project: Project):
 
 
 @router.get("", response_model=list[ProjectRead])
-def list_projects(user=Depends(get_current_user), db: Session = Depends(get_db)):
+def list_projects(
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+    user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     orgs = user_org_ids(db, user)
     q = db.query(Project)
     q = scope_query_orgs(q, Project, orgs)
-    return q.order_by(Project.id.desc()).all()
+    return q.order_by(Project.id.desc()).offset(offset).limit(limit).all()
 
 
 @router.post("", response_model=ProjectRead, status_code=status.HTTP_201_CREATED)
@@ -242,8 +255,9 @@ async def upload_thumbnail(
     if content_type not in ("image/png", "image/jpeg"):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="invalid mime type")
     data = await file.read()
-    if not data or len(data) > 2 * 1024 * 1024:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="invalid file size")
+    max_bytes = int(os.getenv("ARTIFACT_MAX_BYTES", str(5 * 1024 * 1024)))
+    if not data or len(data) > max_bytes:
+        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="artifact too large")
     art = Artifact(
         name=file.filename or f"thumbnail-{project.id}",
         kind="thumbnail",

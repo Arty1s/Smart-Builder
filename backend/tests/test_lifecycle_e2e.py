@@ -390,7 +390,10 @@ def test_orphaned_running_is_requeued_and_recovered(client, admin_token, db_sess
 @pytest.mark.mock
 def test_api_worker_endpoints_and_auth(client, admin_token, user_token, db_session):
     execution_id = _create(client, admin_token, "SINGLE")
-    # Bearer auth is still required on every lifecycle endpoint.
+    # Bearer auth is still required on every lifecycle endpoint. Clear ambient
+    # login cookies first so these requests carry no credentials at all (with
+    # cookies present, the CSRF middleware correctly answers 403 instead).
+    client.cookies.clear()
     assert client.post(f"/executions/{execution_id}/run").status_code == 401
     assert client.post("/executions/worker/run-once").status_code == 401
     # Non-admin cannot drive the global worker; cross-tenant access stays 404.

@@ -496,10 +496,16 @@ def _month_bounds(month: str):
 @router.get("/reports/monthly", response_model=MonthlyReportRead)
 def monthly_report(
     month: str = Query(..., description="YYYY-MM"),
+    organization_id: int | None = Query(default=None),
     user=Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    org_id = primary_org_id(db, user)
+    if organization_id is not None:
+        from app.core.deps import assert_org_access
+
+        org_id = assert_org_access(db, user, organization_id)
+    else:
+        org_id = primary_org_id(db, user)
     if org_id is None:
         raise HTTPException(status_code=404, detail="No data")
 

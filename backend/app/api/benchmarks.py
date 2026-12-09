@@ -53,7 +53,9 @@ class BenchmarkRunRequest(BaseModel):
 
 def _require_service():
     if not _SVC_OK:
-        raise HTTPException(status_code=501, detail=f"Benchmark service unavailable: {_SVC_ERR if '_SVC_ERR' in globals() else 'unknown'}")
+        logger = __import__("logging").getLogger("app.api.benchmarks")
+        logger.exception("Benchmark service unavailable: %s", _SVC_ERR if "_SVC_ERR" in globals() else "unknown")
+        raise HTTPException(status_code=501, detail="Benchmark service unavailable")
 
 
 def _run_to_dict(run: Any, db: Session) -> dict[str, Any]:
@@ -97,7 +99,9 @@ async def run_benchmarks(
     except Exception:
         org_id = None
     if payload.organization_id is not None:
-        org_id = payload.organization_id
+        from app.core.deps import assert_org_access
+
+        org_id = assert_org_access(db, user, payload.organization_id)
     try:
         run = await run_benchmark_job(
             db,
@@ -116,7 +120,10 @@ async def run_benchmarks(
             split_seed=payload.split_seed,
         )
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Benchmark run failed: {exc}")
+        import logging
+
+        logging.getLogger("app.api.benchmarks").exception("Benchmark run failed: %s", exc)
+        raise HTTPException(status_code=500, detail="Benchmark run failed")
     data = _run_to_dict(run, db)
     data["status"] = getattr(run, "status", None)
     return data

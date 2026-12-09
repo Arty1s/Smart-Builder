@@ -65,12 +65,20 @@ class Settings(BaseSettings):
     APP_ENV: str = "dev"
     DEBUG: bool = False
 
+    # Explicit opt-in that permits placeholder/dev secrets. Defaults to False so
+    # that placeholder secrets fail fast in every environment unless explicitly
+    # allowed.
+    ALLOW_DEV_DEFAULTS: bool = False
+    # Allow provider base URLs to target private/loopback hosts (SSRF). Default
+    # deny.
+    ALLOW_PRIVATE_PROVIDERS: bool = False
+
     DATABASE_URL: str = "sqlite:///./data/app.db"
     REDIS_URL: str = "redis://localhost:6379/0"
 
     JWT_SECRET: str = "dev-secret-change-me-in-production"
     JWT_ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
 
     CREDENTIALS_KEY: str = "t7XE1fKUhd70eoUdZcDNA-fK9FPbgowRRydwqR_FIPU="
 
@@ -148,13 +156,22 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _fail_fast_in_production(self):
+        # Fail-fast for placeholder secrets in ALL environments unless an explicit
+        # dev opt-in (ALLOW_DEV_DEFAULTS=true) is set. Production additionally
+        # enforces CORS/CSRF requirements.
+        if not (self.ALLOW_DEV_DEFAULTS and not self.is_production):
+            problems: list[str] = []
+            if is_placeholder_secret(self.JWT_SECRET) or len(self.JWT_SECRET) < 32:
+                problems.append("JWT_SECRET must be a non-placeholder secret of at least 32 characters")
+            if not is_valid_fernet_key(self.CREDENTIALS_KEY) or is_placeholder_secret(self.CREDENTIALS_KEY):
+                problems.append("CREDENTIALS_KEY must be a valid, generated Fernet key")
+            if problems:
+                raise ValueError("Invalid configuration: " + "; ".join(problems))
+
         if not self.is_production:
             return self
-        problems: list[str] = []
-        if is_placeholder_secret(self.JWT_SECRET) or len(self.JWT_SECRET) < 32:
-            problems.append("JWT_SECRET must be a non-placeholder secret of at least 32 characters")
-        if not is_valid_fernet_key(self.CREDENTIALS_KEY) or is_placeholder_secret(self.CREDENTIALS_KEY):
-            problems.append("CREDENTIALS_KEY must be a valid, generated Fernet key")
+
+        problems = []
         origins = self.cors_origins_list
         if not origins or "*" in origins:
             problems.append("CORS_ORIGINS must be an explicit allowlist (no '*')")

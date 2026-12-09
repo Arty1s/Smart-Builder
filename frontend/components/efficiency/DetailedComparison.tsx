@@ -109,7 +109,7 @@ export default function DetailedComparison({ executionId, onClose }: Props) {
   const hasDemo = Boolean(data?.is_demo || counterfactuals.some((c) => c.is_demo));
 
   return (
-    <Card className="space-y-4 border border-gray-700">
+    <Card className="space-y-4 border border-[var(--border)]">
       <div className="flex items-center justify-between">
         <div className="font-semibold">Detailed comparison</div>
         {onClose && (
@@ -119,10 +119,10 @@ export default function DetailedComparison({ executionId, onClose }: Props) {
         )}
       </div>
 
-      {loading && <p className="text-sm text-gray-400">Loading...</p>}
-      {error && <p className="text-sm text-red-400">{error}</p>}
+      {loading && <p className="text-sm text-[var(--text-secondary)]">Loading...</p>}
+      {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
       {!loading && !error && !data && fetched && (
-        <p className="text-sm text-gray-500">No detailed data available.</p>
+        <p className="text-sm text-[var(--muted)]">No detailed data available.</p>
       )}
 
       {data && (
@@ -141,7 +141,7 @@ export default function DetailedComparison({ executionId, onClose }: Props) {
           <div className="space-y-1 text-sm">
             <div className="font-medium">Assumptions</div>
             {assumptions.length === 0 ? (
-              <div className="text-gray-500">Not available</div>
+              <div className="text-[var(--muted)]">Not available</div>
             ) : (
               <ul className="list-disc pl-5 space-y-1">
                 {assumptions.map((a, i) => (
@@ -165,7 +165,7 @@ export default function DetailedComparison({ executionId, onClose }: Props) {
           {adjustmentDefaults != null && (
             <div className="space-y-1 text-sm">
               <div className="font-medium">Adjustment defaults</div>
-              <pre className="whitespace-pre-wrap text-xs bg-gray-950/50 p-2 rounded border border-gray-800">
+              <pre className="whitespace-pre-wrap text-xs bg-[var(--panel)] p-2 rounded border border-[var(--border)]">
                 {String(adjustmentDefaults)}
               </pre>
             </div>
@@ -174,13 +174,13 @@ export default function DetailedComparison({ executionId, onClose }: Props) {
           {transparencyStatement && (
             <div className="space-y-1 text-sm">
               <div className="font-medium">Transparency statement</div>
-              <div className="text-gray-300">{transparencyStatement}</div>
+              <div className="text-[var(--text)]">{transparencyStatement}</div>
             </div>
           )}
 
           <div className="space-y-1 text-sm">
             <div className="font-medium">Quality caveat</div>
-            <div className="text-gray-300">
+            <div className="text-[var(--text)]">
               {qualityCaveat ?? counterfactuals[0]?.quality_caveat ?? "Equal tokens != equal quality"}
             </div>
           </div>
@@ -188,10 +188,10 @@ export default function DetailedComparison({ executionId, onClose }: Props) {
           <div className="space-y-2 text-sm">
             <div className="font-medium">Sources & verification</div>
             {counterfactuals.length === 0 && sources.length === 0 && (
-              <div className="text-gray-500">Not available</div>
+              <div className="text-[var(--muted)]">Not available</div>
             )}
             {counterfactuals.map((c, idx) => (
-              <div key={idx} className="border border-gray-800 rounded p-2 space-y-1">
+              <div key={idx} className="border border-[var(--border)] rounded p-2 space-y-1">
                 <div className="flex items-center justify-between">
                   <span>{labelFor(c.competitor)}</span>
                   <EvidenceBadge evidence={c.evidence} />
@@ -204,7 +204,7 @@ export default function DetailedComparison({ executionId, onClose }: Props) {
                       href={c.source_url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-indigo-400 hover:underline"
+                      className="text-[var(--accent-text)] hover:underline"
                     >
                       {c.source_url}
                     </a>
@@ -215,7 +215,7 @@ export default function DetailedComparison({ executionId, onClose }: Props) {
                 <div>Verification date: {fmtDate(c.verification_date)}</div>
                 {c.assumptions && c.assumptions.length > 0 && (
                   <div>
-                    <div className="text-gray-400">Assumptions:</div>
+                    <div className="text-[var(--text-secondary)]">Assumptions:</div>
                     <ul className="list-disc pl-5">
                       {c.assumptions.map((a, i) => (
                         <li key={i}>{a}</li>
@@ -226,14 +226,14 @@ export default function DetailedComparison({ executionId, onClose }: Props) {
               </div>
             ))}
             {sources.map((s, idx) => (
-              <div key={`src-${idx}`} className="border border-gray-800 rounded p-2 space-y-1">
+              <div key={`src-${idx}`} className="border border-[var(--border)] rounded p-2 space-y-1">
                 {s.name && <div>{s.name}</div>}
                 {s.url && (
                   <a
                     href={s.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-indigo-400 hover:underline"
+                    className="text-[var(--accent-text)] hover:underline"
                   >
                     {s.url}
                   </a>
@@ -245,9 +245,9 @@ export default function DetailedComparison({ executionId, onClose }: Props) {
 
           <div className="space-y-2 text-sm">
             <div className="font-medium">Subscription impact (OBSERVED disclaimers apply)</div>
-            {impacts.length === 0 && <div className="text-gray-500">Not available</div>}
+            {impacts.length === 0 && <div className="text-[var(--muted)]">Not available</div>}
             {impacts.map((imp, idx) => (
-              <div key={idx} className="border border-gray-800 rounded p-2 space-y-1">
+              <div key={idx} className="border border-[var(--border)] rounded p-2 space-y-1">
                 <div className="flex items-center justify-between">
                   <span>{imp.competitor ? labelFor(imp.competitor) : "Competitor"}</span>
                   <EvidenceBadge evidence={imp.evidence} />
@@ -265,13 +265,13 @@ export default function DetailedComparison({ executionId, onClose }: Props) {
                     : imp.windows_equivalent}
                 </div>
                 {imp.notes && (
-                  <div className="text-gray-400 text-xs">
+                  <div className="text-[var(--text-secondary)] text-xs">
                     {imp.evidence === "OBSERVED" ? "Observed (non-official): " : ""}
                     {imp.notes}
                   </div>
                 )}
                 {imp.evidence === "OBSERVED" && !imp.notes && (
-                  <div className="text-gray-400 text-xs">
+                  <div className="text-[var(--text-secondary)] text-xs">
                     Observed (non-official) subscription behavior.
                   </div>
                 )}

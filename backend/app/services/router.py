@@ -426,11 +426,13 @@ def _normalize_candidate(obj: Any) -> dict[str, Any] | None:
 
     context_window = _to_int(_first(data, _CONTEXT_KEYS, 0), 0)
     latency_raw = _first(data, _LATENCY_KEYS, 1000.0)
+    latency_assumed = not any(k in data for k in _LATENCY_KEYS)
     latency = _to_float(latency_raw, 1000.0)
     if any("latency_s" in str(k) for k in _LATENCY_KEYS if k in data) and latency < 100:
         latency *= 1000.0
 
     success_raw = _first(data, _SUCCESS_KEYS, 0.90)
+    success_assumed = not any(k in data for k in _SUCCESS_KEYS)
     success = _to_float(success_raw, 0.90)
     if success > 1.0:
         success /= 100.0
@@ -456,6 +458,9 @@ def _normalize_candidate(obj: Any) -> dict[str, Any] | None:
     allowed_raw = _first(data, ("allowed_tiers", "allowed_entitlements"), None)
     allowed_tiers = {enum_value(t, EntitlementTier, EntitlementTier.ULTRA).value for t in _string_list(allowed_raw)} if allowed_raw else set()
 
+    bench_raw_value = _first(data, _BENCH_KEYS, None)
+    bench_assumed = bench_raw_value is None
+    is_assumption = bool(bench_assumed or success_assumed or latency_assumed)
     return {
         "model_id": str(model_id),
         "provider_id": provider_id,
@@ -474,6 +479,12 @@ def _normalize_candidate(obj: Any) -> dict[str, Any] | None:
         "latency_ms": max(0.0, latency),
         "success_rate": success,
         "bench_score": _bench_for(data, ""),
+        "assumptions": {
+            "bench": bench_assumed,
+            "reliability": success_assumed,
+            "latency": latency_assumed,
+        },
+        "is_assumption": is_assumption,
         "min_tier": tier.value,
         "allowed_tiers": allowed_tiers,
         "rate_limited": rate_limited,
@@ -997,6 +1008,7 @@ class ModelRouter:
                     "manual": True,
                     "weights": dict(composite_weights),
                     "bench": round(chosen["bench"], 6),
+                    "is_assumption": bool(chosen.get("is_assumption", False)),
                     "observed_success_rate": None,
                     "history_status": "manual passthrough (hard filters only)",
                     "quality_combined": chosen["bench"],
@@ -1138,6 +1150,7 @@ class ModelRouter:
                     "strategy": effective_strategy.value,
                     "weights": dict(composite_weights),
                     "bench": round(bench, 6),
+                    "is_assumption": bool(candidate.get("is_assumption", False)),
                     "observed_success_rate": stats.success_rate if stats is not None else None,
                     "observed_avg_latency_ms": stats.avg_latency_ms if stats is not None else None,
                     "observed_avg_cost_usd": stats.avg_cost_usd if stats is not None else None,

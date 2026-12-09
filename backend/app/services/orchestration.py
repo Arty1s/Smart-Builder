@@ -1048,6 +1048,8 @@ class AgentOrchestrator:
             if picked:
                 used = ctx.escalations_by_task.get(task.id, 0) + 1
                 ctx.escalations_by_task[task.id] = used
+                if isinstance(info, dict):
+                    info.setdefault("skipped_same", str(picked) != str(info.get("current_model_id")))
                 self._emit(
                     "escalation",
                     {
@@ -1056,6 +1058,7 @@ class AgentOrchestrator:
                         "model_id": str(picked),
                         "terminal": bool(info.get("terminal")),
                         "escalations_used": used,
+                        "skipped_same": bool(info.get("skipped_same")) if isinstance(info, dict) else False,
                     },
                 )
                 return str(picked)

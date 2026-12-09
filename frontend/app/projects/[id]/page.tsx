@@ -5,8 +5,10 @@ import { useParams, useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { api, downloadArtifact } from "@/lib/api";
 import Button from "@/components/ui/Button";
+import Dialog from "@/components/ui/Dialog";
 import Input from "@/components/ui/Input";
 import Card from "@/components/ui/Card";
+import EmptyState from "@/components/ui/EmptyState";
 import Tabs from "@/components/ui/Tabs";
 import Spinner from "@/components/ui/Spinner";
 import ErrorBanner from "@/components/ui/ErrorBanner";
@@ -51,6 +53,8 @@ export default function ProjectWorkspacePage() {
 
   const [wsName, setWsName] = useState("");
   const [wsPath, setWsPath] = useState("");
+  const [pendingDeleteWs, setPendingDeleteWs] = useState<number | null>(null);
+  const [pendingDeleteConv, setPendingDeleteConv] = useState<number | null>(null);
 
   const [previewArtifactId, setPreviewArtifactId] = useState<number | null>(null);
   const [previewChecked, setPreviewChecked] = useState(false);
@@ -136,37 +140,49 @@ export default function ProjectWorkspacePage() {
   // load preview iframe url when artifact resolves
   useEffect(() => {
     if (!previewArtifactId) {
-      setPreviewUrl(null);
+      setPreviewUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return null;
+      });
       return;
     }
     let cancelled = false;
+    let createdUrl: string | null = null;
     (async () => {
       try {
         const meta = await api.get<any>(`/artifacts/${previewArtifactId}`);
         const ct = meta?.content_type;
         if (isImageContentType(ct)) {
           const url = await fetchArtifactBlob(previewArtifactId);
-          if (!cancelled) setPreviewUrl(url);
+          if (!cancelled) {
+            setPreviewUrl((prev) => { if (prev) URL.revokeObjectURL(prev); return url; });
+            createdUrl = url;
+          } else if (url) URL.revokeObjectURL(url);
         } else {
-          // fetch content endpoint and build srcdoc? We'll store content endpoint URL not usable due auth.
-          // Instead fetch content and create blob
           const contentRes = await api.get<any>(`/artifacts/${previewArtifactId}/content`);
           const content = contentRes?.content;
           if (typeof content === "string") {
             const blob = new Blob([content], { type: ct || "text/html" });
             const url = URL.createObjectURL(blob);
-            if (!cancelled) setPreviewUrl(url);
+            if (!cancelled) {
+              setPreviewUrl((prev) => { if (prev) URL.revokeObjectURL(prev); return url; });
+              createdUrl = url;
+            } else URL.revokeObjectURL(url);
           } else {
             const url = await fetchArtifactBlob(previewArtifactId);
-            if (!cancelled) setPreviewUrl(url);
+            if (!cancelled) {
+              setPreviewUrl((prev) => { if (prev) URL.revokeObjectURL(prev); return url; });
+              createdUrl = url;
+            } else if (url) URL.revokeObjectURL(url);
           }
         }
       } catch {
-        if (!cancelled) setPreviewUrl(null);
+        if (!cancelled) setPreviewUrl((prev) => { if (prev) URL.revokeObjectURL(prev); return null; });
       }
     })();
     return () => {
       cancelled = true;
+      if (createdUrl) URL.revokeObjectURL(createdUrl);
     };
   }, [previewArtifactId]);
 
@@ -176,15 +192,18 @@ export default function ProjectWorkspacePage() {
     const type = (project.type || "General").toString();
     if (type !== "Website" && type !== "Application") return;
     let cancelled = false;
+    let createdUrl: string | null = null;
     fetchProjectThumbnail(project.id).then((url) => {
       if (cancelled) {
         if (url) URL.revokeObjectURL(url);
         return;
       }
-      setThumbUrl(url);
+      setThumbUrl((prev) => { if (prev) URL.revokeObjectURL(prev); return url; });
+      createdUrl = url;
     });
     return () => {
       cancelled = true;
+      if (createdUrl) URL.revokeObjectURL(createdUrl);
     };
   }, [project]);
 
@@ -250,12 +269,24 @@ export default function ProjectWorkspacePage() {
 
   const handleDeleteWorkspace = async (wsId: number) => {
     if (!project) return;
-    if (!window.confirm("Delete this workspace?")) return;
     try {
       await api.delete(`/projects/${project.id}/workspaces/${wsId}`);
       loadDetail();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to delete workspace");
+    } finally {
+      setPendingDeleteWs(null);
+    }
+  };
+
+  const handleDeleteConversation = async (convId: number) => {
+    try {
+      await api.delete(`/conversations/${convId}`);
+      loadDetail();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to delete conversation");
+    } finally {
+      setPendingDeleteConv(null);
     }
   };
 
@@ -533,15 +564,7 @@ export default function ProjectWorkspacePage() {
                       <Button
                         size="sm"
                         variant="danger"
-                        onClick={async () => {
-                          if (!window.confirm("Delete conversation?")) return;
-                          try {
-                            await api.delete(`/conversations/${c.id}`);
-                            loadDetail();
-                          } catch (e) {
-                            setError(e instanceof Error ? e.message : "Failed");
-                          }
-                        }}
+                        onClick={() => setPendingDeleteConv(c.id)}
                       >
                         <Trash2 size={12} />
                       </Button>
@@ -587,7 +610,7 @@ export default function ProjectWorkspacePage() {
                         {w.name}{" "}
                         {w.path ? <span className="text-[var(--muted)]">({w.path})</span> : null}
                       </div>
-                      <Button size="sm" variant="danger" onClick={() => handleDeleteWorkspace(w.id)}>
+                      <Button size="sm" variant="danger" onClick={() => setPendingDeleteWs(w.id)}>
                         Delete
                       </Button>
                     </div>
@@ -659,15 +682,46 @@ export default function ProjectWorkspacePage() {
           </div>
         )}
       </div>
-    </div>
-  );
-}
-
-function EmptyState({ title, description }: { title: string; description?: string }) {
-  return (
-    <div className="text-center py-8">
-      <div className="text-sm font-medium text-[var(--text)]">{title}</div>
-      {description ? <div className="text-xs text-[var(--muted)] mt-1">{description}</div> : null}
+      <Dialog
+        open={pendingDeleteWs !== null}
+        onClose={() => setPendingDeleteWs(null)}
+        title="Delete workspace?"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setPendingDeleteWs(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() => pendingDeleteWs !== null && handleDeleteWorkspace(pendingDeleteWs)}
+            >
+              Delete
+            </Button>
+          </>
+        }
+      >
+        <p>Delete this workspace? Its files remain in artifacts. This cannot be undone.</p>
+      </Dialog>
+      <Dialog
+        open={pendingDeleteConv !== null}
+        onClose={() => setPendingDeleteConv(null)}
+        title="Delete conversation?"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setPendingDeleteConv(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() => pendingDeleteConv !== null && handleDeleteConversation(pendingDeleteConv)}
+            >
+              Delete
+            </Button>
+          </>
+        }
+      >
+        <p>Delete this conversation and its messages? This cannot be undone.</p>
+      </Dialog>
     </div>
   );
 }

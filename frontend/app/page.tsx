@@ -7,14 +7,14 @@ const tiers = [
     name: "Basic",
     price: "€9.99",
     tag: "Provisional — subject to change",
-    features: ["Single-model execution (SINGLE)"],
+    features: ["Single-model answers"],
     cta: "Get started",
   },
   {
     name: "Pro",
     price: "€19.99",
     tag: "Provisional — subject to change",
-    features: ["Single-model execution (SINGLE)", "Same-model multi-agent (SAME_MODEL_MULTI)"],
+    features: ["Single-model answers", "Collaborating agents (same model)"],
     cta: "Get started",
     highlight: true,
   },
@@ -23,10 +23,10 @@ const tiers = [
     price: "€39.99",
     tag: "Provisional — subject to change",
     features: [
-      "Single-model execution (SINGLE)",
-      "Same-model multi-agent (SAME_MODEL_MULTI)",
-      "Multi-model multi-agent (MULTI_MODEL_MULTI)",
-      "AUTO mode (Skept selects the mode)",
+      "Single-model answers",
+      "Collaborating agents (same model)",
+      "Multi-model team",
+      "Automatic mode selection",
     ],
     cta: "Get started",
   },
@@ -231,14 +231,14 @@ export default function Home() {
                     Summarize this document and extract action items.
                   </div>
                   <div className="mt-3 rounded-lg border border-[var(--border)] bg-[var(--bg)] p-3 text-sm text-[var(--muted)]">
-                    Routing: SINGLE → SAME_MODEL_MULTI (2 agents). Budget cap applied.
+                    Routing: Single model → Collaborating agents (2). Budget cap applied.
                   </div>
                 </div>
                 <div className="hidden border-l border-[var(--border)] p-3 md:block">
                   <div className="text-xs font-semibold text-[var(--muted)]">Routing</div>
                   <div className="mt-2 space-y-2 text-xs">
-                    <div className="rounded bg-[var(--bg)] px-2 py-1">Step 1: SINGLE</div>
-                    <div className="rounded bg-[var(--bg)] px-2 py-1">Step 2: MULTI</div>
+                    <div className="rounded bg-[var(--bg)] px-2 py-1">Step 1: Single model</div>
+                    <div className="rounded bg-[var(--bg)] px-2 py-1">Step 2: Multi-model team</div>
                     <div className="rounded bg-[var(--bg)] px-2 py-1">Cost: measured</div>
                   </div>
                 </div>

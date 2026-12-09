@@ -794,6 +794,89 @@ class SqlAlchemyUsageBridge:
         now = _now()
         record.setdefault("id", str(uuid.uuid4()))
         record.setdefault("created_at", now)
+        # Provenance + cost computation from model registry pricing.
+        model_name = record.get("model_id")
+        mid_lookup = None
+        try:
+            mid_lookup = self._pk(self._session().__enter__() if False else None, "models", "name", model_name) if False else None
+        except Exception:
+            mid_lookup = None
+        # resolve mid via a fresh session
+        try:
+            with self._session() as _db:
+                mid_lookup = self._pk(_db, "models", "name", model_name)
+        except Exception:
+            mid_lookup = None
+        if mid_lookup is None:
+            try:
+                mid_lookup = int(model_name) if model_name is not None else None
+            except (TypeError, ValueError):
+                mid_lookup = None
+        is_mock = False
+        if isinstance(model_name, str) and model_name.startswith("mock-"):
+            is_mock = True
+        try:
+            with self._session() as _db:
+                if mid_lookup is not None:
+                    row = _db.execute(
+                        text("SELECT p.is_mock FROM providers p JOIN models m ON m.provider_id = p.id WHERE m.id=:mid LIMIT 1"),
+                        {"mid": mid_lookup},
+                    ).first() if False else None
+        except Exception:
+            pass
+        # simpler is_mock query
+        try:
+            with self._session() as _db:
+                if mid_lookup is not None:
+                    r = _db.execute(text("SELECT p.is_mock FROM providers p JOIN models m ON m.provider_id=p.id WHERE m.id=:mid LIMIT 1"), {"mid": mid_lookup}).first()
+                    if r is not None:
+                        is_mock = bool(r[0])
+                elif model_name is not None:
+                    r = _db.execute(text("SELECT is_mock FROM providers WHERE name=:name LIMIT 1"), {"name": str(model_name)}).first()
+                    if r is not None:
+                        is_mock = bool(r[0])
+        except Exception:
+            pass
+        cost = float(record.get("cost_usd") or 0)
+        tokens = int(record.get("input_tokens") or 0) + int(record.get("output_tokens") or 0)
+        computed = False
+        estimated = True
+        if cost == 0 and tokens > 0:
+            price_row = None
+            if mid_lookup is not None:
+                try:
+                    with self._session() as _db:
+                        price_row = _db.execute(text("SELECT input_cost_per_1m, output_cost_per_1m FROM model_pricing WHERE model_id=:mid LIMIT 1"), {"mid": mid_lookup}).first()
+                except Exception:
+                    price_row = None
+            if price_row is not None:
+                try:
+                    in_rate = float(price_row[0] or 0)
+                    out_rate = float(price_row[1] or 0)
+                    cost = (int(record.get("input_tokens") or 0) / 1e6) * in_rate + (int(record.get("output_tokens") or 0) / 1e6) * out_rate
+                    computed = True
+                    estimated = True
+                except Exception:
+                    cost = 0.0
+                    computed = False
+                    estimated = False
+            else:
+                cost = 0.0
+                computed = False
+                estimated = False
+        meta = record.get("metadata")
+        if not isinstance(meta, dict):
+            meta = {} if meta is None else {"value": meta}
+        meta = dict(meta)
+        meta.setdefault("model_id_as_given", model_name)
+        meta.setdefault("resolved_model_id", mid_lookup)
+        meta.setdefault("is_mock", is_mock)
+        meta.setdefault("cost_computed", computed)
+        meta.setdefault("estimated", estimated)
+        record["metadata"] = meta
+        record["cost_usd"] = cost
+        if computed:
+            record["cost_source"] = "computed_from_registry"
         try:
             with self._session() as db:
                 tid = self._pk(db, "execution_tasks", "name", record.get("task_id"))
@@ -1349,6 +1432,15 @@ class ExecutionWorker:
                 for candidate in candidates:
                     picked = _field(candidate, "model_id", "model", default=None)
                     if picked and str(picked) != str(current):
+                        if isinstance(info, dict):
+                            info["skipped_same"] = True
+                        return str(picked)
+                # No alternative: allow retrying the same model.
+                if isinstance(info, dict):
+                    info["skipped_same"] = False
+                if candidates:
+                    picked = _field(candidates[0], "model_id", "model", default=None)
+                    if picked:
                         return str(picked)
                 return None
 

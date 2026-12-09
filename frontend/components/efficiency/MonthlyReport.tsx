@@ -55,7 +55,7 @@ function Donut({ items }: { items: MixItem[] }) {
 
   if (total <= 0) {
     return (
-      <div className="flex items-center justify-center h-40 text-sm text-gray-500">
+      <div className="flex items-center justify-center h-40 text-sm text-[var(--muted)]">
         No model data
       </div>
     );
@@ -88,7 +88,7 @@ function Donut({ items }: { items: MixItem[] }) {
             transform="rotate(-90 70 70)"
           />
         ))}
-        <text x="70" y="74" textAnchor="middle" className="fill-gray-100 text-sm font-semibold">
+        <text x="70" y="74" textAnchor="middle" className="fill-[var(--text)] text-sm font-semibold">
           {total}
         </text>
       </svg>
@@ -149,12 +149,12 @@ function hasMockSignals(data: MonthlyReport): boolean {
 }
 
 function renderSavingsNode(v: unknown): React.ReactNode {
-  if (v == null) return <span className="text-gray-500">No defined baseline; savings not computed.</span>;
+  if (v == null) return <span className="text-[var(--muted)]">No defined baseline; savings not computed.</span>;
   if (typeof v === "number") {
-    return Number.isFinite(v) ? fmtUsd(v) : <span className="text-gray-500">No defined baseline; savings not computed.</span>;
+    return Number.isFinite(v) ? fmtUsd(v) : <span className="text-[var(--muted)]">No defined baseline; savings not computed.</span>;
   }
   if (Array.isArray(v)) {
-    if (v.length === 0) return <span className="text-gray-500">No defined baseline; savings not computed.</span>;
+    if (v.length === 0) return <span className="text-[var(--muted)]">No defined baseline; savings not computed.</span>;
     return (
       <ul className="space-y-1">
         {v.map((item, i) => (
@@ -165,7 +165,7 @@ function renderSavingsNode(v: unknown): React.ReactNode {
   }
   if (typeof v === "object") {
     const entries = Object.entries(v as Record<string, unknown>);
-    if (entries.length === 0) return <span className="text-gray-500">No defined baseline; savings not computed.</span>;
+    if (entries.length === 0) return <span className="text-[var(--muted)]">No defined baseline; savings not computed.</span>;
     return (
       <ul className="space-y-1">
         {entries.map(([k, val]) => (
@@ -178,7 +178,7 @@ function renderSavingsNode(v: unknown): React.ReactNode {
   }
   const s = String(v).trim();
   if (s === "" || s === "null" || s === "undefined") {
-    return <span className="text-gray-500">No defined baseline; savings not computed.</span>;
+    return <span className="text-[var(--muted)]">No defined baseline; savings not computed.</span>;
   }
   return s;
 }
@@ -191,8 +191,8 @@ interface Props {
 }
 
 export default function MonthlyReportView({ data, loading, error, month }: Props) {
-  if (loading) return <p className="text-sm text-gray-400">Loading...</p>;
-  if (error) return <p className="text-sm text-red-400">{error}</p>;
+  if (loading) return <p className="text-sm text-[var(--text-secondary)]">Loading...</p>;
+  if (error) return <p className="text-sm text-red-600 dark:text-red-400">{error}</p>;
   if (!data) {
     return (
       <EmptyState
@@ -220,22 +220,22 @@ export default function MonthlyReportView({ data, loading, error, month }: Props
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
         <div className="space-y-1">
-          <div className="text-gray-400">Tasks completed <EvidenceBadge evidence="MEASURED" /></div>
+          <div className="text-[var(--text-secondary)]">Tasks completed <EvidenceBadge evidence="MEASURED" /></div>
           <div>{data.tasks_completed}</div>
         </div>
         <div className="space-y-1">
-          <div className="text-gray-400">Models used <EvidenceBadge evidence="MEASURED" /></div>
+          <div className="text-[var(--text-secondary)]">Models used <EvidenceBadge evidence="MEASURED" /></div>
           <div>{modelsCount}</div>
         </div>
         <div className="space-y-1">
-          <div className="text-gray-400">Total cost (USD) <EvidenceBadge evidence={simulated ? "SIMULATED" : "MEASURED"} /></div>
+          <div className="text-[var(--text-secondary)]">Total cost (USD) <EvidenceBadge evidence={simulated ? "SIMULATED" : "MEASURED"} /></div>
           <div>{fmtUsd(data.total_cost_usd)}</div>
           {simulated && (
-            <div className="text-xs text-yellow-400">Simulated — mock execution, not real spend</div>
+            <div className="text-xs text-amber-600 dark:text-amber-400">Simulated — mock execution, not real spend</div>
           )}
         </div>
         <div className="space-y-1">
-          <div className="text-gray-400">Savings vs reference <EvidenceBadge evidence="CALCULATED_ESTIMATE" /></div>
+          <div className="text-[var(--text-secondary)]">Savings vs reference <EvidenceBadge evidence="CALCULATED_ESTIMATE" /></div>
           <div>{renderSavingsNode(data.savings_vs_reference)}</div>
         </div>
       </div>

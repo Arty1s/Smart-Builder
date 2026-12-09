@@ -7,13 +7,13 @@ const tiers = [
     name: "Basic",
     price: "€9.99",
     tag: "Provisional — subject to change",
-    features: ["Single-model execution (SINGLE)"],
+    features: ["Single-model answers"],
   },
   {
     name: "Pro",
     price: "€19.99",
     tag: "Provisional — subject to change",
-    features: ["Single-model execution (SINGLE)", "Same-model multi-agent (SAME_MODEL_MULTI)"],
+    features: ["Single-model answers", "Collaborating agents (same model)"],
     highlight: true,
   },
   {
@@ -21,10 +21,10 @@ const tiers = [
     price: "€39.99",
     tag: "Provisional — subject to change",
     features: [
-      "Single-model execution (SINGLE)",
-      "Same-model multi-agent (SAME_MODEL_MULTI)",
-      "Multi-model multi-agent (MULTI_MODEL_MULTI)",
-      "AUTO mode (Skept selects the mode)",
+      "Single-model answers",
+      "Collaborating agents (same model)",
+      "Multi-model team",
+      "Automatic mode selection",
     ],
   },
 ];
@@ -71,7 +71,7 @@ export default function PricingPage() {
                 href="/login"
                 className="mt-6 block rounded-md bg-[var(--accent)] px-4 py-2 text-center text-sm font-medium text-white hover:bg-[var(--accent-hover)]"
               >
-                Get started
+                Create account — checkout coming soon
               </Link>
             </div>
           ))}

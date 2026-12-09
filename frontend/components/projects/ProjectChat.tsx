@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
+import { streamSSE } from "@/lib/sse";
 import MessageList from "@/components/chat/MessageList";
 import PromptBar from "@/components/chat/PromptBar";
 import type { ChatMessage } from "@/components/chat/MessageList";
@@ -92,11 +93,55 @@ export default function ProjectChat({
         conversation_id: cid,
         metadata: { project_id: projectId },
       });
-      // stream not strictly necessary; fetch final? We'll just show queued message
+      // consume SSE stream and show progress/result
+      const controller = new AbortController();
+      try {
+        for await (const msg of streamSSE(`/executions/${exec.id}/events`, controller.signal)) {
+          if (msg.event === "connected") continue;
+          if (msg.event === "done") break;
+          const payload = msg.data?.payload ?? msg.data;
+          let content = "Working…";
+          const t = String(msg.event || "").toUpperCase();
+          if (t.includes("ANALYZ")) content = "Understanding your request…";
+          else if (t.includes("ROUTE")) content = "Choosing the best model…";
+          else if (t.includes("PLAN")) content = "Planning the work…";
+          else if (t.includes("VALID") || t.includes("VERIF")) content = "Verifying the result…";
+          else if (t.includes("FAIL") || t.includes("ERROR")) content = "Something went wrong.";
+          else if (payload && typeof payload === "object") {
+            if (typeof payload.output === "string") content = payload.output;
+            else if (typeof payload.content === "string") content = payload.content;
+            else if (typeof payload.result === "string") content = payload.result;
+          }
+          setMessages((prev) => [
+            ...prev,
+            { id: `${exec.id}-${Date.now()}-${Math.random()}`, role: "assistant", content },
+          ]);
+        }
+      } catch (e) {
+        // ignore stream errors; still show link
+      }
+      // fetch final execution + artifacts
+      let finalStatus = "";
+      try {
+        const finalEx = await api.get<Execution>(`/executions/${exec.id}`);
+        finalStatus = finalEx?.status ? ` (${finalEx.status})` : "";
+        if (finalEx?.error) {
+          setMessages((prev) => [...prev, { id: `${exec.id}-err`, role: "assistant", content: `Error: ${finalEx.error}` }]);
+        }
+      } catch {}
       setMessages((prev) => [
         ...prev,
-        { id: `${exec.id}`, role: "assistant", content: `Started execution #${exec.id}` },
+        { id: `${exec.id}-link`, role: "assistant", content: `Execution #${exec.id}${finalStatus}. View details: /executions/${exec.id}` },
       ]);
+      try {
+        const arts = await api.get<any[]>(`/artifacts/executions/${exec.id}`);
+        if (Array.isArray(arts) && arts.length) {
+          setMessages((prev) => [
+            ...prev,
+            { id: `${exec.id}-arts`, role: "assistant", content: `Artifacts: ${arts.map((a: any) => a.name || a.id).join(", ")}` },
+          ]);
+        }
+      } catch {}
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to start execution");
     } finally {

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.api._tenant import (
@@ -26,10 +27,16 @@ from app.schemas.conversation import (
 router = APIRouter(prefix="/conversations", tags=["conversations"])
 
 
+class ConversationMove(BaseModel):
+    project_id: int | None = None
+
+
 @router.get("", response_model=list[ConversationRead])
 def list_conversations(
     q: str | None = Query(default=None, alias="search"),
     project_id: int | None = Query(default=None),
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
     user=Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -41,7 +48,7 @@ def list_conversations(
     if q:
         like = f"%{q.strip()}%"
         query = query.filter(Conversation.title.ilike(like))
-    return query.order_by(Conversation.pinned.desc(), Conversation.id.desc()).all()
+    return query.order_by(Conversation.pinned.desc(), Conversation.id.desc()).offset(offset).limit(limit).all()
 
 
 @router.post("", response_model=ConversationRead, status_code=status.HTTP_201_CREATED)
@@ -121,15 +128,15 @@ def unpin_conversation(conversation_id: int, user=Depends(get_current_user), db:
 @router.post("/{conversation_id}/move", response_model=ConversationRead)
 def move_conversation(
     conversation_id: int,
-    payload: dict | None = None,
+    payload: ConversationMove | None = None,
     project_id: int | None = Query(default=None),
     user=Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     conv = get_conversation(db, conversation_id, user)
     pid = project_id
-    if payload and "project_id" in payload:
-        pid = payload.get("project_id")
+    if payload is not None and payload.project_id is not None:
+        pid = payload.project_id
     try:
         pid = int(pid) if pid is not None else None
     except (TypeError, ValueError):

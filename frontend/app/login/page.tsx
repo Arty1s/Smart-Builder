@@ -55,31 +55,43 @@ export default function LoginPage() {
           </div>
           <form onSubmit={submit} className="space-y-3">
             {mode === "register" && (
-              <Input
-                placeholder="Full name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                autoComplete="name"
-              />
+              <div>
+                <label htmlFor="name" className="sr-only">Full name</label>
+                <Input
+                  id="name"
+                  placeholder="Full name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  autoComplete="name"
+                />
+              </div>
             )}
-            <Input
-              type="email"
-              placeholder="Email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              autoComplete="email"
-            />
-            <Input
-              type="password"
-              placeholder="Password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              autoComplete={mode === "login" ? "current-password" : "new-password"}
-            />
+            <div>
+              <label htmlFor="email" className="sr-only">Email</label>
+              <Input
+                id="email"
+                type="email"
+                placeholder="Email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                autoComplete="email"
+              />
+            </div>
+            <div>
+              <label htmlFor="password" className="sr-only">Password</label>
+              <Input
+                id="password"
+                type="password"
+                placeholder="Password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                autoComplete={mode === "login" ? "current-password" : "new-password"}
+              />
+            </div>
             {error && (
-              <p className="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-400">
+              <p className="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-400">
                 {error}
               </p>
             )}
@@ -102,8 +114,7 @@ export default function LoginPage() {
             {mode === "login" ? "Need an account? Register" : "Already have an account? Sign in"}
           </button>
           <p className="mt-4 text-xs text-[var(--muted)]">
-            Authentication is cookie-aware: your session is stored in an HttpOnly cookie and a CSRF
-            token is sent on state-changing requests.
+            Your session stays signed in on this device until you sign out.
           </p>
         </Card>
       </main>

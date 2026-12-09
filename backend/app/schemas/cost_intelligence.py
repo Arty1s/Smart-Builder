@@ -170,7 +170,7 @@ class CompetitorSubscriptionRead(BaseModel):
 # ---------- Efficiency / monthly reports ----------
 
 class EfficiencyReportRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True, extra="forbid")
+    model_config = ConfigDict(from_attributes=True, extra="ignore")
 
     id: int
     execution_id: int
@@ -182,6 +182,8 @@ class EfficiencyReportRead(BaseModel):
     counterfactuals: Any = None
     subscription_impacts: Any = None
     methodology_version: str | None = None
+    routing_explanation: str | None = None
+    is_demo: bool | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
 

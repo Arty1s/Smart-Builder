@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth";
-import { api } from "@/lib/api";
+import { getModels } from "@/lib/modelCache";
 import type { Model } from "@/lib/types";
 import { ChevronDown, Sparkles } from "lucide-react";
 
@@ -38,8 +38,8 @@ export default function RoutingSelect({
     let cancelled = false;
     (async () => {
       try {
-        const ms = await api.get<Model[]>("/models");
-        if (!cancelled) setModels(Array.isArray(ms) ? ms : []);
+        const ms = await getModels();
+        if (!cancelled) setModels(ms);
       } catch {
         // ignore
       }

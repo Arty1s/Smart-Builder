@@ -24,10 +24,11 @@ describe("settings gaps", () => {
     // navigate to Security
     const secBtn = screen.getByText("Security");
     fireEvent.click(secBtn);
-    expect(screen.getByText(/not exposed/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/not available yet/i).length).toBeGreaterThan(0);
     // Team
     fireEvent.click(screen.getByText("Team"));
-    expect(screen.getByText(/Invites endpoint not exposed/i)).toBeInTheDocument();
-    expect(screen.getByText(/read-only/i)).toBeInTheDocument();
+    expect(screen.getByText(/isn't available yet/i)).toBeInTheDocument();
+    // member rows render human labels, never raw admin= flags
+    expect(screen.queryByText(/admin=\s*(true|false)/i)).not.toBeInTheDocument();
   });
 });

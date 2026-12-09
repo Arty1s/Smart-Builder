@@ -13,9 +13,10 @@
   --text: #f5f7fa;
   --text-secondary: #a7b0c0;
   --muted: #788294;
-  --accent: #4070ff;
-  --accent-hover: #5a85ff;
-  --accent-subtle: #1e2740;
+  --accent: #2f4de0;
+  --accent-hover: #4070ff;
+  --accent-text: #5a85ff;
+  --accent-subtle: #151b2e;
 }
 
 :root.light {
@@ -31,6 +32,7 @@
   --muted: #64748b;
   --accent: #1455ff;
   --accent-hover: #0f43cc;
+  --accent-text: #1455ff;
   --accent-subtle: #e8efff;
 }
 
@@ -45,7 +47,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-* {
+button, a, input, select, textarea, [role="button"] {
   transition-property: color, background-color, border-color, box-shadow, opacity, transform;
   transition-duration: 150ms;
   transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);

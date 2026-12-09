@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -15,6 +15,16 @@ type OrgUsage = {
   spend?: { total_cost_usd?: number; input_tokens?: number; output_tokens?: number; cached_tokens?: number; record_count?: number };
   usage_by_model?: Array<{ model_id: number; input_tokens?: number; output_tokens?: number; cost_usd?: number; records?: number }>;
 };
+
+function modeLabel(mode?: string | null): string {
+  switch (mode) {
+    case "SINGLE": return "Single-model";
+    case "SAME_MODEL_MULTI": return "Collaborating agents";
+    case "MULTI_MODEL_MULTI": return "Multi-model team";
+    case "AUTO": return "Automatic";
+    default: return mode || "Unknown";
+  }
+}
 
 function countCompleted(executions: Execution[]): number {
   return executions.filter((e) => e.status === "COMPLETED").length;
@@ -85,7 +95,12 @@ export default function DashboardPage() {
       let latSum = 0, latN = 0, v = 0, eCount = 0;
       for (const ex of recent) {
         try {
-          const events = await api.get<any[]>(`/executions/${ex.id}/events`);
+          let events: any[] = [];
+          try {
+            events = await api.get<any[]>(`/executions/${ex.id}/events/list`);
+          } catch {
+            events = [];
+          }
           for (const ev of events || []) {
             const t = String(ev.event_type || "").toLowerCase();
             if (t.includes("verif")) v += 1;
@@ -121,7 +136,7 @@ export default function DashboardPage() {
   const budgetRemaining = budget !== null ? budget - (totalCost || 0) : null;
 
   const strategies = executions.reduce<Record<string, number>>((acc, e) => {
-    const key = e.mode || "unknown";
+    const key = modeLabel(e.mode);
     acc[key] = (acc[key] || 0) + 1;
     return acc;
   }, {});
@@ -149,32 +164,32 @@ export default function DashboardPage() {
         <h2 className="font-semibold">Period</h2>
         <div className="flex items-end gap-3">
           <div className="flex-1">
-            <label className="text-sm text-gray-400">Month (YYYY-MM)</label>
+            <label className="text-sm text-[var(--text-secondary)]">Month (YYYY-MM)</label>
             <Input value={month} onChange={(e) => setMonth(e.target.value)} />
           </div>
           <Button onClick={() => load(month)} disabled={loadingData}>
             {loadingData ? "Loading..." : "Load"}
           </Button>
         </div>
-        {monthlyError && <div className="text-sm text-red-400">{monthlyError}</div>}
+        {monthlyError && <div className="text-sm text-red-600 dark:text-red-400">{monthlyError}</div>}
       </Card>
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <Card>
-          <div className="text-xs text-gray-400">Tasks completed</div>
+          <div className="text-xs text-[var(--text-secondary)]">Tasks completed</div>
           <div className="text-xl font-semibold">{monthly?.tasks_completed ?? countCompleted(executions)}</div>
         </Card>
         <Card>
-          <div className="text-xs text-gray-400">Total spend (USD)</div>
+          <div className="text-xs text-[var(--text-secondary)]">Total spend (USD)</div>
           <div className="text-xl font-semibold">{Number(totalCost || 0).toFixed(4)}</div>
-          {simulatedMonthly && <div className="text-xs text-yellow-400">Simulated — mock execution, not real spend</div>}
+          {simulatedMonthly && <div className="text-xs text-amber-600 dark:text-amber-400">Simulated â€” mock execution, not real spend</div>}
         </Card>
         <Card>
-          <div className="text-xs text-gray-400">Tokens (in/out)</div>
+          <div className="text-xs text-[var(--text-secondary)]">Tokens (in/out)</div>
           <div className="text-xl font-semibold">{spend?.input_tokens ?? 0} / {spend?.output_tokens ?? 0}</div>
         </Card>
         <Card>
-          <div className="text-xs text-gray-400">Budget remaining</div>
+          <div className="text-xs text-[var(--text-secondary)]">Budget remaining</div>
           <div className="text-xl font-semibold">{budgetRemaining !== null ? budgetRemaining.toFixed(4) : "n/a"}</div>
         </Card>
       </div>
@@ -258,7 +273,7 @@ export default function DashboardPage() {
       <Card>
         <h2 className="font-semibold mb-2">Latency &amp; verification/escalation</h2>
         <div className="text-sm space-y-1">
-          <div>Avg latency (ms, from events): {latencyAvg !== null ? latencyAvg.toFixed(1) : "n/a"} {latencyFetched && <span className="text-xs text-gray-500">(sample {latencySampleSize})</span>}</div>
+          <div>Avg latency (ms, from events): {latencyAvg !== null ? latencyAvg.toFixed(1) : "n/a"} {latencyFetched && <span className="text-xs text-[var(--muted)]">(sample {latencySampleSize})</span>}</div>
           <div>Verification events: {verificationCount}</div>
           <div>Escalation events: {escalationCount}</div>
           {latencyAvg !== null && (
@@ -267,7 +282,7 @@ export default function DashboardPage() {
             </svg>
           )}
           {latencyAvg === null && !latencyFetched && (
-            <p className="text-xs text-gray-500">Computed from a bounded sample of recent executions; not loaded by default.</p>
+            <p className="text-xs text-[var(--muted)]">Computed from a bounded sample of recent executions; not loaded by default.</p>
           )}
           <Button variant="secondary" onClick={loadLatencyStats} disabled={latencyLoading || executions.length === 0}>
             {latencyLoading ? "Loading..." : latencyFetched ? "Recompute stats" : "Load latency & verification stats"}
@@ -297,7 +312,7 @@ export default function DashboardPage() {
             {monthly?.is_demo ? <div className="text-xs text-amber-400">Illustrative/demo data tagged by backend.</div> : null}
           </div>
         ) : (
-          <p className="text-sm text-gray-500">No defined baseline; savings not computed (no illustrative figures shown).</p>
+          <p className="text-sm text-[var(--muted)]">No defined baseline; savings not computed (no illustrative figures shown).</p>
         )}
       </Card>
 
@@ -308,8 +323,8 @@ export default function DashboardPage() {
         ) : (
           <div className="space-y-2">
             {executions.slice(0, 30).map((e) => (
-              <div key={e.id} className="border-b border-gray-800 py-2 text-sm">
-                #{e.id} {e.status} {e.mode} {e.profile} cost={e.total_cost ?? "n/a"} {e.created_at ? new Date(e.created_at).toLocaleString() : ""}
+              <div key={e.id} className="border-b border-[var(--border)] py-2 text-sm">
+                #{e.id} {e.status} {modeLabel(e.mode)} {e.profile} cost={e.total_cost ?? "n/a"} {e.created_at ? new Date(e.created_at).toLocaleString() : ""}
               </div>
             ))}
           </div>
@@ -318,4 +333,5 @@ export default function DashboardPage() {
     </div>
   );
 }
+
 

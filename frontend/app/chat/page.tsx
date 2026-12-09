@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { api } from "@/lib/api";
-import { streamSSE } from "@/lib/sse";
+import { streamSSE, isDuplicateSSE, markSeenSSE, sseEventKey } from "@/lib/sse";
 import type { ChatMessage } from "@/components/chat/MessageList";
 import MessageList from "@/components/chat/MessageList";
 import PromptBar from "@/components/chat/PromptBar";
@@ -24,9 +24,10 @@ function stageRank(stage: string | null): number {
   return idx === -1 ? -1 : idx;
 }
 
-export default function ChatPage() {
+function ChatPage() {
   const { user, loading } = useAuth();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [prompt, setPrompt] = useState("");
   const [routingPolicy, setRoutingPolicy] = useState("auto");
@@ -46,6 +47,8 @@ export default function ChatPage() {
 
   const abortRef = useRef<AbortController | null>(null);
   const lastUserPromptRef = useRef<string>("");
+  const lastFailureAtRef = useRef<number>(0);
+  const lastInputAtRef = useRef<number>(Date.now());
 
   const mode = "SINGLE";
   const profile = "BALANCED";
@@ -53,6 +56,16 @@ export default function ChatPage() {
   useEffect(() => {
     if (!loading && !user) router.replace("/login");
   }, [loading, user, router]);
+
+  useEffect(() => {
+    if (!user) return;
+    const cidParam = searchParams?.get("conversationId");
+    if (!cidParam) return;
+    const cid = Number(cidParam);
+    if (!Number.isFinite(cid)) return;
+    setConversationId(cid);
+    loadMessages(cid);
+  }, [user, searchParams]);
 
   const loadMessages = async (id: number) => {
     try {
@@ -113,11 +126,25 @@ export default function ChatPage() {
             break;
           }
           const seq = msg.data?.sequence ?? msg.data?.id;
-          const key = `${msg.event}:${seq ?? ""}`;
-          if (seq != null && seen.has(key)) continue;
-          if (seq != null) seen.add(key);
+          if (isDuplicateSSE(seen, msg)) continue;
+          markSeenSSE(seen, msg);
 
           const payload = msg.data?.payload ?? msg.data;
+
+          const plainForEvent = (ev: string): string => {
+            const t = (ev || "").toUpperCase();
+            if (t.includes("ANALYZ")) return "Understanding your request…";
+            if (t.includes("ROUTE")) return "Choosing the best model…";
+            if (t.includes("PLAN")) return "Planning the work…";
+            if (t.includes("QUEUED")) return "Queued…";
+            if (t.includes("RUNNING") || t.includes("START")) return "Working on it…";
+            if (t.startsWith("AGENT:") || t.includes("AGENT")) return "Collaborating with specialists…";
+            if (t.includes("VALID") || t.includes("VERIF")) return "Verifying the result…";
+            if (t.includes("COMPLETE") || t.includes("DONE")) return "Done.";
+            if (t.includes("FAIL") || t.includes("ERROR")) return "Something went wrong.";
+            return "Working…";
+          };
+
           if (msg.event.toUpperCase().startsWith("AGENT:")) {
             const p: any = payload || {};
             const role = p.role || p.agent || msg.event;
@@ -130,21 +157,18 @@ export default function ChatPage() {
           const nextStage = stageForEvent(msg.event);
           advanceStage(nextStage, agentCount);
 
-          let content = "";
+          let content = plainForEvent(msg.event);
           if (payload && typeof payload === "object") {
             if (typeof payload.output === "string") content = payload.output;
             else if (typeof payload.content === "string") content = payload.content;
             else if (typeof payload.result === "string") content = payload.result;
-            else content = JSON.stringify(payload);
-          } else {
-            content = String(payload ?? "");
           }
           setMessages((prev) => [
             ...prev,
             {
               id: `${id}-${seq ?? Date.now()}-${Math.random()}`,
               role: "assistant",
-              content: `${msg.event}: ${content}`,
+              content,
             },
           ]);
         }
@@ -171,7 +195,6 @@ export default function ChatPage() {
     if (!prompt.trim() || running) return;
     const text = prompt.trim();
     lastUserPromptRef.current = text;
-    setPrompt("");
     setMessages((prev) => [...prev, { id: String(Date.now()), role: "user", content: text }]);
     setError(null);
     setStage(null);
@@ -184,6 +207,8 @@ export default function ChatPage() {
         setConversationId(conv.id);
       } catch (e) {
         setError(e instanceof Error ? e.message : "Failed to create conversation");
+        lastFailureAtRef.current = Date.now();
+        return;
       }
     }
 
@@ -199,11 +224,16 @@ export default function ChatPage() {
         metadata: { research: researchEnabled, tools: toolsEnabled, category: taskCategoryHint },
       });
       setExecution(exec);
+      // clear draft only after execution accepted
+      setPrompt((prev) => (prev.trim() === text ? "" : prev));
       await streamExecution(exec.id);
     } catch (e) {
+      lastFailureAtRef.current = Date.now();
       setError(e instanceof Error ? e.message : "Failed to start execution");
       setRunning(false);
       setStage(null);
+      // preserve draft on failure
+      setPrompt((prev) => (prev.trim() === "" ? text : prev));
     }
   };
 
@@ -250,7 +280,16 @@ export default function ChatPage() {
             <div className="text-sm text-red-400 bg-red-950/40 border border-red-900 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
               <span>{error}</span>
               {!running && lastUserPromptRef.current && (
-                <Button size="sm" variant="secondary" onClick={() => setPrompt(lastUserPromptRef.current)}>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    if (lastInputAtRef.current <= lastFailureAtRef.current) {
+                      setPrompt(lastUserPromptRef.current);
+                      lastInputAtRef.current = Date.now();
+                    }
+                  }}
+                >
                   Retry
                 </Button>
               )}
@@ -261,7 +300,7 @@ export default function ChatPage() {
               <WelcomeState selectedCategory={selectedCategory} onCategorySelect={handleCategory} />
               <PromptBar
                 value={prompt}
-                onChange={setPrompt}
+                onChange={(v) => { setPrompt(v); lastInputAtRef.current = Date.now(); }}
                 onSubmit={send}
                 disabled={running}
                 running={running}
@@ -292,7 +331,7 @@ export default function ChatPage() {
               </Card>
               <PromptBar
                 value={prompt}
-                onChange={setPrompt}
+                onChange={(v) => { setPrompt(v); lastInputAtRef.current = Date.now(); }}
                 onSubmit={send}
                 disabled={running}
                 running={running}
@@ -305,7 +344,7 @@ export default function ChatPage() {
                 onResearchToggle={setResearchEnabled}
                 toolsEnabled={toolsEnabled}
                 onToolsToggle={setToolsEnabled}
-                placeholder="Ask anything..."
+                placeholder={composerPlaceholder}
                 routingPolicy={routingPolicy}
                 manualModel={manualModel}
                 onRoutingPolicy={setRoutingPolicy}
@@ -316,5 +355,12 @@ export default function ChatPage() {
         </div>
       </div>
     </div>
+  );
+}
+export default function Page() {
+  return (
+    <Suspense fallback={<div>Loading...</div>}>
+      <ChatPage />
+    </Suspense>
   );
 }

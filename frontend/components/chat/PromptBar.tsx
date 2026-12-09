@@ -182,24 +182,6 @@ export default function PromptBar({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              disabled
-              title="Attachments coming soon"
-              className="p-2 rounded-xl text-[var(--muted)] opacity-60 cursor-not-allowed"
-              aria-label="Add"
-            >
-              <Plus size={18} />
-            </button>
-            <button
-              type="button"
-              disabled
-              title="Attachments coming soon"
-              className="p-2 rounded-xl text-[var(--muted)] opacity-60 cursor-not-allowed"
-              aria-label="Attach"
-            >
-              <Paperclip size={18} />
-            </button>
-            <button
-              type="button"
               onClick={() => onResearchToggle?.(!researchEnabled)}
               disabled={disabled}
               className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm transition-colors ${

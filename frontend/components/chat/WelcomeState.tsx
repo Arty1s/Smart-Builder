@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Mascot from "@/components/chat/Mascot";
 import CategoryCards from "@/components/chat/CategoryCards";
 
@@ -12,6 +12,16 @@ export default function WelcomeState({
   onCategorySelect?: (id: string) => void;
   onSuggest?: (text: string) => void;
 }) {
+  const [showHint, setShowHint] = useState(false);
+  useEffect(() => {
+    try {
+      if (!localStorage.getItem("skept:firstRunHintDismissed")) setShowHint(true);
+    } catch {}
+  }, []);
+  const dismissHint = () => {
+    setShowHint(false);
+    try { localStorage.setItem("skept:firstRunHintDismissed", "1"); } catch {}
+  };
   return (
     <div className="flex flex-col items-center gap-8 py-10 text-center w-full">
       <div>
@@ -29,7 +39,7 @@ export default function WelcomeState({
           style={{
             width: 300,
             height: 180,
-            background: "#E8EFFF",
+            background: "var(--accent-subtle)",
             opacity: 0.9,
             filter: "none",
           }}
@@ -38,6 +48,17 @@ export default function WelcomeState({
           <Mascot size={240} />
         </div>
       </div>
+      {showHint && (
+        <div className="w-full max-w-2xl rounded-[10px] border border-[var(--border)] bg-[var(--panel)] p-4 text-left text-sm">
+          <div className="font-semibold mb-1">Get started in 3 steps</div>
+          <ol className="list-decimal pl-5 text-[var(--text-secondary)] space-y-1">
+            <li>Create a project from the sidebar.</li>
+            <li>Type your task in the chat and send it.</li>
+            <li>Review the result and artifacts when it completes.</li>
+          </ol>
+          <button type="button" onClick={dismissHint} className="mt-2 text-xs text-[var(--accent-text)] hover:underline">Dismiss</button>
+        </div>
+      )}
       <CategoryCards selected={selectedCategory ?? null} onSelect={(id) => onCategorySelect?.(id)} />
     </div>
   );

@@ -15,9 +15,9 @@ export default function Button({
   ...props
 }: Props) {
   const base =
-    "inline-flex items-center justify-center gap-2 rounded-md font-medium transition-colors disabled:opacity-50 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-0";
+    "inline-flex items-center justify-center gap-2 rounded-md font-medium min-h-8 min-w-8 transition-colors disabled:opacity-50 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-0";
   const variants: Record<Variant, string> = {
-    primary: "bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white",
+    primary: "bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white font-semibold text-sm",
     secondary:
       "bg-[var(--panel)] hover:bg-[var(--bg)] text-[var(--text)] border border-[var(--border)]",
     ghost: "text-[var(--text)] hover:bg-[var(--panel)]",

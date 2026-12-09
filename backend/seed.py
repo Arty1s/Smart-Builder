@@ -49,6 +49,9 @@ def _database_url() -> str:
 
 
 def seed_demo() -> None:
+    env = (os.environ.get("ENV") or os.environ.get("APP_ENV") or "dev").strip().lower()
+    if env in {"production", "prod"} and os.environ.get("SEED_ALLOW_PROD") != "1":
+        raise RuntimeError("Refusing to seed demo data in production unless SEED_ALLOW_PROD=1")
     url = _database_url()
     if url.startswith("sqlite:///"):
         db_path = url.replace("sqlite:///", "", 1)

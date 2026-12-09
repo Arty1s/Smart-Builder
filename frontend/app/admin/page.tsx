@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -9,6 +9,7 @@ import Card from "@/components/ui/Card";
 import Input from "@/components/ui/Input";
 import EmptyState from "@/components/ui/EmptyState";
 import Badge from "@/components/ui/Badge";
+import Dialog from "@/components/ui/Dialog";
 import type { Entitlement, Model, Provider, Execution } from "@/lib/types";
 
 type AuditEvent = {
@@ -81,7 +82,7 @@ function fmtBool(v: unknown): string {
 }
 
 function fmtDate(v?: string | null): string {
-  if (!v) return "—";
+  if (!v) return "â€”";
   try {
     return new Date(v).toLocaleString();
   } catch {
@@ -108,6 +109,8 @@ export default function AdminPage() {
   const [executions, setExecutions] = useState<Execution[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [forbidden, setForbidden] = useState(false);
+  const [dialogMsg, setDialogMsg] = useState<string | null>(null);
+  const [confirmDeleteProvider, setConfirmDeleteProvider] = useState<number | null>(null);
 
   const [pname, setPname] = useState("");
   const [purl, setPurl] = useState("");
@@ -181,14 +184,19 @@ export default function AdminPage() {
   const testProvider = async (id: number) => {
     try {
       const res = await api.post<{ healthy: boolean; models_count: number }>(`/providers/${id}/test`);
-      alert(`healthy=${res.healthy} models=${res.models_count}`);
+      setDialogMsg(`healthy=${res.healthy} models=${res.models_count}`);
     } catch (e) {
-      alert(e instanceof Error ? e.message : "Test failed");
+      setDialogMsg(e instanceof Error ? e.message : "Test failed");
     }
   };
 
   const removeProvider = async (id: number) => {
-    if (!window.confirm("Delete provider?")) return;
+    setConfirmDeleteProvider(id);
+  };
+  const confirmRemoveProvider = async () => {
+    const id = confirmDeleteProvider;
+    setConfirmDeleteProvider(null);
+    if (id == null) return;
     try { await api.delete(`/providers/${id}`); load(); } catch (e) {
       if (isForbidden(e)) setForbidden(true);
       setError(e instanceof Error ? e.message : "Delete failed");
@@ -208,9 +216,9 @@ export default function AdminPage() {
   const testModel = async (id: number) => {
     try {
       const res = await api.post<{ ok: boolean; latency_ms?: number }>(`/models/${id}/test`);
-      alert(`ok=${res.ok} latency=${res.latency_ms}`);
+      setDialogMsg(`ok=${res.ok} latency=${res.latency_ms}`);
     } catch (e) {
-      alert(e instanceof Error ? e.message : "Test failed");
+      setDialogMsg(e instanceof Error ? e.message : "Test failed");
     }
   };
 
@@ -250,7 +258,7 @@ export default function AdminPage() {
       await api.post("/benchmarks/run", { suite_id: "default", model_ids: [], categories: ["math"] });
       load();
     } catch (e) {
-      alert(e instanceof Error ? e.message : "Benchmark trigger failed");
+      setDialogMsg(e instanceof Error ? e.message : "Benchmark trigger failed");
     }
   };
 
@@ -262,7 +270,7 @@ export default function AdminPage() {
       <div className="space-y-4">
         <h1 className="text-2xl font-semibold">Admin</h1>
         <Card>
-          <div className="text-sm text-red-400">
+          <div className="text-sm text-red-600 dark:text-red-400">
             You do not have permission to view this area. Admin access required.
           </div>
         </Card>
@@ -293,7 +301,7 @@ export default function AdminPage() {
       <div className="flex-1 space-y-4 min-w-0">
         <h1 className="text-2xl font-semibold">Admin</h1>
         {error && (
-          <div className="text-sm text-red-400 bg-red-950/40 border border-red-900 rounded px-3 py-2">{error}</div>
+          <div className="text-sm text-red-600 dark:text-red-400 bg-red-500/10 border border-red-500/30 rounded px-3 py-2">{error}</div>
         )}
 
         {activeTab === "Overview" && (
@@ -311,9 +319,12 @@ export default function AdminPage() {
             <Card>
               <h2 className="font-semibold mb-2">Create provider</h2>
               <form onSubmit={createProvider} className="flex gap-2 flex-wrap">
-                <Input placeholder="Name" value={pname} onChange={(e) => setPname(e.target.value)} />
-                <Input placeholder="Base URL" value={purl} onChange={(e) => setPurl(e.target.value)} />
-                <Input placeholder="API key (write-only)" value={pkey} onChange={(e) => setPkey(e.target.value)} />
+                <label htmlFor="pname" className="sr-only">Name</label>
+                <Input id="pname" placeholder="Name" value={pname} onChange={(e) => setPname(e.target.value)} />
+                <label htmlFor="purl" className="sr-only">Base URL</label>
+                <Input id="purl" placeholder="Base URL" value={purl} onChange={(e) => setPurl(e.target.value)} />
+                <label htmlFor="pkey" className="sr-only">API key</label>
+                <Input id="pkey" placeholder="API key (write-only)" value={pkey} onChange={(e) => setPkey(e.target.value)} />
                 <Button type="submit">Add</Button>
               </form>
             </Card>
@@ -388,7 +399,7 @@ export default function AdminPage() {
                       <td className="py-2">{m.provider_id}</td>
                       <td className="py-2">{fmtBool(m.is_enabled)}</td>
                       <td className="py-2">{fmtBool(m.is_verified)}</td>
-                      <td className="py-2">{m.context_window ?? "—"}</td>
+                      <td className="py-2">{m.context_window ?? "â€”"}</td>
                       <td className="py-2 flex gap-2">
                         <Button variant="secondary" size="sm" onClick={() => toggleModel(m)}>
                           {m.is_enabled ? "Disable" : "Enable"}
@@ -427,7 +438,7 @@ export default function AdminPage() {
                       <td className="py-2">{e.status}</td>
                       <td className="py-2">{e.mode}</td>
                       <td className="py-2">{e.profile}</td>
-                      <td className="py-2">{e.total_cost ?? "—"}</td>
+                      <td className="py-2">{e.total_cost ?? "â€”"}</td>
                       <td className="py-2">{fmtDate(e.created_at)}</td>
                     </tr>
                   ))}
@@ -463,12 +474,12 @@ export default function AdminPage() {
                     {benchmarkResults.map((r) => (
                       <tr key={r.id} className="border-b border-[var(--border)]">
                         <td className="py-2">{r.run_id}</td>
-                        <td className="py-2">{r.case_id ?? "—"}</td>
-                        <td className="py-2">{r.score ?? "—"}</td>
-                        <td className="py-2">{r.passed === null || r.passed === undefined ? "—" : r.passed ? "Pass" : "Fail"}</td>
-                        <td className="py-2">{r.latency_ms ?? "—"} ms</td>
-                        <td className="py-2">{r.cost_estimate ?? "—"}</td>
-                        <td className="py-2">{r.error ? `Error: ${r.error}` : r.output ? String(r.output).slice(0, 60) : "—"}</td>
+                        <td className="py-2">{r.case_id ?? "â€”"}</td>
+                        <td className="py-2">{r.score ?? "â€”"}</td>
+                        <td className="py-2">{r.passed === null || r.passed === undefined ? "â€”" : r.passed ? "Pass" : "Fail"}</td>
+                        <td className="py-2">{r.latency_ms ?? "â€”"} ms</td>
+                        <td className="py-2">{r.cost_estimate ?? "â€”"}</td>
+                        <td className="py-2">{r.error ? `Error: ${r.error}` : r.output ? String(r.output).slice(0, 60) : "â€”"}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -551,7 +562,7 @@ export default function AdminPage() {
                       <tbody>
                         {orgUsage.usage_by_model.map((b, idx) => (
                           <tr key={idx} className="border-b border-[var(--border)]">
-                            <td className="py-2">{String(b.model_id ?? "—")}</td>
+                            <td className="py-2">{String(b.model_id ?? "â€”")}</td>
                             <td className="py-2">{String(b.input_tokens ?? 0)}</td>
                             <td className="py-2">{String(b.output_tokens ?? 0)}</td>
                             <td className="py-2">{String(b.cost_usd ?? 0)}</td>
@@ -586,8 +597,8 @@ export default function AdminPage() {
                   {auditEvents.slice(0, 50).map((e) => (
                     <tr key={e.id} className="border-b border-[var(--border)] align-top">
                       <td className="py-2">{e.action}</td>
-                      <td className="py-2">{e.user_id ?? "—"}</td>
-                      <td className="py-2">{[e.resource_type, e.resource_id].filter(Boolean).join(" ") || "—"}</td>
+                      <td className="py-2">{e.user_id ?? "â€”"}</td>
+                      <td className="py-2">{[e.resource_type, e.resource_id].filter(Boolean).join(" ") || "â€”"}</td>
                       <td className="py-2">{fmtDate(e.created_at)}</td>
                       <td className="py-2">
                         {e.details && typeof e.details === "object" ? (
@@ -600,7 +611,7 @@ export default function AdminPage() {
                             ))}
                           </dl>
                         ) : (
-                          "—"
+                          "â€”"
                         )}
                       </td>
                     </tr>
@@ -643,7 +654,7 @@ export default function AdminPage() {
                     <tr key={f.name} className="border-b border-[var(--border)]">
                       <td className="py-2">{f.name}</td>
                       <td className="py-2">{fmtBool(f.enabled)}</td>
-                      <td className="py-2">{f.source ?? "—"}</td>
+                      <td className="py-2">{f.source ?? "â€”"}</td>
                       <td className="py-2">
                         <input
                           type="checkbox"
@@ -706,10 +717,10 @@ export default function AdminPage() {
                     {users.map((u) => (
                       <tr key={u.id} className="border-b border-[var(--border)]">
                         <td className="py-2">{u.email}</td>
-                        <td className="py-2">{u.full_name ?? "—"}</td>
+                        <td className="py-2">{u.full_name ?? "â€”"}</td>
                         <td className="py-2">{fmtBool(u.is_admin)}</td>
                         <td className="py-2">{fmtBool(u.is_active)}</td>
-                        <td className="py-2">{u.organization_id ?? "—"}</td>
+                        <td className="py-2">{u.organization_id ?? "â€”"}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -746,6 +757,23 @@ export default function AdminPage() {
           </div>
         )}
       </div>
+      <Dialog open={!!dialogMsg} onClose={() => setDialogMsg(null)} title="Result">
+        {dialogMsg}
+      </Dialog>
+      <Dialog
+        open={confirmDeleteProvider != null}
+        onClose={() => setConfirmDeleteProvider(null)}
+        title="Delete provider?"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setConfirmDeleteProvider(null)}>Cancel</Button>
+            <Button variant="danger" onClick={confirmRemoveProvider}>Delete</Button>
+          </>
+        }
+      >
+        This action cannot be undone.
+      </Dialog>
     </div>
   );
 }
+

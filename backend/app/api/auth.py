@@ -102,7 +102,8 @@ def _make_org(db: Session, name: str, owner_id: int | None = None):
 def register(payload: RegisterRequest, response: Response, db: Session = Depends(get_db)):
     existing = db.query(User).filter(User.email == payload.email).first()
     if existing:
-        raise HTTPException(status_code=400, detail="Email already registered")
+        # Generic message to avoid user enumeration (SEC-013).
+        raise HTTPException(status_code=400, detail="Registration unavailable for this email")
 
     org = None
     if payload.organization_id is not None:
@@ -126,7 +127,12 @@ def register(payload: RegisterRequest, response: Response, db: Session = Depends
         is_admin=False,
     )
     db.add(user)
-    db.flush()
+    try:
+        db.flush()
+    except Exception:
+        # Concurrent duplicate registration (unique email) or org race.
+        db.rollback()
+        raise HTTPException(status_code=400, detail="Registration unavailable for this email")
 
     if org.owner_id is None:
         org.owner_id = user.id
@@ -239,6 +245,8 @@ async def refresh(request: Request, response: Response, db: Session = Depends(ge
     return TokenResponse(access_token=token)
 
 
+# NOTE (SEC-011): No password-change endpoint exists yet; session revocation on
+# logout kills refresh sessions only. Access JWTs remain valid until expiry.
 @router.post("/logout", dependencies=[Depends(csrf_protect)])
 async def logout(request: Request, response: Response, db: Session = Depends(get_db)):
     """Revoke all refresh sessions of the token owner and clear auth cookies.

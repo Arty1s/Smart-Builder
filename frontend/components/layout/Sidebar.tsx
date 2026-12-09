@@ -5,8 +5,10 @@ import { usePathname, useRouter } from "next/navigation";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { api } from "@/lib/api";
-import type { Conversation, Model, Project, User } from "@/lib/types";
+import type { Conversation, Project, User } from "@/lib/types";
 import Spinner from "@/components/ui/Spinner";
+import Dialog from "@/components/ui/Dialog";
+import Button from "@/components/ui/Button";
 import Mascot from "@/components/chat/Mascot";
 import ErrorBanner from "@/components/ui/ErrorBanner";
 import {
@@ -70,12 +72,13 @@ export default function Sidebar() {
   const [pins, setPins] = useState<Set<number>>(new Set());
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
-  const [models, setModels] = useState<Model[]>([]);
+  // models are fetched on-demand by RoutingSelect via shared cache (FE-010/FE-011)
   const [loadingData, setLoadingData] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [accountOpen, setAccountOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editTitle, setEditTitle] = useState("");
+  const [pendingDelete, setPendingDelete] = useState<Conversation | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -102,15 +105,13 @@ export default function Sidebar() {
       setLoadingData(true);
       setError(null);
       try {
-        const [convs, projs, mods] = await Promise.all([
+        const [convs, projs] = await Promise.all([
           api.get<Conversation[]>("/conversations"),
           api.get<Project[]>("/projects"),
-          api.get<Model[]>("/models"),
         ]);
         if (cancelled) return;
         setConversations(Array.isArray(convs) ? convs : []);
         setProjects(Array.isArray(projs) ? projs : []);
-        setModels(Array.isArray(mods) ? mods : []);
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load");
       } finally {
@@ -171,12 +172,13 @@ export default function Sidebar() {
   };
 
   const deleteConv = async (c: Conversation) => {
-    if (!window.confirm("Delete this conversation?")) return;
     try {
       await api.delete(`/conversations/${c.id}`);
       setConversations((prev) => prev.filter((x) => x.id !== c.id));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Delete failed");
+    } finally {
+      setPendingDelete(null);
     }
   };
 
@@ -344,8 +346,8 @@ export default function Sidebar() {
                   }}
                   onCancelEdit={() => setEditingId(null)}
                   onTogglePin={() => togglePin(c)}
-                  onOpen={() => router.push("/chat")}
-                  onDelete={() => deleteConv(c)}
+                  onOpen={() => router.push(`/chat?conversationId=${c.id}`)}
+                  onDelete={() => setPendingDelete(c)}
                 />
               ))}
             </div>
@@ -404,6 +406,31 @@ export default function Sidebar() {
           )}
         </div>
       </div>
+      <Dialog
+        open={pendingDelete !== null}
+        onClose={() => setPendingDelete(null)}
+        title="Delete conversation?"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setPendingDelete(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() => pendingDelete && deleteConv(pendingDelete)}
+            >
+              Delete
+            </Button>
+          </>
+        }
+      >
+        {pendingDelete ? (
+          <p>
+            Delete “{pendingDelete.title || `Conversation ${pendingDelete.id}`}”? This cannot
+            be undone.
+          </p>
+        ) : null}
+      </Dialog>
     </aside>
   );
 }

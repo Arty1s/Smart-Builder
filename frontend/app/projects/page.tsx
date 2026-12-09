@@ -187,8 +187,12 @@ export default function ProjectsPage() {
 
   const patchProject = async (id: number, patch: Partial<Project>) => {
     setError(null);
+    let snapshot: Project | undefined;
     // optimistic
-    setProjects((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+    setProjects((prev) => {
+      snapshot = prev.find((p) => p.id === id);
+      return prev.map((p) => (p.id === id ? { ...p, ...patch } : p));
+    });
     try {
       const updated = await api.patch<Project>(`/projects/${id}`, patch);
       setProjects((prev) => prev.map((p) => (p.id === id ? { ...p, ...updated } : p)));
@@ -196,8 +200,8 @@ export default function ProjectsPage() {
       if (typeof patch.is_favorite === "boolean") setLocalFlag(id, "fav", patch.is_favorite);
       if (typeof patch.is_archived === "boolean") setLocalFlag(id, "arch", patch.is_archived);
     } catch (e) {
-      // rollback
-      setProjects((prev) => prev.map((p) => (p.id === id ? projects.find((x) => x.id === id) || p : p)));
+      // rollback using previous snapshot
+      setProjects((prev) => prev.map((p) => (p.id === id ? (snapshot || p) : p)));
       setError(e instanceof Error ? e.message : "Failed to update project");
     }
   };

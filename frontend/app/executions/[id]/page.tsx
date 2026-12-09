@@ -68,6 +68,24 @@ function verificationOf(events: ExecutionEvent[]): string {
   return "UNVERIFIED";
 }
 
+function plainEvent(ev: ExecutionEvent): string {
+  const t = (ev.event_type || "").toUpperCase();
+  if (t.includes("ANALYZ")) return "Understood the request.";
+  if (t.includes("ROUTE")) return "Selected a model.";
+  if (t.includes("PLAN")) return "Planned the work.";
+  if (t.includes("QUEUED")) return "Queued.";
+  if (t.includes("RUNNING") || t.includes("START")) return "Worked on the task.";
+  if (t.startsWith("AGENT:") || t.includes("AGENT")) return "Collaborated with a specialist.";
+  if (t.includes("VALID") || t.includes("VERIF")) return "Verified the result.";
+  if (t.includes("COMPLETE") || t.includes("DONE")) return "Completed.";
+  if (t.includes("FAIL") || t.includes("ERROR")) return "Encountered an error.";
+  const p: any = ev.payload || {};
+  if (typeof p.output === "string") return p.output;
+  if (typeof p.content === "string") return p.content;
+  if (typeof p.result === "string") return p.result;
+  return "Working…";
+}
+
 function costActual(events: ExecutionEvent[], execution: Execution): string {
   if (typeof execution.total_cost === "number") return `$${execution.total_cost.toFixed(4)}`;
   for (const ev of [...events].reverse()) {
@@ -272,8 +290,6 @@ export default function ExecutionDetailPage() {
 
         {!execution && !error && <EmptyState title="No execution" mascot />}
 
-        {!execution && !error && <EmptyState title="No execution" mascot />}
-
         {execution && (
           <Card className="space-y-1 text-sm">
             <div className="font-semibold mb-2">Summary</div>
@@ -283,7 +299,19 @@ export default function ExecutionDetailPage() {
             <div>Duration: {durationOf(events)}</div>
             <div>Cost (actual): {costActual(events, execution)}</div>
             <div>Verification: {verification}</div>
+            {execution.routing_explanation && <div>Routing: {execution.routing_explanation}</div>}
             {execution.error && <div className="text-red-400">Error: {execution.error}</div>}
+          </Card>
+        )}
+
+        {events.length > 0 && (
+          <Card>
+            <h2 className="font-semibold mb-2">Progress</h2>
+            <ul className="text-sm space-y-1 text-[var(--muted)]">
+              {events.map((ev, i) => (
+                <li key={ev.id + "-" + ev.sequence + "-p"}>{plainEvent(ev)}</li>
+              ))}
+            </ul>
           </Card>
         )}
 
@@ -309,6 +337,18 @@ export default function ExecutionDetailPage() {
             <div className="mt-3 space-y-4">
               {execution && <RoutingTransparency execution={execution} events={events} />}
               <EfficiencyReport executionId={id} routingExplanation={execution?.routing_explanation} />
+              <Card>
+                <h2 className="font-semibold mb-2">Live events (technical)</h2>
+                <div className="space-y-2 max-h-[60vh] overflow-auto">
+                  {events.length === 0 && <p className="text-[var(--muted)] text-sm">No events yet.</p>}
+                  {events.map((ev) => (
+                    <div key={ev.id + "-" + ev.sequence} className="text-sm border-b border-[var(--border)] pb-2">
+                      <div className="text-[var(--muted)]">{ev.event_type} (seq {ev.sequence})</div>
+                      <pre className="whitespace-pre-wrap text-xs">{JSON.stringify(ev.payload, null, 2)}</pre>
+                    </div>
+                  ))}
+                </div>
+              </Card>
             </div>
           )}
         </Card>
@@ -341,18 +381,6 @@ export default function ExecutionDetailPage() {
           </Card>
         )}
 
-        <Card>
-          <h2 className="font-semibold mb-2">Live events</h2>
-          <div className="space-y-2 max-h-[60vh] overflow-auto">
-            {events.length === 0 && <p className="text-[var(--muted)] text-sm">No events yet.</p>}
-            {events.map((ev) => (
-              <div key={ev.id + "-" + ev.sequence} className="text-sm border-b border-[var(--border)] pb-2">
-                <div className="text-[var(--muted)]">{ev.event_type} (seq {ev.sequence})</div>
-                <pre className="whitespace-pre-wrap text-xs">{JSON.stringify(ev.payload, null, 2)}</pre>
-              </div>
-            ))}
-          </div>
-        </Card>
       </div>
 
       <aside

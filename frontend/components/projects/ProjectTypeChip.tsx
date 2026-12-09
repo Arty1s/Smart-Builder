@@ -2,13 +2,13 @@ import React from "react";
 
 const colors: Record<string, string> = {
   General: "bg-[var(--hover)] text-[var(--text-secondary)]",
-  Website: "bg-blue-500/15 text-blue-400",
-  Application: "bg-indigo-500/15 text-indigo-400",
-  Coding: "bg-emerald-500/15 text-emerald-400",
-  Research: "bg-amber-500/15 text-amber-400",
-  Writing: "bg-pink-500/15 text-pink-400",
-  "Data analysis": "bg-cyan-500/15 text-cyan-400",
-  Design: "bg-purple-500/15 text-purple-400",
+  Website: "bg-[var(--accent-subtle)] text-[var(--accent-text)]",
+  Application: "bg-[var(--accent-subtle)] text-[var(--accent-text)]",
+  Coding: "bg-[var(--accent-subtle)] text-[var(--accent-text)]",
+  Research: "bg-[var(--accent-subtle)] text-[var(--accent-text)]",
+  Writing: "bg-[var(--accent-subtle)] text-[var(--accent-text)]",
+  "Data analysis": "bg-[var(--accent-subtle)] text-[var(--accent-text)]",
+  Design: "bg-[var(--accent-subtle)] text-[var(--accent-text)]",
   Automatic: "bg-[var(--hover)] text-[var(--text-secondary)]",
 };
 

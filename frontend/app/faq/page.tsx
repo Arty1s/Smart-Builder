@@ -20,7 +20,7 @@ const faqs = [
   },
   {
     q: "What are the execution modes and tiers?",
-    a: "Basic includes single-model execution (SINGLE). Pro adds same-model multi-agent (SAME_MODEL_MULTI). Ultra adds multi-model multi-agent (MULTI_MODEL_MULTI) and AUTO mode, where Skept selects the mode.",
+    a: "Basic includes single-model answers. Pro adds collaborating agents using the same model. Ultra adds a multi-model team and automatic mode selection, where Skept picks the mode.",
   },
   {
     q: "Why are prices marked provisional?",

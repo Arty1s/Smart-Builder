@@ -13,15 +13,14 @@ export class ApiError extends Error {
   }
 }
 
+let inMemoryToken: string | null = null;
+
 export function getToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem("token");
+  return inMemoryToken;
 }
 
 export function setToken(token: string | null) {
-  if (typeof window === "undefined") return;
-  if (token) localStorage.setItem("token", token);
-  else localStorage.removeItem("token");
+  inMemoryToken = token;
 }
 
 export function getCsrfToken(): string | null {
@@ -67,11 +66,6 @@ export async function apiFetch<T = unknown>(
 
   if (res.status === 401) {
     if (typeof window !== "undefined") {
-      try {
-        localStorage.removeItem("token");
-      } catch {
-        // ignore
-      }
       const p = window.location.pathname || "/";
       const isPublic =
         p === "/" ||

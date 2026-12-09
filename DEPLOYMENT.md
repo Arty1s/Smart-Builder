@@ -11,7 +11,7 @@
 - Provide strong `JWT_SECRET` (>=32 chars), valid `CREDENTIALS_KEY` (Fernet), explicit `CORS_ORIGINS`.
 - Use PostgreSQL via `DATABASE_URL` and Redis via `REDIS_URL`.
 - Run behind a reverse proxy with TLS. Enable cookie auth (`COOKIE_AUTH_ENABLED=true`).
-- Run DB migrations: `alembic upgrade head`.
+- Run DB migrations: `cd backend/alembic && alembic -c alembic.ini upgrade head` (or `alembic -c backend/alembic/alembic.ini upgrade head` from repo root).
 
 ## Environment variables
 | Var | Dev default | Prod requirement |

@@ -10,6 +10,7 @@ if ROOT not in sys.path:
 os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
 os.environ.setdefault("JWT_SECRET", "test-secret-key")
 os.environ.setdefault("CREDENTIALS_KEY", "t7XE1fKUhd70eoUdZcDNA-fK9FPbgowRRydwqR_FIPU=")
+os.environ.setdefault("ALLOW_DEV_DEFAULTS", "true")
 os.environ.setdefault("OPENCODE_BASE_URL", "https://api.opencode.example")
 
 import pytest

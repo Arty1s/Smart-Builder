@@ -1,14 +1,16 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
+import { useTheme } from "@/lib/theme";
 import { api } from "@/lib/api";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import Input from "@/components/ui/Input";
 import EmptyState from "@/components/ui/EmptyState";
 import Select from "@/components/ui/Select";
+import Dialog from "@/components/ui/Dialog";
 import type { Entitlement } from "@/lib/types";
 
 const LANGS = ["en", "es", "fr", "de"];
@@ -21,6 +23,7 @@ export default function SettingsPage() {
   const router = useRouter();
   const [section, setSection] = useState<Section>("General");
   const [theme, setTheme] = useState<"dark" | "light">("dark");
+  const { setTheme: setGlobalTheme, theme: globalTheme } = useTheme();
   const [language, setLanguage] = useState("en");
   const [defaultPolicy, setDefaultPolicy] = useState("BALANCED");
   const [privacy, setPrivacy] = useState(true);
@@ -36,6 +39,7 @@ export default function SettingsPage() {
   const [providerKey, setProviderKey] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [confirmConvId, setConfirmConvId] = useState<number | null>(null);
 
   useEffect(() => {
     if (!loading && !user) router.replace("/login");
@@ -44,23 +48,24 @@ export default function SettingsPage() {
   useEffect(() => {
     if (user) {
       setIsAdmin(!!user.is_admin);
-      const t = localStorage.getItem("theme") || "dark";
-      setTheme(t === "light" ? "light" : "dark");
-      document.documentElement.classList.toggle("light", t === "light");
+      const t = globalTheme === "light" ? "light" : "dark";
+      setTheme(t);
       setLanguage(localStorage.getItem("language") || "en");
       setDefaultPolicy(localStorage.getItem("defaultPolicy") || "BALANCED");
       setPrivacy(localStorage.getItem("privacy") !== "false");
       setNotifications(localStorage.getItem("notifications") !== "false");
       setPrefs(localStorage.getItem("prefs") || "");
       (async () => {
-        try {
-          const r = await api.get<any>("/admin/limits");
-          setBudget(String(r?.limits?.budget ?? ""));
-        } catch {}
-        try {
-          const e = await api.get<any>("/admin/entitlements");
-          setEntitlement(e && typeof e === "object" && !Array.isArray(e) ? e : null);
-        } catch {}
+        if (user.is_admin) {
+          try {
+            const r = await api.get<any>("/admin/limits");
+            setBudget(String(r?.limits?.budget ?? ""));
+          } catch {}
+          try {
+            const e = await api.get<any>("/admin/entitlements");
+            setEntitlement(e && typeof e === "object" && !Array.isArray(e) ? e : null);
+          } catch {}
+        }
         try { setConversations(await api.get<any[]>("/conversations")); } catch {}
         if (user.is_admin) {
           try { setUsers(await api.get<any[]>("/admin/users")); } catch {}
@@ -72,8 +77,7 @@ export default function SettingsPage() {
 
   const applyTheme = (t: "dark" | "light") => {
     setTheme(t);
-    localStorage.setItem("theme", t);
-    document.documentElement.classList.toggle("light", t === "light");
+    setGlobalTheme(t);
   };
 
   const savePrefs = async () => {
@@ -82,15 +86,22 @@ export default function SettingsPage() {
     localStorage.setItem("privacy", String(privacy));
     localStorage.setItem("notifications", String(notifications));
     localStorage.setItem("prefs", prefs);
-    try {
-      await api.put("/admin/limits", { limits: { budget: Number(budget) || 0 } });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to save budget");
+    if (isAdmin) {
+      try {
+        await api.put("/admin/limits", { limits: { budget: Number(budget) || 0 } });
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Failed to save budget");
+      }
     }
   };
 
   const deleteConversation = async (id: number) => {
-    if (!window.confirm("Delete this conversation?")) return;
+    setConfirmConvId(id);
+  };
+  const confirmDeleteConversation = async () => {
+    const id = confirmConvId;
+    setConfirmConvId(null);
+    if (id == null) return;
     try {
       await api.delete(`/conversations/${id}`);
       setConversations((prev) => prev.filter((c) => c.id !== id));
@@ -123,10 +134,10 @@ export default function SettingsPage() {
   if (loading) return <p>Loading...</p>;
   if (!user) return null;
 
-  const Row = ({ label, description, control }: { label: string; description?: string; control: React.ReactNode }) => (
+  const Row = ({ label, description, control, htmlFor }: { label: string; description?: string; control: React.ReactNode; htmlFor?: string }) => (
     <div className="flex items-center justify-between gap-4 py-3 border-b border-[var(--border)] last:border-b-0">
       <div className="min-w-0">
-        <div className="text-sm font-medium">{label}</div>
+        {htmlFor ? <label htmlFor={htmlFor} className="text-sm font-medium">{label}</label> : <div className="text-sm font-medium">{label}</div>}
         {description && <div className="text-xs text-[var(--muted)] mt-0.5">{description}</div>}
       </div>
       <div className="shrink-0">{control}</div>
@@ -153,7 +164,7 @@ export default function SettingsPage() {
 
       <div className="flex-1 min-w-0">
         <h1 className="text-2xl font-semibold mb-4">Settings</h1>
-        {error && <div className="text-sm text-red-400 bg-red-950/40 border border-red-900 rounded px-3 py-2 mb-4">{error}</div>}
+        {error && <div className="text-sm text-red-600 dark:text-red-400 bg-red-500/10 border border-red-500/30 rounded px-3 py-2 mb-4">{error}</div>}
 
         {section === "General" && (
           <Card>
@@ -163,8 +174,10 @@ export default function SettingsPage() {
             <Row
               label="Language"
               description="Stored in this browser"
+              htmlFor="language"
               control={
                 <select
+                  id="language"
                   className="bg-[var(--panel)] border border-[var(--border)] rounded-md px-3 py-2 text-sm"
                   value={language}
                   onChange={(e) => setLanguage(e.target.value)}
@@ -176,7 +189,8 @@ export default function SettingsPage() {
             <Row
               label="Preferences"
               description="Free-form preferences (stored locally)"
-              control={<Input value={prefs} onChange={(e) => setPrefs(e.target.value)} placeholder="Preferences" className="w-48" />}
+              htmlFor="prefs"
+              control={<Input id="prefs" value={prefs} onChange={(e) => setPrefs(e.target.value)} placeholder="Preferences" className="w-48" />}
             />
             <Row
               label="Save settings"
@@ -190,9 +204,9 @@ export default function SettingsPage() {
                   description="Admin only"
                   control={
                     <form onSubmit={createProvider} className="flex gap-2 flex-wrap justify-end">
-                      <Input placeholder="Name" value={providerName} onChange={(e) => setProviderName(e.target.value)} className="w-32" />
-                      <Input placeholder="Base URL" value={providerUrl} onChange={(e) => setProviderUrl(e.target.value)} className="w-40" />
-                      <Input placeholder="API key" value={providerKey} onChange={(e) => setProviderKey(e.target.value)} className="w-32" />
+                      <Input id="providerName" placeholder="Name" value={providerName} onChange={(e) => setProviderName(e.target.value)} className="w-32" />
+                      <Input id="providerUrl" placeholder="Base URL" value={providerUrl} onChange={(e) => setProviderUrl(e.target.value)} className="w-40" />
+                      <Input id="providerKey" placeholder="API key" value={providerKey} onChange={(e) => setProviderKey(e.target.value)} className="w-32" />
                       <Button type="submit" size="sm">Create</Button>
                     </form>
                   }
@@ -219,9 +233,11 @@ export default function SettingsPage() {
           <Card>
             <Row
               label="Theme"
+              htmlFor="theme"
               description="Dark or light"
               control={
                 <select
+                  id="theme"
                   className="bg-[var(--panel)] border border-[var(--border)] rounded-md px-3 py-2 text-sm"
                   value={theme}
                   onChange={(e) => applyTheme(e.target.value as "dark" | "light")}
@@ -238,9 +254,11 @@ export default function SettingsPage() {
           <Card>
             <Row
               label="Default routing policy"
+              htmlFor="defaultPolicy"
               description="Stored in this browser"
               control={
                 <select
+                  id="defaultPolicy"
                   className="bg-[var(--panel)] border border-[var(--border)] rounded-md px-3 py-2 text-sm"
                   value={defaultPolicy}
                   onChange={(e) => setDefaultPolicy(e.target.value)}
@@ -273,15 +291,16 @@ export default function SettingsPage() {
             <Row label="Allowed modes" description="Permitted execution modes" control={<span className="text-sm">{entitlement?.allowed_modes?.join(", ") ?? "none"}</span>} />
             <Row
               label="Budget limit"
-              description="Writes through /admin/limits"
-              control={<Input value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="Budget limit" className="w-32" />}
+              htmlFor="budget"
+              description={isAdmin ? "Monthly spending cap in USD" : "Managed by your workspace admin"}
+              control={<Input id="budget" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="Budget limit" className="w-32" disabled={!isAdmin} />}
             />
             <Row
               label="Upgrade plan"
               description="Coming soon"
               control={<Button size="sm" disabled>Coming soon</Button>}
             />
-            <p className="text-xs text-amber-400 mt-2">Subscription prices are provisional and subject to change.</p>
+            <p className="text-xs text-amber-600 dark:text-amber-400 mt-2">Subscription prices are provisional and subject to change.</p>
           </Card>
         )}
 
@@ -294,8 +313,8 @@ export default function SettingsPage() {
             />
             <Row
               label="Per-session revoke"
-              description="Not exposed by backend (gap)"
-              control={<span className="text-xs text-[var(--muted)]">Coming soon</span>}
+              description="Not available yet"
+              control={<span className="text-xs text-[var(--muted)]" title="Not available yet">Not available yet</span>}
             />
             <Row
               label="Change password"
@@ -319,13 +338,13 @@ export default function SettingsPage() {
                   ) : (
                     users.map((u) => (
                       <div key={u.id} className="text-sm border-b border-[var(--border)] py-1">
-                        {u.email} — admin={String(u.is_admin)} org={u.organization_id}
+                        {u.email} — {u.is_admin ? "Admin" : "Member"}
                       </div>
                     ))
                   )}
                 </div>
                 <p className="text-xs text-[var(--muted)] mt-3">
-                  Invites endpoint not exposed (gap). Per-session revoke unavailable. /admin/users and /admin/orgs are read-only.
+                  Inviting members isn&apos;t available yet.
                 </p>
                 <div className="mt-3">
                   <Button size="sm" disabled>Invite member (Coming soon)</Button>
@@ -335,6 +354,20 @@ export default function SettingsPage() {
           </Card>
         )}
       </div>
+      <Dialog
+        open={confirmConvId != null}
+        onClose={() => setConfirmConvId(null)}
+        title="Delete conversation?"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setConfirmConvId(null)}>Cancel</Button>
+            <Button variant="danger" onClick={confirmDeleteConversation}>Delete</Button>
+          </>
+        }
+      >
+        This action cannot be undone.
+      </Dialog>
     </div>
   );
 }
+

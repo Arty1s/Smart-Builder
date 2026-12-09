@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -112,6 +112,7 @@ export default function ModelsPage() {
   const [compare, setCompare] = useState<number[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [detailModel, setDetailModel] = useState<Model | null>(null);
+  const [showLegend, setShowLegend] = useState(false);
 
   useEffect(() => {
     if (!loading && !user) router.replace("/login");
@@ -164,13 +165,13 @@ export default function ModelsPage() {
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-semibold">Model explorer</h1>
-      {error && <div className="text-sm text-red-400">{error}</div>}
+      {error && <div className="text-sm text-red-600 dark:text-red-400">{error}</div>}
 
       <Card className="space-y-3">
         <div className="flex flex-wrap gap-2">
           <Input placeholder="Search models..." value={q} onChange={(e) => setQ(e.target.value)} className="flex-1 min-w-[200px]" />
           <select
-            className="bg-gray-800 border border-gray-700 rounded-md px-3 py-2 text-sm"
+            className="bg-[var(--hover)] border border-[var(--border)] rounded-md px-3 py-2 text-sm"
             value={providerFilter}
             onChange={(e) => setProviderFilter(e.target.value)}
           >
@@ -180,17 +181,30 @@ export default function ModelsPage() {
             ))}
           </select>
           <select
-            className="bg-gray-800 border border-gray-700 rounded-md px-3 py-2 text-sm"
+            className="bg-[var(--hover)] border border-[var(--border)] rounded-md px-3 py-2 text-sm"
             value={capFilter}
             onChange={(e) => setCapFilter(e.target.value)}
           >
             <option value="all">All capabilities</option>
             <option value="tools">Tools</option>
             <option value="vision">Vision</option>
-            <option value="longctx">Long context (≥100k)</option>
+            <option value="longctx">Long context (â‰¥100k)</option>
           </select>
         </div>
       </Card>
+
+      <div className="flex items-center gap-2">
+        <Button variant="secondary" size="sm" onClick={() => setShowLegend((v) => !v)}>What do these mean?</Button>
+        {showLegend && (
+          <Card className="text-xs space-y-1 max-w-md">
+            <div><strong>MEASURED:</strong> Verified with real data.</div>
+            <div><strong>DECLARED:</strong> Stated by provider, not verified.</div>
+            <div><strong>PROVISIONAL:</strong> Temporary estimate.</div>
+            <div><strong>SIMULATED:</strong> Mock data, not real spend.</div>
+            <div><strong>UNKNOWN:</strong> No evidence available.</div>
+          </Card>
+        )}
+      </div>
 
       <Card>
         <h2 className="font-semibold mb-2">Catalog ({filtered.length})</h2>
@@ -203,7 +217,7 @@ export default function ModelsPage() {
               const brand = providerBrand(provider);
               const available = isAvailable(m, provider);
               return (
-                <div key={m.id} className="flex items-start justify-between border-b border-gray-800 py-3 text-sm gap-3">
+                <div key={m.id} className="flex items-start justify-between border-b border-[var(--border)] py-3 text-sm gap-3">
                   <div className="flex items-start gap-3 flex-1">
                     <div
                       className="w-10 h-10 rounded-md flex items-center justify-center text-white font-semibold shrink-0"
@@ -213,13 +227,13 @@ export default function ModelsPage() {
                     </div>
                     <div className="space-y-1 flex-1">
                       <div className="font-medium">{m.display_name || m.name}</div>
-                      <div className="text-xs text-gray-400">{providerName(m.provider_id)}</div>
-                      <div className="text-xs text-gray-300">{capabilityDescriptions(m).join(" · ")}</div>
-                      <div className="text-xs text-gray-400">Context: {formatContext(m.context_window)}</div>
-                      <div className="text-xs text-gray-400">Pricing: {formatPricing(m)}</div>
+                      <div className="text-xs text-[var(--text-secondary)]">{providerName(m.provider_id)}</div>
+                      <div className="text-xs text-[var(--text)]">{capabilityDescriptions(m).join(" Â· ")}</div>
+                      <div className="text-xs text-[var(--text-secondary)]">Context: {formatContext(m.context_window)}</div>
+                      <div className="text-xs text-[var(--text-secondary)]">Pricing: {formatPricing(m)}</div>
                       <div className="flex flex-wrap gap-1 mt-1">
                         {modalities(m).map((chip) => (
-                          <span key={chip} className="text-[10px] px-1.5 py-0.5 rounded border border-gray-700 text-gray-300">{chip}</span>
+                          <span key={chip} className="text-[10px] px-1.5 py-0.5 rounded border border-[var(--border)] text-[var(--text)]">{chip}</span>
                         ))}
                       </div>
                       <div className="flex gap-1 mt-1">
@@ -228,11 +242,11 @@ export default function ModelsPage() {
                     </div>
                   </div>
                   <div className="flex flex-col items-end gap-2">
-                    <span className={`text-xs ${available ? "text-emerald-400" : "text-gray-500"}`}>
+                    <span className={`text-xs ${available ? "text-emerald-600 dark:text-emerald-400" : "text-[var(--muted)]"}`}>
                       {available ? "Available" : "Unavailable"}
                     </span>
                     <Button variant="secondary" onClick={() => setDetailModel(m)}>Details</Button>
-                    <label className="text-xs text-gray-400">
+                    <label className="text-xs text-[var(--text-secondary)]">
                       <input
                         type="checkbox"
                         checked={compare.includes(m.id)}
@@ -257,7 +271,7 @@ export default function ModelsPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="text-left text-gray-400">
+                <tr className="text-left text-[var(--text-secondary)]">
                   <th className="py-2">Attribute</th>
                   {comparedModels.map((m) => (
                     <th key={m.id}>{m.display_name || m.name}</th>
@@ -272,7 +286,7 @@ export default function ModelsPage() {
                   ["Tools", (m: Model) => (m.supports_tools ? "Supported" : "Not supported")],
                   ["Availability", (m: Model) => (isAvailable(m, providerFor(m.provider_id)) ? "Available" : "Unavailable")],
                 ].map(([label, fn]) => (
-                  <tr key={String(label)} className="border-t border-gray-800">
+                  <tr key={String(label)} className="border-t border-[var(--border)]">
                     <td className="py-2 font-medium">{String(label)}</td>
                     {comparedModels.map((m) => (
                       <td key={m.id}>{(fn as (m: Model) => any)(m)}</td>
@@ -295,53 +309,53 @@ export default function ModelsPage() {
               >
                 {providerBrand(detailProvider).initial}
               </div>
-              <div className="text-xs text-gray-400">{providerName(detailModel.provider_id)}</div>
+              <div className="text-xs text-[var(--text-secondary)]">{providerName(detailModel.provider_id)}</div>
             </div>
             <div>
-              <div className="text-xs text-gray-400">Capability</div>
+              <div className="text-xs text-[var(--text-secondary)]">Capability</div>
               <div>{capabilityDescriptions(detailModel).join(", ")}</div>
             </div>
             <div className="flex items-center justify-between">
               <div>
-                <div className="text-xs text-gray-400">Context window</div>
+                <div className="text-xs text-[var(--text-secondary)]">Context window</div>
                 <div>{formatContext(detailModel.context_window)}</div>
               </div>
               <EvidenceBadge evidence={evidenceForModel(detailModel, detailProvider)} />
             </div>
             <div className="flex items-center justify-between">
               <div>
-                <div className="text-xs text-gray-400">Tools</div>
+                <div className="text-xs text-[var(--text-secondary)]">Tools</div>
                 <div>{detailModel.supports_tools ? "Supported" : "Not supported"}</div>
               </div>
               <EvidenceBadge evidence={detailModel.supports_tools ? evidenceForModel(detailModel, detailProvider) : "UNKNOWN"} />
             </div>
             <div>
-              <div className="text-xs text-gray-400">Modalities</div>
+              <div className="text-xs text-[var(--text-secondary)]">Modalities</div>
               <div className="flex gap-1">
                 {modalities(detailModel).map((chip) => (
-                  <span key={chip} className="text-[10px] px-1.5 py-0.5 rounded border border-gray-700 text-gray-300">{chip}</span>
+                  <span key={chip} className="text-[10px] px-1.5 py-0.5 rounded border border-[var(--border)] text-[var(--text)]">{chip}</span>
                 ))}
               </div>
             </div>
             <div className="flex items-center justify-between">
               <div>
-                <div className="text-xs text-gray-400">Pricing</div>
+                <div className="text-xs text-[var(--text-secondary)]">Pricing</div>
                 <div>{formatPricing(detailModel)}</div>
               </div>
               <EvidenceBadge evidence={pricingOf(detailModel) ? "DECLARED" : "UNKNOWN"} />
             </div>
             <div className="flex items-center justify-between">
               <div>
-                <div className="text-xs text-gray-400">Availability</div>
+                <div className="text-xs text-[var(--text-secondary)]">Availability</div>
                 <div>{isAvailable(detailModel, detailProvider) ? "Available" : "Unavailable"}</div>
               </div>
               <EvidenceBadge evidence="DECLARED" />
             </div>
             {isMock(detailModel, detailProvider) && (
-              <div className="text-xs text-yellow-400">Simulated — mock provider</div>
+              <div className="text-xs text-amber-600 dark:text-amber-400">Simulated â€” mock provider</div>
             )}
             {!hasVerificationDate(detailModel, detailProvider) && (
-              <div className="text-xs text-gray-400">Unverified — no verification date</div>
+              <div className="text-xs text-[var(--text-secondary)]">Unverified â€” no verification date</div>
             )}
           </div>
         )}

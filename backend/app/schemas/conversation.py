@@ -7,14 +7,14 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class ConversationCreate(BaseModel):
-    title: str | None = None
+    title: str | None = Field(default=None, max_length=500)
     project_id: int | None = None
     context: dict[str, Any] | None = None
     pinned: bool | None = None
 
 
 class ConversationUpdate(BaseModel):
-    title: str | None = None
+    title: str | None = Field(default=None, max_length=500)
     context: dict[str, Any] | None = None
     project_id: int | None = None
     pinned: bool | None = None
@@ -35,8 +35,8 @@ class ConversationRead(BaseModel):
 
 
 class MessageCreate(BaseModel):
-    role: str = Field(default="user")
-    content: str | None = None
+    role: str = Field(default="user", max_length=50)
+    content: str | None = Field(default=None, max_length=20000)
     model_id: int | None = None
     provider_id: int | None = None
 

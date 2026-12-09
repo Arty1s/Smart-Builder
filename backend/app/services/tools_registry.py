@@ -158,6 +158,7 @@ class ToolRegistry:
         max_test_timeout_s: float = 60.0,
         max_file_bytes: int = 1_000_000,
         max_fetch_chars: int = 20_000,
+        max_fetch_bytes: int = 2_000_000,
         code_exec_enabled: Optional[bool] = None,
     ) -> None:
         self.workspace_root = Path(workspace_root).resolve()
@@ -173,6 +174,7 @@ class ToolRegistry:
         self.max_test_timeout_s = float(max_test_timeout_s)
         self.max_file_bytes = int(max_file_bytes)
         self.max_fetch_chars = int(max_fetch_chars)
+        self.max_fetch_bytes = int(max_fetch_bytes)
         self.code_exec_enabled = code_exec_flag_enabled(
             code_exec_enabled
             if code_exec_enabled is not None
@@ -509,8 +511,27 @@ class ToolRegistry:
                     raise ToolError(f"Too many redirects or missing Location: {final}")
                 current = urljoin(final, location)
                 continue
-            text = response.text
-            truncated = len(text) > self.max_fetch_chars
+            try:
+                declared = response.headers.get("content-length")
+                if declared is not None and int(declared) > self.max_fetch_bytes:
+                    raise ToolError(
+                        f"Response too large ({declared} bytes > {self.max_fetch_bytes} cap)"
+                    )
+            except (ValueError, TypeError):
+                pass
+            # Bounded streaming read: never buffer more than the cap, even if
+            # the server lies about (or omits) Content-Length. (SEC-009)
+            data = bytearray()
+            try:
+                for chunk in response.iter_bytes(chunk_size=65536):
+                    data += chunk
+                    if len(data) > self.max_fetch_bytes:
+                        break
+            except httpx.HTTPError as exc:
+                raise ToolError(f"web_fetch failed for {final}: {exc}") from exc
+            truncated = len(data) >= self.max_fetch_bytes
+            text = bytes(data[: self.max_fetch_bytes]).decode("utf-8", errors="replace")
+            truncated = truncated or len(text) > self.max_fetch_chars
             return {
                 "ok": True,
                 "untrusted": True,
@@ -519,7 +540,7 @@ class ToolRegistry:
                 "status_code": response.status_code,
                 "content": text[: self.max_fetch_chars],
                 "truncated": truncated,
-                "content_length": len(text),
+                "content_length": len(data),
                 "content_type": response.headers.get("content-type", ""),
             }
         raise ToolError(f"Too many redirects: {final}")

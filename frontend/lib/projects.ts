@@ -1,4 +1,5 @@
 import type { Project, ProjectType } from "@/lib/types";
+import { getToken } from "@/lib/api";
 
 export const PROJECT_TYPES: ProjectType[] = [
   "General",
@@ -94,7 +95,7 @@ export function apiBase(): string {
 
 export async function fetchProjectThumbnail(projectId: number): Promise<string | null> {
   if (typeof window === "undefined") return null;
-  const token = localStorage.getItem("token");
+  const token = getToken();
   const headers: Record<string, string> = {};
   if (token) headers.Authorization = `Bearer ${token}`;
   try {
@@ -112,7 +113,7 @@ export async function fetchProjectThumbnail(projectId: number): Promise<string |
 
 export async function fetchArtifactBlob(artifactId: number): Promise<string | null> {
   if (typeof window === "undefined") return null;
-  const token = localStorage.getItem("token");
+  const token = getToken();
   const headers: Record<string, string> = {};
   if (token) headers.Authorization = `Bearer ${token}`;
   try {

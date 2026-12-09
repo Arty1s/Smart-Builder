@@ -7,22 +7,22 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class ProjectCreate(BaseModel):
-    name: str = Field(min_length=1)
-    description: str | None = None
-    instructions: str | None = None
+    name: str = Field(min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=10000)
+    instructions: str | None = Field(default=None, max_length=10000)
     organization_id: int | None = None
-    type: str = "general"
-    icon: str | None = None
+    type: str = Field(default="general", max_length=50)
+    icon: str | None = Field(default=None, max_length=100)
 
 
 class ProjectUpdate(BaseModel):
-    name: str | None = None
-    description: str | None = None
-    instructions: str | None = None
-    type: str | None = None
+    name: str | None = Field(default=None, max_length=200)
+    description: str | None = Field(default=None, max_length=10000)
+    instructions: str | None = Field(default=None, max_length=10000)
+    type: str | None = Field(default=None, max_length=50)
     is_favorite: bool | None = None
     is_archived: bool | None = None
-    icon: str | None = None
+    icon: str | None = Field(default=None, max_length=100)
 
 
 class ProjectRead(BaseModel):
@@ -44,15 +44,15 @@ class ProjectRead(BaseModel):
 
 
 class WorkspaceCreate(BaseModel):
-    name: str = Field(min_length=1)
-    path: str | None = None
+    name: str = Field(min_length=1, max_length=200)
+    path: str | None = Field(default=None, max_length=1000)
     config: dict[str, Any] | None = None
     project_id: int | None = None
 
 
 class WorkspaceUpdate(BaseModel):
-    name: str | None = None
-    path: str | None = None
+    name: str | None = Field(default=None, max_length=200)
+    path: str | None = Field(default=None, max_length=1000)
     config: dict[str, Any] | None = None
 
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 import logging
 import uuid
 from typing import Any
@@ -71,21 +72,49 @@ def _get_execution(db, exec_id, user):
     return get_tenant_execution(db, exec_id, user)
 
 
+logger = logging.getLogger("app.api.executions")
+
+
 def _enforce_entitlement(tier, mode):
+    # Billing service (preferred).
     try:
         from app.services.billing import enforce as enforce_fn
-
-        enforce_fn(tier, mode)
-        return
     except ImportError:
-        pass
+        enforce_fn = None
+    if enforce_fn is not None:
+        try:
+            enforce_fn(tier, mode)
+            return
+        except HTTPException:
+            raise
+        except (PermissionError, Exception) as e:
+            # PermissionError / EntitlementError => denied (403); anything else
+            # is an unexpected failure and must surface as 503, not be swallowed.
+            from app.services.billing import EntitlementError
+
+            if isinstance(e, (PermissionError, EntitlementError)):
+                raise HTTPException(status_code=403, detail=str(e))
+            logger.exception("entitlement enforcement failed unexpectedly")
+            raise HTTPException(status_code=503, detail="Entitlement service unavailable")
+    # Entitlements class (config-driven).
     try:
         from app.services.billing import Entitlements
+    except ImportError:
+        Entitlements = None
+    if Entitlements is not None:
+        try:
+            Entitlements().enforce(tier, mode)
+            return
+        except HTTPException:
+            raise
+        except (PermissionError, Exception) as e:
+            from app.services.billing import EntitlementError
 
-        Entitlements().enforce(tier, mode)
-        return
-    except Exception:
-        pass
+            if isinstance(e, (PermissionError, EntitlementError)):
+                raise HTTPException(status_code=403, detail=str(e))
+            logger.exception("entitlement enforcement failed unexpectedly")
+            raise HTTPException(status_code=503, detail="Entitlement service unavailable")
+    # Fallback (no billing module available).
     allowed = {
         "BASIC": {"SINGLE"},
         "PRO": {"SINGLE", "SAME_MODEL_MULTI"},
@@ -100,20 +129,45 @@ def _enforce_entitlement(tier, mode):
 def _check_quota(user, db, budget):
     if budget is not None and budget < 0:
         raise HTTPException(status_code=400, detail="Budget must be non-negative")
+    # Usage service (preferred).
     try:
-        from app.services.usage import check_quota
+        from app.services.usage import check_quota as _check_quota_fn
 
-        check_quota(user, getattr(user, "organization_id", None), budget)
-        return
+        try:
+            _check_quota_fn(user, getattr(user, "organization_id", None), budget)
+            return
+        except HTTPException:
+            raise
+        except Exception as e:
+            from app.services.usage import QuotaExceeded
+
+            if isinstance(e, QuotaExceeded):
+                raise HTTPException(status_code=402, detail=str(e))
+            logger.exception("quota check failed unexpectedly")
+            raise HTTPException(status_code=503, detail="Quota service unavailable")
     except ImportError:
         pass
+    # UsageTracker (no check_quota method historically, but be defensive).
     try:
-        from app.services.usage import UsageTracker
+        from app.services.usage import UsageTracker, QuotaExceeded
 
-        tracker = UsageTracker()
+        try:
+            tracker = UsageTracker()
+        except Exception as e:
+            logger.exception("quota tracker init failed unexpectedly")
+            raise HTTPException(status_code=503, detail="Quota service unavailable")
         if hasattr(tracker, "check_quota"):
-            tracker.check_quota(user, getattr(user, "organization_id", None), budget)
-    except Exception:
+            try:
+                tracker.check_quota(user, getattr(user, "organization_id", None), budget)
+                return
+            except HTTPException:
+                raise
+            except Exception as e:
+                if isinstance(e, QuotaExceeded):
+                    raise HTTPException(status_code=402, detail=str(e))
+                logger.exception("quota check failed unexpectedly")
+                raise HTTPException(status_code=503, detail="Quota service unavailable")
+    except ImportError:
         pass
     from app.core.deps import check_rate_limit
 
@@ -121,9 +175,6 @@ def _check_quota(user, db, budget):
         check_rate_limit(f"exec:{getattr(user, 'id', 'anon')}", limit=60)
     except HTTPException:
         raise
-
-
-logger = logging.getLogger("app.api.executions")
 
 
 # ---------------------------------------------------------------------------
@@ -658,16 +709,40 @@ def create_execution(payload: ExecutionCreate, user=Depends(get_current_user), d
 
 
 @router.get("", response_model=list[ExecutionRead])
-def list_executions(user=Depends(get_current_user), db: Session = Depends(get_db)):
+def list_executions(
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+    user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     orgs = user_org_ids(db, user)
     q = db.query(Execution)
     if orgs:
         q = q.filter(Execution.organization_id.in_(sorted(orgs)))
     else:
         q = q.filter(False)
-    rows = q.order_by(Execution.id.desc()).all()
+    rows = q.order_by(Execution.id.desc()).offset(offset).limit(limit).all()
+    # Batch routing explanations (single IN query).
+    exec_ids = [e.id for e in rows]
+    latest_decision: dict[Any, Any] = {}
+    if exec_ids:
+        decisions = (
+            db.query(RoutingDecision)
+            .filter(RoutingDecision.execution_id.in_(exec_ids))
+            .order_by(RoutingDecision.id.asc())
+            .all()
+        )
+        for d in decisions:
+            latest_decision[d.execution_id] = d
     out = []
     for e in rows:
+        d = latest_decision.get(e.id)
+        rationale = d.rationale if d is not None and d.rationale else None
+        if rationale is None:
+            rationale = (
+                f"Mode {str(getattr(e.mode, 'value', e.mode))} with profile "
+                f"{str(getattr(e.profile, 'value', e.profile))}; routing pending."
+            )
         out.append(
             ExecutionRead(
                 id=e.id,
@@ -678,7 +753,7 @@ def list_executions(user=Depends(get_current_user), db: Session = Depends(get_db
                 budget=float(e.budget) if e.budget is not None else None,
                 total_cost=float(e.total_cost) if e.total_cost is not None else None,
                 error=e.error,
-                routing_explanation=_routing_explanation(db, e),
+                routing_explanation=rationale,
                 project_id=e.project_id,
                 conversation_id=e.conversation_id,
                 organization_id=e.organization_id,
@@ -691,8 +766,13 @@ def list_executions(user=Depends(get_current_user), db: Session = Depends(get_db
 
 
 @router.get("/history", response_model=list[ExecutionRead])
-def history(user=Depends(get_current_user), db: Session = Depends(get_db)):
-    return list_executions(user=user, db=db)
+def history(
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+    user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return list_executions(limit=limit, offset=offset, user=user, db=db)
 
 
 def _worker() -> Any:
@@ -768,11 +848,29 @@ def cancel_execution(execution_id: int, user=Depends(get_current_user), db: Sess
     return CancelResponse(id=e.id, status="CANCELLED", cancelled=True)
 
 
+@router.get("/{execution_id}/events/list", response_model=list[ExecutionEventRead])
+def list_execution_events(
+    execution_id: int,
+    limit: int = Query(500, ge=1, le=1000),
+    user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    get_tenant_execution(db, execution_id, user)
+    rows = (
+        db.query(ExecutionEvent)
+        .filter(ExecutionEvent.execution_id == execution_id)
+        .order_by(ExecutionEvent.sequence.asc())
+        .limit(limit)
+        .all()
+    )
+    return rows
+
+
 @router.get("/{execution_id}/events")
 async def stream_events(
     execution_id: int,
     poll_interval_ms: int = Query(500, ge=50, le=5000),
-    max_idle: int = Query(60, ge=1, le=600),
+    max_idle: int = Query(300, ge=1, le=600),
     user=Depends(get_current_user),
 ):
     """SSE: replay stored events, then live-tail by polling the event table."""
@@ -782,6 +880,7 @@ async def stream_events(
     async def generator():
         last_seq = 0
         idle = 0
+        last_heartbeat = time.monotonic() if False else 0
         yield {"event": "connected", "data": json.dumps({"execution_id": execution_id})}
         while True:
             with SessionLocal() as db:
@@ -805,6 +904,9 @@ async def stream_events(
                 yield {"event": "done", "data": json.dumps({"status": status_val})}
                 break
             idle = 0 if batch_size else idle + 1
+            # Heartbeat comment every ~15s while idle.
+            if batch_size == 0 and idle > 0 and (idle * poll_interval_ms) % 15000 < poll_interval_ms:
+                yield {"comment": "heartbeat"}
             if idle > max_idle:
                 yield {"event": "done", "data": json.dumps({"status": "TIMEOUT"})}
                 break

@@ -11,8 +11,8 @@ class ModelRead(BaseModel):
 
     id: int
     provider_id: int
-    name: str
-    display_name: str | None = None
+    name: str = Field(max_length=200)
+    display_name: str | None = Field(default=None, max_length=200)
     is_enabled: bool = True
     is_verified: bool = False
     context_window: int | None = None
@@ -27,8 +27,8 @@ class ModelRead(BaseModel):
 
 class ModelCreate(BaseModel):
     provider_id: int
-    name: str = Field(min_length=1)
-    display_name: str | None = None
+    name: str = Field(min_length=1, max_length=200)
+    display_name: str | None = Field(default=None, max_length=200)
     is_enabled: bool = True
     context_window: int | None = None
     max_output_tokens: int | None = None
@@ -38,7 +38,7 @@ class ModelCreate(BaseModel):
 
 
 class ModelUpdate(BaseModel):
-    display_name: str | None = None
+    display_name: str | None = Field(default=None, max_length=200)
     is_enabled: bool | None = None
     context_window: int | None = None
     max_output_tokens: int | None = None

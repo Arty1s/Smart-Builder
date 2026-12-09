@@ -17,7 +17,7 @@ export default function ErrorBanner({
     >
       <span className="flex-1">{message}</span>
       {onDismiss && (
-        <Button variant="ghost" size="sm" onClick={onDismiss} className="!px-1 !py-0">
+        <Button variant="ghost" size="sm" onClick={onDismiss} className="!px-1 !py-0" aria-label="Dismiss">
           ×
         </Button>
       )}

@@ -21,6 +21,27 @@ def _make_engine(url: str):
 
             kwargs["poolclass"] = StaticPool
     engine = create_engine(url, connect_args=connect_args, **kwargs)
+    if url.startswith("sqlite"):
+        from sqlalchemy import event
+
+        @event.listens_for(engine, "connect")
+        def _set_sqlite_pragma(dbapi_connection, connection_record):
+            cursor = dbapi_connection.cursor()
+            cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.close()
+
+        # Keep DROP TABLE working under the circular FKs in the test schema
+        # (conftest drop_all) without weakening FK integrity for DML.
+        @event.listens_for(engine, "before_cursor_execute")
+        def _disable_fk_for_drop(conn, cursor, statement, parameters, context, executemany):
+            if isinstance(statement, str) and statement.lstrip().upper().startswith("DROP TABLE"):
+                cursor.execute("PRAGMA foreign_keys=OFF")
+
+        @event.listens_for(engine, "after_cursor_execute")
+        def _restore_fk_after_drop(conn, cursor, statement, parameters, context, executemany):
+            if isinstance(statement, str) and statement.lstrip().upper().startswith("DROP TABLE"):
+                cursor.execute("PRAGMA foreign_keys=ON")
+    # Postgres (and other backends) enforce FKs server-side; no pragma needed.
     return engine
 
 

@@ -7,10 +7,10 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class ProviderCreate(BaseModel):
-    name: str = Field(min_length=1)
-    kind: str = "openai-compatible"
-    base_url: str | None = None
-    api_key: str | None = None  # write-only, never returned
+    name: str = Field(min_length=1, max_length=200)
+    kind: str = Field(default="openai-compatible", max_length=100)
+    base_url: str | None = Field(default=None, max_length=2048)
+    api_key: str | None = Field(default=None, max_length=4096)
     is_enabled: bool = True
     is_healthy: bool = True
     is_mock: bool = False
@@ -19,10 +19,10 @@ class ProviderCreate(BaseModel):
 
 
 class ProviderUpdate(BaseModel):
-    name: str | None = None
-    kind: str | None = None
-    base_url: str | None = None
-    api_key: str | None = None
+    name: str | None = Field(default=None, max_length=200)
+    kind: str | None = Field(default=None, max_length=100)
+    base_url: str | None = Field(default=None, max_length=2048)
+    api_key: str | None = Field(default=None, max_length=4096)
     is_enabled: bool | None = None
     is_healthy: bool | None = None
     extra: dict[str, Any] | None = None

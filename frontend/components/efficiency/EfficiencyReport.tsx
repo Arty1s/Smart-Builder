@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState } from "react";
 import Card from "@/components/ui/Card";
@@ -133,18 +133,18 @@ export default function EfficiencyReport({ executionId, routingExplanation }: Pr
       <button
         type="button"
         onClick={() => setExpanded((v) => !v)}
-        className="w-full flex items-center justify-between text-left"
+        className="w-full flex items-center justify-between text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] rounded"
       >
         <span className="font-semibold">Efficiency report</span>
-        <span className="text-gray-400 text-sm">{expanded ? "Collapse" : "Expand"}</span>
+        <span className="text-[var(--text-secondary)] text-sm">{expanded ? "Collapse" : "Expand"}</span>
       </button>
 
       {expanded && (
-        <div className="space-y-4 pt-2 border-t border-gray-800">
-          {loading && <p className="text-sm text-gray-400">Loading...</p>}
-          {error && <p className="text-sm text-red-400">{error}</p>}
+        <div className="space-y-4 pt-2 border-t border-[var(--border)]">
+          {loading && <p className="text-sm text-[var(--text-secondary)]">Loading...</p>}
+          {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
           {!loading && !error && !report && fetched && (
-            <p className="text-sm text-gray-500">No efficiency report available.</p>
+            <p className="text-sm text-[var(--muted)]">No efficiency report available.</p>
           )}
 
           {report && (
@@ -157,22 +157,22 @@ export default function EfficiencyReport({ executionId, routingExplanation }: Pr
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
                 <div className="space-y-1">
-                  <div className="text-gray-400">Actual cost <EvidenceBadge evidence={isMockReport ? "SIMULATED" : "MEASURED"} /></div>
+                  <div className="text-[var(--text-secondary)]">Actual cost <EvidenceBadge evidence={isMockReport ? "SIMULATED" : "MEASURED"} /></div>
                   <div>{fmtUsd(report.actual_cost_usd)}</div>
                   {isMockReport && (
-                    <div className="text-xs text-yellow-400">Simulated — mock execution, not real spend</div>
+                    <div className="text-xs text-amber-600 dark:text-amber-400">Simulated â€” mock execution, not real spend</div>
                   )}
                 </div>
                 <div className="space-y-1">
-                  <div className="text-gray-400">Duration <EvidenceBadge evidence="MEASURED" /></div>
+                  <div className="text-[var(--text-secondary)]">Duration <EvidenceBadge evidence="MEASURED" /></div>
                   <div>{fmtDuration(report.duration_s)}</div>
                 </div>
                 <div className="space-y-1">
-                  <div className="text-gray-400">Models used <EvidenceBadge evidence="MEASURED" /></div>
+                  <div className="text-[var(--text-secondary)]">Models used <EvidenceBadge evidence="MEASURED" /></div>
                   <div>{renderList(report.models_used)}</div>
                 </div>
                 <div className="space-y-1">
-                  <div className="text-gray-400">Agents used <EvidenceBadge evidence="MEASURED" /></div>
+                  <div className="text-[var(--text-secondary)]">Agents used <EvidenceBadge evidence="MEASURED" /></div>
                   <div>{renderList(report.agents_used)}</div>
                 </div>
               </div>
@@ -180,7 +180,7 @@ export default function EfficiencyReport({ executionId, routingExplanation }: Pr
               <div className="space-y-2">
                 <div className="font-medium text-sm">Per-competitor comparison</div>
                 {counterfactuals.length === 0 && (
-                  <p className="text-sm text-gray-500">No competitor estimates available.</p>
+                  <p className="text-sm text-[var(--muted)]">No competitor estimates available.</p>
                 )}
                 {counterfactuals.map((c, idx) => {
                   const central = c.cost_central_usd;
@@ -198,15 +198,15 @@ export default function EfficiencyReport({ executionId, routingExplanation }: Pr
                           <EvidenceBadge evidence={c.evidence} />
                         </span>
                       </div>
-                      <div className="h-2 bg-gray-800 rounded">
+                      <div className="h-2 bg-[var(--hover)] rounded">
                         <div
-                          className="h-2 bg-indigo-600 rounded"
+                          className="h-2 bg-[var(--accent)] rounded"
                           style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
                         />
                       </div>
-                      <div className="text-xs text-gray-500 flex gap-4">
+                      <div className="text-xs text-[var(--muted)] flex gap-4">
                         <span>
-                          Range: {c.cost_low_usd == null ? "Not available" : fmtUsd(c.cost_low_usd)} �{" "}
+                          Range: {c.cost_low_usd == null ? "Not available" : fmtUsd(c.cost_low_usd)} —{" "}
                           {c.cost_high_usd == null ? "Not available" : fmtUsd(c.cost_high_usd)}
                         </span>
                         <span>
@@ -222,7 +222,7 @@ export default function EfficiencyReport({ executionId, routingExplanation }: Pr
 
               <div className="space-y-1">
                 <div className="font-medium text-sm">Validation summary <EvidenceBadge evidence="MEASURED" /></div>
-                <div className="text-sm text-gray-300">
+                <div className="text-sm text-[var(--text)]">
                   {report.validation_summary ? (
                     <ul className="text-xs space-y-1">
                       {Object.entries(report.validation_summary).map(([k, v]) => (
@@ -239,7 +239,7 @@ export default function EfficiencyReport({ executionId, routingExplanation }: Pr
 
               <div className="space-y-1">
                 <div className="font-medium text-sm">Why these models</div>
-                <div className="text-sm text-gray-300">
+                <div className="text-sm text-[var(--text)]">
                   {routingText ? routingText : "Not available"}
                 </div>
               </div>

@@ -117,7 +117,8 @@ def _readyz_payload(db: Session) -> tuple[int, dict]:
     try:
         db.execute(text("SELECT 1"))
     except Exception as exc:
-        db_status = f"error: {exc}"
+        logger.exception("Database readiness check failed: %s", exc)
+        db_status = "error"
 
     redis_status = "skipped"
     try:
@@ -125,7 +126,8 @@ def _readyz_payload(db: Session) -> tuple[int, dict]:
 
         redis_status = redis_health()
     except Exception as exc:
-        redis_status = f"error: {exc}"
+        logger.exception("Redis health check failed: %s", exc)
+        redis_status = "error"
 
     status_code = 200
     if db_status != "ok":
