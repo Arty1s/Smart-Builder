@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Mascot from "@/components/chat/Mascot";
 
 export default function SiteFooter() {
   return (
@@ -7,8 +8,7 @@ export default function SiteFooter() {
         <div className="grid gap-8 md:grid-cols-3">
           <div>
             <div className="flex items-center gap-2 font-semibold text-[var(--text)]">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/skept-owl.svg" alt="" className="h-6 w-6" />
+              <Mascot size={24} alt="" />
               <span>Skept</span>
             </div>
             <p className="mt-2 text-sm text-[var(--muted)]">

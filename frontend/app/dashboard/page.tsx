@@ -304,7 +304,7 @@ export default function DashboardPage() {
       <Card>
         <h2 className="font-semibold mb-2">Task history</h2>
         {executions.length === 0 ? (
-          <EmptyState title="No tasks yet" />
+          <EmptyState title="No tasks yet" mascot />
         ) : (
           <div className="space-y-2">
             {executions.slice(0, 30).map((e) => (

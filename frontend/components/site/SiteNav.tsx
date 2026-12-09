@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTheme } from "@/lib/theme";
+import Mascot from "@/components/chat/Mascot";
 
 const navLinks = [
   { href: "/chat", label: "Product" },
@@ -19,8 +20,7 @@ export default function SiteNav() {
     <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--bg)]/80 backdrop-blur">
       <div className="mx-auto flex h-14 max-w-6xl flex-wrap items-center justify-between gap-2 px-4">
         <Link href="/" className="flex items-center gap-2 font-semibold text-[var(--text)]">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/skept-owl.svg" alt="" className="h-7 w-7" />
+          <Mascot size={28} alt="" />
           <span>Skept</span>
         </Link>
         <nav className="flex flex-wrap items-center gap-1 text-sm">

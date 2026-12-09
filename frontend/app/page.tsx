@@ -1,4 +1,5 @@
 import SiteNav from "@/components/site/SiteNav";
+import Mascot from "@/components/chat/Mascot";
 import SiteFooter from "@/components/site/SiteFooter";
 
 const tiers = [
@@ -66,12 +67,7 @@ export default function Home() {
               </div>
             </div>
             <div className="flex justify-center">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/skept-owl.svg"
-                alt="Skept owl mascot"
-                className="h-40 w-40 md:h-56 md:w-56"
-              />
+              <Mascot size={224} />
             </div>
           </div>
         </section>

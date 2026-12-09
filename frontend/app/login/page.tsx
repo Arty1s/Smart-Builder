@@ -6,6 +6,7 @@ import { useAuth } from "@/lib/auth";
 import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
 import Card from "@/components/ui/Card";
+import Mascot from "@/components/chat/Mascot";
 import SiteNav from "@/components/site/SiteNav";
 import SiteFooter from "@/components/site/SiteFooter";
 
@@ -40,8 +41,7 @@ export default function LoginPage() {
       <main className="flex min-h-[calc(100vh-3.5rem)] items-center justify-center px-4 py-10">
         <Card className="w-full max-w-md">
           <div className="mb-4 flex items-center gap-3">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/skept-owl.svg" alt="" className="h-10 w-10" />
+            <Mascot size={40} alt="" />
             <div>
               <h1 className="text-xl font-semibold">
                 {mode === "login" ? "Sign in to Skept" : "Create your account"}

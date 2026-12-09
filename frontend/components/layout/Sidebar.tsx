@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/auth";
 import { api } from "@/lib/api";
 import type { Conversation, Model, Project, User } from "@/lib/types";
 import Spinner from "@/components/ui/Spinner";
+import Mascot from "@/components/chat/Mascot";
 import ErrorBanner from "@/components/ui/ErrorBanner";
 import {
   BarChart3,
@@ -247,8 +248,7 @@ export default function Sidebar() {
       <div className="flex items-center justify-between px-3 py-3">
         {!collapsed && (
           <div className="flex items-center gap-2 min-w-0">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/skept-owl.svg" alt="Skept" className="w-6 h-6 shrink-0" />
+            <Mascot size={24} alt="" />
             <span className="text-sm font-semibold text-[var(--text)] truncate">Skept</span>
           </div>
         )}

@@ -2,6 +2,7 @@
 
 import React from "react";
 import Card from "@/components/ui/Card";
+import EmptyState from "@/components/ui/EmptyState";
 import EvidenceBadge from "@/components/efficiency/EvidenceBadge";
 import type { MonthlyReport } from "@/lib/costApi";
 
@@ -194,12 +195,10 @@ export default function MonthlyReportView({ data, loading, error, month }: Props
   if (error) return <p className="text-sm text-red-400">{error}</p>;
   if (!data) {
     return (
-      <Card className="space-y-2">
-        <div className="font-semibold">Monthly report</div>
-        <p className="text-sm text-gray-500">
-          {month ? `No data for ${month}.` : "No monthly report data available."}
-        </p>
-      </Card>
+      <EmptyState
+        title={month ? `No data for ${month}.` : "No monthly report data available."}
+        mascot
+      />
     );
   }
 

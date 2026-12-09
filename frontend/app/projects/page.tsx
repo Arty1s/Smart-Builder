@@ -9,6 +9,7 @@ import Input from "@/components/ui/Input";
 import Select from "@/components/ui/Select";
 import Card from "@/components/ui/Card";
 import EmptyState from "@/components/ui/EmptyState";
+import Mascot from "@/components/chat/Mascot";
 import Spinner from "@/components/ui/Spinner";
 import ErrorBanner from "@/components/ui/ErrorBanner";
 import type { Conversation, Project } from "@/lib/types";
@@ -331,8 +332,7 @@ export default function ProjectsPage() {
       {/* Empty state */}
       {isEmpty ? (
         <div className="flex flex-col items-center justify-center py-20 text-center">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/skept-owl.svg" alt="" className="w-20 h-20 mb-4 opacity-80" />
+          <div className="mb-4 opacity-80"><Mascot size={80} alt="" /></div>
           <h2 className="text-lg font-semibold text-[var(--text)]">Your ideas deserve their own space.</h2>
           <p className="text-sm text-[var(--muted)] mt-2 max-w-md">
             Create a project to keep your conversations, files, instructions and work together.

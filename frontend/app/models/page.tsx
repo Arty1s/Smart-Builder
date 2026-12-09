@@ -195,7 +195,7 @@ export default function ModelsPage() {
       <Card>
         <h2 className="font-semibold mb-2">Catalog ({filtered.length})</h2>
         {filtered.length === 0 ? (
-          <EmptyState title="No models match" description="Try different filters or register models in the admin panel." />
+          <EmptyState title="No models match" description="Try different filters or register models in the admin panel." mascot />
         ) : (
           <div className="space-y-3">
             {filtered.map((m) => {

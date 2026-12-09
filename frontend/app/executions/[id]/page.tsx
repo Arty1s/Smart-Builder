@@ -7,6 +7,7 @@ import { api, downloadArtifact } from "@/lib/api";
 import { streamSSE } from "@/lib/sse";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
+import EmptyState from "@/components/ui/EmptyState";
 import Input from "@/components/ui/Input";
 import type { Execution, ExecutionEvent } from "@/lib/types";
 import RoutingTransparency from "@/components/execution/RoutingTransparency";
@@ -268,6 +269,10 @@ export default function ExecutionDetailPage() {
             </div>
           </div>
         )}
+
+        {!execution && !error && <EmptyState title="No execution" mascot />}
+
+        {!execution && !error && <EmptyState title="No execution" mascot />}
 
         {execution && (
           <Card className="space-y-1 text-sm">
