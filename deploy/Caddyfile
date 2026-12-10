@@ -1,0 +1,16 @@
+# Automatic HTTPS (Let's Encrypt) for $DOMAIN.
+{$DOMAIN} {
+	encode zstd gzip
+
+	# Backend: /api/* is stripped and forwarded to FastAPI (its routes have no /api prefix).
+	handle_path /api/* {
+		reverse_proxy api:8000 {
+			# Server-sent events: stream immediately.
+			flush_interval -1
+		}
+	}
+
+	handle {
+		reverse_proxy frontend:3000
+	}
+}
