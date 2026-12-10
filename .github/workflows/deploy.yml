@@ -20,7 +20,10 @@ jobs:
       DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
       DEPLOY_DOMAIN: ${{ vars.DEPLOY_DOMAIN }}
     steps:
-      - uses: actions/checkout@v4
+      # actions/checkout can't fetch from SHA-256 repositories (this repo is one),
+      # so clone with plain git, which detects the object format itself.
+      - name: Checkout
+        run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY.git" .
 
       - name: Skip when the server is not configured yet
         id: check
