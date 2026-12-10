@@ -1,13 +1,16 @@
 FROM python:3.11-slim
 
-WORKDIR /app
+# Code lives at /srv/backend so both `app.*` (runtime) and `backend.app.*`
+# (alembic/env.py, seed.py) import paths resolve inside the container.
+WORKDIR /srv/backend
 
-COPY requirements.txt /app/requirements.txt
-RUN pip install --no-cache-dir -r /app/requirements.txt
+COPY requirements.txt /srv/backend/requirements.txt
+RUN pip install --no-cache-dir -r /srv/backend/requirements.txt
 
-COPY . /app
+COPY . /srv/backend
 
-ENV PYTHONPATH=/app
+ENV PYTHONPATH=/srv/backend:/srv \
+    PYTHONUNBUFFERED=1
 
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

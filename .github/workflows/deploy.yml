@@ -1,0 +1,56 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    env:
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+      DEPLOY_DOMAIN: ${{ vars.DEPLOY_DOMAIN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Skip when the server is not configured yet
+        id: check
+        run: |
+          if [ -z "$DEPLOY_HOST" ] || [ -z "$DEPLOY_USER" ]; then
+            echo "::notice::DEPLOY_HOST / DEPLOY_USER secrets not set; skipping deploy."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up SSH
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -p "${DEPLOY_PORT:-22}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Bootstrap (first run) and deploy
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          SUDO=""; [ "$DEPLOY_USER" != "root" ] && SUDO="sudo"
+          ssh -i ~/.ssh/id_deploy -p "${DEPLOY_PORT:-22}" "$DEPLOY_USER@$DEPLOY_HOST" \
+            "$SUDO env DOMAIN='$DEPLOY_DOMAIN' REPO_URL='https://github.com/${{ github.repository }}.git' bash -s" \
+            < deploy/bootstrap.sh
+
+      - name: Smoke test
+        if: steps.check.outputs.skip != 'true' && vars.DEPLOY_DOMAIN != ''
+        run: |
+          for i in $(seq 1 20); do
+            if curl -fsS "https://$DEPLOY_DOMAIN/api/healthz"; then echo; exit 0; fi
+            sleep 6
+          done
+          echo "::warning::https://$DEPLOY_DOMAIN/api/healthz did not answer yet (DNS or certificate may still be propagating)."

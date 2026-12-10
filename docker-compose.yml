@@ -35,7 +35,7 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      - ./backend:/app
+      - ./backend:/srv/backend
       - storage_data:/data
     depends_on:
       db:
@@ -45,14 +45,14 @@ services:
 
   worker:
     build: ./backend
-    command: python -m workers.runner
+    command: python scripts/run_worker.py
     env_file:
       - .env
     environment:
       DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-app}@db:5432/${POSTGRES_DB:-app}
       REDIS_URL: redis://redis:6379/0
     volumes:
-      - ./backend:/app
+      - ./backend:/srv/backend
       - storage_data:/data
     depends_on:
       db:

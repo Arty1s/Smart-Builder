@@ -7,6 +7,7 @@
 - Default DB is SQLite at `./data/app.db`; Redis optional (in-memory fallback).
 
 ## Production
+- **Server deploys (Docker Compose, HTTPS, auto-deploy on merge, moving servers/domains): see [`deploy/README.md`](deploy/README.md).**
 - Set `ENV=production` (or `APP_ENV=production`).
 - Provide strong `JWT_SECRET` (>=32 chars), valid `CREDENTIALS_KEY` (Fernet), explicit `CORS_ORIGINS`.
 - Use PostgreSQL via `DATABASE_URL` and Redis via `REDIS_URL`.

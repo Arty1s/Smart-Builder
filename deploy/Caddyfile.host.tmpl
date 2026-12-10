@@ -1,0 +1,13 @@
+# >>> smart-builder (managed by deploy/bootstrap.sh; edits inside this block are overwritten)
+__DOMAIN__ {
+	encode zstd gzip
+	handle_path /api/* {
+		reverse_proxy 127.0.0.1:__API_PORT__ {
+			flush_interval -1
+		}
+	}
+	handle {
+		reverse_proxy 127.0.0.1:__WEB_PORT__
+	}
+}
+# <<< smart-builder
