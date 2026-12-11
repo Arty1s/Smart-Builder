@@ -69,6 +69,11 @@ class Settings(BaseSettings):
     # that placeholder secrets fail fast in every environment unless explicitly
     # allowed.
     ALLOW_DEV_DEFAULTS: bool = False
+    # Local owner convenience: sign in automatically as this user when no
+    # credentials are present. Ignored in production and requires
+    # ALLOW_DEV_DEFAULTS=true. Never set this in a shared deployment.
+    DEV_AUTOLOGIN_EMAIL: str | None = None
+    DEV_AUTOLOGIN_ENABLED: bool = False
     # Allow provider base URLs to target private/loopback hosts (SSRF). Default
     # deny.
     ALLOW_PRIVATE_PROVIDERS: bool = False

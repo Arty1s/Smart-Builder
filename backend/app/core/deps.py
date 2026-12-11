@@ -45,7 +45,7 @@ import time
 from collections import defaultdict, deque
 from typing import Any, Callable, Optional
 
-from fastapi import Depends, HTTPException, Request, status
+from fastapi import Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -94,9 +94,20 @@ def _token_from_request(request: Request) -> str | None:
     return request.cookies.get(settings.ACCESS_TOKEN_COOKIE)
 
 
-def get_current_user(request: Request, db: Session = Depends(get_db)):
+def get_current_user(request: Request, response: Response, db: Session = Depends(get_db)):
     token = _token_from_request(request)
     if not token:
+        # Local owner instance: transparently issue a session instead of 401.
+        auto = None
+        try:
+            from app.core.autologin import maybe_autologin
+
+            auto = maybe_autologin(request, response, db)
+        except Exception:
+            auto = None
+        if auto is not None:
+            check_rate_limit(f"user:{getattr(auto, 'id', 'anon')}:{request.url.path}")
+            return auto
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
     try:
         payload = decode_access_token(token)
