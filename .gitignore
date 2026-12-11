@@ -37,3 +37,8 @@ Thumbs.db
 storage/
 deploy/.env
 backups/
+
+# Playwright
+e2e-results/
+test-results/
+playwright-report/

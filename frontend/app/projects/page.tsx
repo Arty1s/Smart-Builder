@@ -12,11 +12,13 @@ import EmptyState from "@/components/ui/EmptyState";
 import Mascot from "@/components/chat/Mascot";
 import Spinner from "@/components/ui/Spinner";
 import ErrorBanner from "@/components/ui/ErrorBanner";
+import Dialog from "@/components/ui/Dialog";
 import type { Conversation, Project } from "@/lib/types";
 import {
   PROJECT_TYPES,
   PROJECT_ICONS,
   projectType,
+  toApiProjectType,
   isFavorite,
   isArchived,
   setLocalFlag,
@@ -281,7 +283,9 @@ export default function ProjectsPage() {
         name: cName.trim(),
         description: cDesc.trim() || null,
         instructions: cInstr.trim() || null,
-        type: cType,
+        // Backend accepts lowercase enum values; "Automatic" omits the field
+        // so the server keeps its default classification.
+        ...(toApiProjectType(cType) ? { type: toApiProjectType(cType) } : {}),
         icon: cIcon,
       });
       setCreateOpen(false);
@@ -555,30 +559,25 @@ export default function ProjectsPage() {
       )}
 
       {/* Delete confirm */}
-      {confirmDelete && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-          onClick={() => setConfirmDelete(null)}
-        >
-          <div
-            className="w-full max-w-md rounded-[10px] border border-[var(--border)] bg-[var(--panel)] p-5 text-[var(--text)] shadow-lg"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h2 className="text-sm font-semibold mb-2">Delete project?</h2>
-            <p className="text-sm text-[var(--muted)]">
-              Delete “{confirmDelete.name}”? This cannot be undone.
-            </p>
-            <div className="flex justify-end gap-2 mt-4">
-              <Button variant="secondary" onClick={() => setConfirmDelete(null)}>
-                Cancel
-              </Button>
-              <Button variant="danger" onClick={confirmDeleteNow}>
-                Delete
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Dialog
+        open={confirmDelete !== null}
+        onClose={() => setConfirmDelete(null)}
+        title="Delete project?"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setConfirmDelete(null)}>
+              Cancel
+            </Button>
+            <Button variant="danger" onClick={confirmDeleteNow}>
+              Delete
+            </Button>
+          </>
+        }
+      >
+        {confirmDelete ? (
+          <p>Delete “{confirmDelete.name}”? This cannot be undone.</p>
+        ) : null}
+      </Dialog>
     </div>
   );
 }

@@ -94,9 +94,16 @@ def test_audit_row_written_on_provider_create(client, admin_token, db_session):
 
 
 def test_artifact_filename_sanitized(client, user_token, db_session):
-    from app.models import Artifact
+    from app.models import Artifact, User
 
-    art = Artifact(name='evil"; rm -rf', content_type="text/plain", extra={"content": "hi"})
+    # Owner-less artifacts are intentionally not downloadable (tenant gate
+    # fails closed), so give this one an explicit owning organization.
+    owner = db_session.query(User).filter(User.email == "user@test.com").first()
+    art = Artifact(
+        name='evil"; rm -rf',
+        content_type="text/plain",
+        extra={"content": "hi", "organization_id": owner.organization_id},
+    )
     db_session.add(art)
     db_session.commit()
     db_session.refresh(art)

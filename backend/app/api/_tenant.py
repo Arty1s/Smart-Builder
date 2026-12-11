@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any, Iterable
 
 from fastapi import HTTPException, status
@@ -174,7 +175,30 @@ def get_artifact(db: Session, artifact_id: int, user: Any) -> Artifact:
             proj = db.query(Project).filter(Project.id == ex.project_id).first()
             if proj is None or proj.organization_id not in orgs:
                 raise _not_found("Artifact not found")
-    return art
+        return art
+
+    # Execution-less artifacts (e.g. project thumbnails) carry no execution row
+    # to traverse, so ownership must be proven explicitly. Fail closed: if the
+    # artifact has no tenant evidence, nobody but an admin may read it.
+    extra = art.extra or {}
+    if isinstance(extra, str):
+        try:
+            extra = json.loads(extra)
+        except ValueError:
+            extra = {}
+    if not isinstance(extra, dict):
+        extra = {}
+    owner_org = extra.get("organization_id")
+    if owner_org is not None and int(owner_org) in orgs:
+        return art
+    owner_project = extra.get("project_id")
+    if owner_project is not None:
+        proj = db.query(Project).filter(Project.id == int(owner_project)).first()
+        if proj is not None and proj.organization_id in orgs:
+            return art
+    if getattr(user, "is_admin", False):
+        return art
+    raise _not_found("Artifact not found")
 
 
 def scope_query_orgs(query, model, orgs):

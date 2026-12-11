@@ -335,7 +335,9 @@ export default function ExecutionDetailPage() {
           </button>
           {showDetails && (
             <div className="mt-3 space-y-4">
-              {execution && <RoutingTransparency execution={execution} events={events} />}
+              {execution && (
+                <RoutingTransparency execution={execution} events={events} artifacts={artifacts} />
+              )}
               <EfficiencyReport executionId={id} routingExplanation={execution?.routing_explanation} />
               <Card>
                 <h2 className="font-semibold mb-2">Live events (technical)</h2>

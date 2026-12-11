@@ -1,3 +1,20 @@
+import type {
+  ApiKeyCreated,
+  ApiKeyPublic,
+  AuthSession,
+  BillingMutation,
+  BillingPlansResponse,
+  ContextPreview,
+  Invoice,
+  MemoryDocument,
+  MemorySearchHit,
+  MetricsSnapshot,
+  ProviderMetric,
+  Subscription,
+  TraceSpan,
+  UsageSummary,
+} from "./types";
+
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
 export class ApiError extends Error {
@@ -145,3 +162,87 @@ export async function downloadArtifact(artifactId: number, filename?: string): P
 export async function fetchArtifact(artifactId: number): Promise<any> {
   return api.get(`/artifacts/${artifactId}`);
 }
+
+// ---------------------------------------------------------------------------
+// Typed helpers for the integration endpoints. These are thin wrappers around
+// `api` so cookie auth + CSRF handling stays in one place (no new fetch paths).
+// ---------------------------------------------------------------------------
+
+// Project memory
+export const listMemoryDocuments = (projectId: number) =>
+  api.get<MemoryDocument[]>(`/projects/${projectId}/documents`);
+
+export const createMemoryDocument = (
+  projectId: number,
+  body: { name: string; content: string; content_type?: string }
+) => api.post<MemoryDocument>(`/projects/${projectId}/documents`, body);
+
+export const deleteMemoryDocument = (projectId: number, documentId: number) =>
+  api.delete<void>(`/projects/${projectId}/documents/${documentId}`);
+
+export const searchMemory = (projectId: number, query: string, k = 8) =>
+  api.post<MemorySearchHit[]>(`/projects/${projectId}/search`, { query, k });
+
+export const getContextPreview = (
+  projectId: number,
+  task: string,
+  budgetTokens = 3000
+) =>
+  api.get<ContextPreview>(
+    `/projects/${projectId}/context-preview?task=${encodeURIComponent(task)}&budget_tokens=${budgetTokens}`
+  );
+
+// Sessions / auth lifecycle
+export const listSessions = () => api.get<AuthSession[]>("/auth/sessions");
+export const revokeSession = (sessionId: number) =>
+  api.delete<{ status: string; revoked?: boolean }>(`/auth/sessions/${sessionId}`);
+export const revokeAllSessions = () =>
+  api.post<{ status: string; revoked_sessions?: number }>("/auth/sessions/revoke-all");
+export const requestPasswordReset = (email: string) =>
+  api.post<{ status: string; message?: string; dev_token?: string | null }>(
+    "/auth/request-password-reset",
+    { email }
+  );
+export const resetPassword = (token: string, newPassword: string) =>
+  api.post<{ status: string; revoked_sessions?: number; revoked_refresh?: number }>(
+    "/auth/reset-password",
+    { token, new_password: newPassword }
+  );
+export const verifyEmail = (token: string) =>
+  api.post<{ status: string; verified?: boolean }>("/auth/verify-email", { token });
+
+// API keys (dashboard-only, never /api/v1)
+export const listApiKeys = () => api.get<ApiKeyPublic[]>("/keys");
+export const createApiKey = (name: string, scopes: string[]) =>
+  api.post<ApiKeyCreated>("/keys", { name, scopes });
+export const rotateApiKey = (keyId: number) =>
+  api.post<ApiKeyCreated>(`/keys/${keyId}/rotate`);
+export const deleteApiKey = (keyId: number) =>
+  api.delete<{ status: string; revoked?: boolean }>(`/keys/${keyId}`);
+
+// Billing (test mode by default)
+export const listBillingPlans = () => api.get<BillingPlansResponse>("/billing/plans");
+export const getSubscription = () => api.get<Subscription>("/billing/subscription");
+export const subscribePlan = (plan: string) =>
+  api.post<BillingMutation>("/billing/subscribe", { plan });
+export const changePlan = (plan: string) =>
+  api.post<BillingMutation>("/billing/change-plan", { plan });
+export const cancelSubscription = () => api.post<BillingMutation>("/billing/cancel");
+export const reactivateSubscription = () => api.post<BillingMutation>("/billing/reactivate");
+export const listInvoices = () =>
+  api.get<{ invoices: Invoice[]; provisional?: boolean; test_mode?: boolean }>(
+    "/billing/invoices"
+  );
+export const getUsageSummary = () => api.get<UsageSummary>("/billing/usage-summary");
+
+// Observability (read-only)
+export const getTraces = (limit = 200) =>
+  api.get<{ traces: TraceSpan[]; count: number }>(`/metrics/traces?limit=${limit}`);
+export const getProviderMetrics = () =>
+  api.get<{ providers: Record<string, ProviderMetric> }>("/metrics/providers");
+export const getMetrics = () => api.get<MetricsSnapshot>("/metrics");
+
+// Artifacts: GET /artifacts/{id}/url returns a download URL (signed for S3,
+// otherwise a relative URL for /artifacts/{id}/download).
+export const getArtifactUrl = (artifactId: number) =>
+  api.get<{ url: string; signed_url?: string }>(`/artifacts/${artifactId}/url`);

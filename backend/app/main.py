@@ -102,6 +102,27 @@ try:
 except Exception as exc:
     logger.warning("artifacts router unavailable: %s", exc)
 
+# --- Architecture completion routers (wave 1) -------------------------------
+for _mod, _name in (
+    ("app.api.context", "context_router"),
+    ("app.api.billing", "billing_router"),
+    ("app.api.webhooks", "webhooks_router"),
+    ("app.api.keys", "keys_router"),
+    ("app.api.v1", "v1_router"),
+):
+    try:
+        _module = __import__(_mod, fromlist=["router"])
+        app.include_router(_module.router)
+    except Exception as exc:  # optional modules must never break boot
+        logger.warning("%s unavailable: %s", _mod, exc)
+
+try:
+    from app.core.body_limit import setup_body_limit
+
+    setup_body_limit(app)
+except Exception as exc:
+    logger.warning("body limit middleware unavailable: %s", exc)
+
 try:
     from app.api.ops import router as ops_router
 

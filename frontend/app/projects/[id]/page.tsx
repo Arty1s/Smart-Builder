@@ -14,7 +14,8 @@ import Spinner from "@/components/ui/Spinner";
 import ErrorBanner from "@/components/ui/ErrorBanner";
 import ProjectTypeChip from "@/components/projects/ProjectTypeChip";
 import ProjectChat from "@/components/projects/ProjectChat";
-import type { Conversation, Project, Workspace } from "@/lib/types";
+import type { Conversation, MemoryDocument, Project, Workspace } from "@/lib/types";
+import MemoryTab from "@/components/projects/MemoryTab";
 import { fetchProjectThumbnail, fetchArtifactBlob, isFavorite, isArchived, setLocalFlag, relativeTime, isImageContentType } from "@/lib/projects";
 import {
   Star,
@@ -43,6 +44,7 @@ export default function ProjectWorkspacePage() {
   const [tab, setTab] = useState("overview");
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
+  const [memoryDocs, setMemoryDocs] = useState<MemoryDocument[]>([]);
   const [artifacts, setArtifacts] = useState<any[]>([]);
 
   const [selectedConvId, setSelectedConvId] = useState<number | null>(null);
@@ -82,6 +84,16 @@ export default function ProjectWorkspacePage() {
     }
   };
 
+  const loadMemory = async () => {
+    if (!Number.isFinite(id)) return;
+    try {
+      const docs = await api.get<MemoryDocument[]>(`/projects/${id}/documents`);
+      setMemoryDocs(Array.isArray(docs) ? docs : []);
+    } catch {
+      setMemoryDocs([]);
+    }
+  };
+
   const loadDetail = async () => {
     if (!Number.isFinite(id)) return;
     try {
@@ -96,6 +108,7 @@ export default function ProjectWorkspacePage() {
     } catch {
       setWorkspaces([]);
     }
+    await loadMemory();
     try {
       const all = await api.get<any[]>("/artifacts");
       // filter to those whose execution belongs? We don't have project mapping; keep all for now but mark
@@ -217,6 +230,7 @@ export default function ProjectWorkspacePage() {
       { id: "overview", label: "Overview" },
       { id: "conversations", label: "Conversations" },
       { id: "files", label: "Files" },
+      { id: "memory", label: "Memory" },
       { id: "artifacts", label: "Artifacts" },
       { id: "instructions", label: "Instructions" },
     ];
@@ -409,6 +423,7 @@ export default function ProjectWorkspacePage() {
               <ul className="text-sm text-[var(--muted)] space-y-1">
                 <li>Conversations: {conversations.length}</li>
                 <li>Workspaces: {workspaces.length}</li>
+                <li>Memory documents: {memoryDocs.length}</li>
                 <li>Artifacts: {artifacts.length}</li>
               </ul>
             </Card>
@@ -618,7 +633,35 @@ export default function ProjectWorkspacePage() {
                 </div>
               )}
             </Card>
+
+            <Card>
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <h3 className="font-semibold">Project memory</h3>
+                <Button size="sm" variant="secondary" onClick={() => setTab("memory")}>
+                  Open Memory tab
+                </Button>
+              </div>
+              <p className="text-xs text-[var(--muted)] mb-2">
+                Indexed documents are searchable context — not workspace folders or artifacts.
+              </p>
+              {memoryDocs.length === 0 ? (
+                <EmptyState title="No memory documents" description="Add one in the Memory tab." />
+              ) : (
+                <ul className="text-sm space-y-1">
+                  {memoryDocs.map((doc) => (
+                    <li key={doc.id} className="flex justify-between gap-2 border-b border-[var(--border)] py-1 last:border-b-0">
+                      <span className="truncate">{doc.name}</span>
+                      <span className="text-xs text-[var(--muted)] shrink-0">{doc.token_count ?? 0} tokens</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
           </div>
+        )}
+
+        {tab === "memory" && (
+          <MemoryTab projectId={project.id} documents={memoryDocs} onChanged={loadMemory} />
         )}
 
         {tab === "artifacts" && (

@@ -268,6 +268,7 @@ async def upload_thumbnail(
             "content": base64.b64encode(data).decode("ascii"),
             "encoding": "base64",
             "project_id": project.id,
+            "organization_id": project.organization_id,
         },
     )
     db.add(art)

@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install -r backend/requirements.txt
+        working-directory: .
+      - name: Compile
+        run: python -m compileall backend
+        working-directory: .
+      - name: Tests
+        run: python -m pytest -q
+        working-directory: backend
+      - name: Alembic upgrade head
+        env:
+          DATABASE_URL: sqlite:////tmp/ci.db
+          JWT_SECRET: test-secret-key-that-is-long-enough-12345
+          CREDENTIALS_KEY: t7XE1fKUhd70eoUdZcDNA-fK9FPbgowRRydwqR_FIPU=
+          ALLOW_DEV_DEFAULTS: "true"
+        run: alembic upgrade head
+        working-directory: backend
+      - name: pip-audit
+        continue-on-error: true
+        run: |
+          pip install pip-audit
+          pip-audit
+        working-directory: backend
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install dependencies
+        run: npm ci
+      - name: Type check
+        run: npx tsc --noEmit
+      - name: Tests
+        run: npm test -- --run
+      - name: Build
+        run: npm run build
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build backend image
+        run: docker build -t ai-orchestrator-backend ./backend
+      - name: Build frontend image
+        run: docker build -t ai-orchestrator-frontend ./frontend

@@ -75,6 +75,37 @@ def reset_metrics() -> None:
             _gauges[k] = 0
 
 
+def _storage_health() -> dict:
+    try:
+        from app.services import storage as _storage
+
+        return _storage.get_storage().health()
+    except Exception as exc:
+        return {"backend": "unknown", "ok": False, "detail": str(exc)}
+
+
+def _traces_count() -> int:
+    try:
+        from app.core import tracing as _tracing
+
+        return len(_tracing.snapshot())
+    except Exception:
+        return 0
+
+
+def _traces_list(limit: int = 200) -> list:
+    try:
+        from app.core import tracing as _tracing
+
+        out = []
+        for t in _tracing.snapshot(limit=limit):
+            to_dict = getattr(t, "to_dict", None)
+            out.append(to_dict() if callable(to_dict) else dict(t))
+        return out
+    except Exception:
+        return []
+
+
 def get_metrics() -> dict:
     with _lock:
         counters = dict(_counters)
@@ -89,6 +120,8 @@ def get_metrics() -> dict:
         "counters": counters,
         "gauges": gauges,
         "ratelimit_backend": rl_backend,
+        "storage": _storage_health(),
+        "traces_count": _traces_count(),
     }
     # Flat aliases for compatibility with simpler consumers/tests.
     for k, v in counters.items():
@@ -110,6 +143,62 @@ def _rate_limit_backend() -> str:
 @router.get("/metrics")
 def metrics() -> dict:
     return get_metrics()
+
+
+@router.get("/metrics/traces")
+def metrics_traces(limit: int = 200) -> dict:
+    try:
+        lim = int(limit)
+    except (TypeError, ValueError):
+        lim = 200
+    lim = max(1, min(lim, 2000))
+    traces = _traces_list(lim)
+    return {"traces": traces, "count": len(traces)}
+
+
+@router.get("/metrics/providers")
+def metrics_providers() -> dict:
+    try:
+        from app.core import tracing as _tracing
+
+        snaps = _tracing.snapshot()
+    except Exception:
+        snaps = []
+    providers: dict[str, Any] = {}
+    for t in snaps:
+        td = t.to_dict() if hasattr(t, "to_dict") else (dict(t) if isinstance(t, dict) else {})
+        attrs = td.get("attrs") or {}
+        provider = attrs.get("provider")
+        if not provider:
+            continue
+        provider = str(provider)
+        entry = providers.setdefault(
+            provider,
+            {
+                "provider": provider,
+                "count": 0,
+                "calls": 0,
+                "requests": 0,
+                "failures": 0,
+                "errors": 0,
+                "total_duration_ms": 0.0,
+                "avg_duration_ms": 0.0,
+                "avg_latency_ms": 0.0,
+            },
+        )
+        entry["count"] += 1
+        entry["calls"] += 1
+        entry["requests"] += 1
+        if str(td.get("status")) not in ("ok", "success", "healthy"):
+            entry["failures"] += 1
+            entry["errors"] += 1
+        dur = float(td.get("duration_ms") or 0.0)
+        entry["total_duration_ms"] += dur
+    for entry in providers.values():
+        c = entry["count"] or 1
+        entry["avg_duration_ms"] = entry["total_duration_ms"] / c
+        entry["avg_latency_ms"] = entry["avg_duration_ms"]
+    return {"providers": providers}
 
 
 def _readyz_payload(db: Session) -> tuple[int, dict]:

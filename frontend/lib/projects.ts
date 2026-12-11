@@ -39,8 +39,36 @@ export const PROJECT_ICONS = [
 ] as const;
 
 export function projectType(p: Project): string {
-  const t = (p.type || "").toString().trim();
-  return t || "General";
+  const raw = (p.type || "").toString().trim().toLowerCase();
+  const labels: Record<string, string> = {
+    general: "General",
+    website: "Website",
+    application: "Application",
+    coding: "Coding",
+    research: "Research",
+    writing: "Writing",
+    data: "Data analysis",
+    design: "Design",
+  };
+  return labels[raw] || "General";
+}
+
+/** Map a UI display label to the backend enum value we accept. */
+export function toApiProjectType(label: string | null | undefined): string | null {
+  const key = (label || "").trim().toLowerCase();
+  const map: Record<string, string> = {
+    general: "general",
+    website: "website",
+    application: "application",
+    coding: "coding",
+    research: "research",
+    writing: "writing",
+    "data analysis": "data",
+    data: "data",
+    design: "design",
+  };
+  // "Automatic" lets the backend keep its default classification.
+  return map[key] ?? null;
 }
 
 export function isFavorite(p: Project): boolean {

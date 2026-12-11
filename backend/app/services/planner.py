@@ -33,6 +33,10 @@ class Task(StrictModel):
     capabilities: list[str] = Field(default_factory=list)
     agent_role: str = Field(min_length=1)
     dependencies: list[str] = Field(default_factory=list)
+    # Additive, optional predicate consumed by the orchestrator, e.g.
+    # "t2.validated == false" or "dep.status == failed". ``None`` means
+    # unconditional execution.
+    when: str | None = None
     inputs: dict[str, Any] = Field(default_factory=dict)
     expected_output: str = Field(min_length=1)
     acceptance_criteria: list[str] = Field(default_factory=list)
@@ -49,6 +53,14 @@ class Task(StrictModel):
             return [v] if v.strip() else []
         return [str(item) for item in v if str(item).strip()]
 
+    @field_validator("when", mode="before")
+    @classmethod
+    def _normalize_condition(cls, v: Any) -> str | None:
+        if v is None:
+            return None
+        text = str(v).strip()
+        return text or None
+
     @field_validator("acceptance_criteria", mode="before")
     @classmethod
     def _normalize_criteria(cls, v: Any) -> list[str]:
@@ -64,6 +76,7 @@ class Task(StrictModel):
         data.setdefault("role", self.agent_role)
         data.setdefault("task", self.description)
         data.setdefault("depends_on", list(self.dependencies))
+        data.setdefault("when", self.when)
         data.setdefault("max_retries", self.retry_policy.max_retries)
         return data
 
@@ -240,10 +253,21 @@ def _prompt(analysis: TaskAnalysis) -> str:
 
 
 class ExecutionPlanner:
-    """Build validated task graphs from a :class:`TaskAnalysis`."""
+    """Build validated task graphs from a :class:`TaskAnalysis`.
+
+    ``conditional_verify`` is opt-in: when requested, the graph gains one
+    verifier task guarded by ``when="t2.validated == false"`` so it only runs
+    when the execute stage failed validation. Existing callers keep the
+    canonical (possibly 3-task) graph.
+    """
 
     @hybridmethod
-    def plan(self, analysis: TaskAnalysis | Mapping[str, Any]) -> TaskGraph:
+    def plan(
+        self,
+        analysis: TaskAnalysis | Mapping[str, Any],
+        *,
+        conditional_verify: bool = False,
+    ) -> TaskGraph:
         a = _coerce_analysis(analysis)
         prompt = _prompt(a)
         role = _role_for(a.task_category)
@@ -251,6 +275,18 @@ class ExecutionPlanner:
             f"Deliver: {a.expected_deliverable}",
             "deliverable_completeness: non-empty and substantive",
         ]
+        deliverable = {
+            "coding": "software",
+            "math": "numeric",
+            "structured_output": "numeric",
+            "knowledge": "research",
+            "summarization": "research",
+            "long_context": "research",
+            "instruction_following": "writing",
+            "translation": "writing",
+        }.get(a.task_category)
+        if deliverable:
+            criteria.append(f"deliverable: {deliverable}")
         if "code" in a.required_capabilities:
             criteria.append("code_compiles: python")
         if "structured_output" in a.required_capabilities:
@@ -337,12 +373,47 @@ class ExecutionPlanner:
             timeout_s=60 + a.complexity * 15,
             retry_policy=RetryPolicy(max_retries=1, backoff=1.0),
         )
+        tasks = [t1, t2, t3]
+        if conditional_verify:
+            # Conditional verifier: only executes when the execute stage failed
+            # validation. It is still bounded by the orchestrator caps and
+            # receives the real upstream output through the handoff message.
+            tasks.append(
+                Task(
+                    id="t4",
+                    description=(
+                        "Conditionally re-verify the failed deliverable: "
+                        f"{a.expected_deliverable}"
+                    ),
+                    capabilities=["validation", "reasoning"],
+                    agent_role="verifier",
+                    dependencies=["t2", "t3"],
+                    when="t2.validated == false",
+                    inputs={
+                        "artifact_from": "t2",
+                        "review_from": "t3",
+                        "acceptance_criteria": criteria,
+                    },
+                    expected_output="independent verification report with a corrected recommendation",
+                    acceptance_criteria=[
+                        "structured_output: valid JSON",
+                        "review_stub: no placeholders",
+                    ],
+                    budget=max(0.01, round(b_validate / 2, 6)),
+                    timeout_s=60 + a.complexity * 15,
+                    retry_policy=RetryPolicy(max_retries=0, backoff=1.0),
+                )
+            )
         graph = TaskGraph(
-            tasks=[t1, t2, t3],
+            tasks=tasks,
             analysis=a,
             mode=a.recommended_mode,
             estimated_budget_usd=round(b_analyze + b_execute + b_validate, 6),
-            metadata={"decomposition": "analyze_execute_validate", "complexity": a.complexity},
+            metadata={
+                "decomposition": "analyze_execute_validate",
+                "complexity": a.complexity,
+                "conditional_verify": bool(conditional_verify),
+            },
         )
         graph.validate_dag()
         return graph

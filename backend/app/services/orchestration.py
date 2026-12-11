@@ -13,6 +13,19 @@ Parallel batches are scheduled with ``asyncio.gather`` after a topological sort
 of task dependencies; cycles are rejected. Progress is reported through
 ``progress_callback.emit(event_type, payload)`` (or a plain callable) for SSE.
 
+Real inter-agent handoff (additive): every chat call carries a ``HANDOFF``
+message with the real outputs of *declared dependencies only* (clipped at
+``UPSTREAM_OUTPUT_CHARS`` with an explicit truncation marker) and a summary of
+shared artifact keys. Reviewer/validator roles are instructed to cross-check
+that upstream output. Parallel peers never see each other's outputs.
+
+Conditional tasks carry ``when`` predicates (e.g. ``dep.validated == false``);
+a false predicate emits ``task_skipped`` with a reason and the graph continues.
+A retryable validation failure in a multi-agent run can add one bounded
+remediation task (``plan_revision``; max one per task, three per run, no
+recursive re-planning). Terminal failures preserve completed work in
+``result.partial_outputs`` plus artifacts.
+
 Quality hooks (additive, all optional): an ``evaluator``/``judge_fn`` can
 cross-check worker output (disagreement is flagged, judge cost is accounted),
 and ``escalate_to_stronger`` economics gate escalation decisions.  Lifecycle,
@@ -24,6 +37,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import json
+import re
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -48,6 +62,15 @@ MAX_DEPTH = 3
 MAX_DURATION_S = 600.0
 MAX_RETRIES_CAP = 3
 DEFAULT_MAX_PARALLEL = 4
+
+# Real inter-agent handoff: dependency outputs are shared verbatim up to this
+# budget; the truncation marker is always written into the prompt so the model
+# never mistakes a clipped excerpt for a complete deliverable.
+UPSTREAM_OUTPUT_CHARS = 2000
+TRUNCATION_MARKER = "…[truncated]"
+# Plan-revision hard caps: one remediation per failed task, three per run.
+MAX_REPLANS_PER_TASK = 1
+MAX_REPLANS_PER_RUN = 3
 
 _RUN_EMITTERS: ContextVar[tuple] = ContextVar("orchestration_run_emitters", default=())
 
@@ -84,6 +107,7 @@ class AgentState(str, Enum):
     RUNNING = "RUNNING"
     VALIDATING = "VALIDATING"
     COMPLETED = "COMPLETED"
+    SKIPPED = "SKIPPED"
     RETRYING = "RETRYING"
     ESCALATED = "ESCALATED"
     FAILED = "FAILED"
@@ -113,6 +137,7 @@ VALID_TRANSITIONS: dict[AgentState, set[AgentState]] = {
     },
     AgentState.ESCALATED: {AgentState.COMPLETED, AgentState.FAILED},
     AgentState.COMPLETED: set(),
+    AgentState.SKIPPED: set(),
     AgentState.FAILED: set(),
     AgentState.CANCELLED: set(),
 }
@@ -163,6 +188,9 @@ class AgentTask:
     model_id: Optional[str] = None
     tools_allowed: list[str] = field(default_factory=list)
     depends_on: list[str] = field(default_factory=list)
+    # Additive: a bounded predicate ("dep.validated == false", "dep.status == failed").
+    # ``None`` (or an empty string) means the task always runs.
+    when: Optional[str] = None
     max_retries: int = 0
     validate: Optional[Callable[..., Any]] = None
     alternate_models: list[str] = field(default_factory=list)
@@ -187,6 +215,9 @@ class AgentTask:
             tools_allowed=list(_field(obj, "tools_allowed", "tools", default=[]) or []),
             depends_on=list(
                 _field(obj, "depends_on", "deps", "dependencies", default=[]) or []
+            ),
+            when=(
+                str(_field(obj, "when", "condition", default=None) or "").strip() or None
             ),
             max_retries=int(_field(obj, "max_retries", "retries", default=0) or 0),
             validate=_field(obj, "validate", "validator", default=None),
@@ -218,6 +249,7 @@ class AgentTask:
             "model_id": self.model_id,
             "tools_allowed": list(self.tools_allowed),
             "depends_on": list(self.depends_on),
+            "when": self.when,
             "max_retries": self.max_retries,
             "alternate_models": list(self.alternate_models),
             "estimated_cost_usd": self.estimated_cost_usd,
@@ -252,6 +284,10 @@ class OrchestrationResult:
     status: str
     runs: list[AgentRun] = field(default_factory=list)
     outputs: dict[str, str] = field(default_factory=dict)
+    # Terminal failures still preserve every non-empty deliverable produced by
+    # completed (or partially completed) tasks. ``outputs`` keeps its original
+    # "completed only" meaning; this field is additive.
+    partial_outputs: dict[str, str] = field(default_factory=dict)
     artifacts: dict[str, Any] = field(default_factory=dict)
     total_cost_usd: float = 0.0
     duration_s: float = 0.0
@@ -264,6 +300,7 @@ class OrchestrationResult:
             "status": self.status,
             "runs": [r.to_dict() for r in self.runs],
             "outputs": dict(self.outputs),
+            "partial_outputs": dict(self.partial_outputs),
             "artifacts": dict(self.artifacts),
             "total_cost_usd": self.total_cost_usd,
             "duration_s": self.duration_s,
@@ -273,7 +310,14 @@ class OrchestrationResult:
 
 
 @dataclass
-class _RunContext:
+class OrchestrationContext:
+    """Per-run state shared by the scheduler and the agents.
+
+    ``outputs`` holds the *real* text produced by tasks that have already
+    finished. It is only read for declared dependencies, so agents scheduled in
+    the same parallel batch never see each other's work.
+    """
+
     mode: str
     tasks: list[AgentTask]
     parallel: bool
@@ -298,6 +342,16 @@ class _RunContext:
     escalation_latency_cost: float = 0.0
     max_escalations: int = 2
     escalations_by_task: dict[str, int] = field(default_factory=dict)
+    # Inter-agent handoff / conditional execution state (additive).
+    outputs: dict[str, str] = field(default_factory=dict)
+    task_status: dict[str, dict] = field(default_factory=dict)
+    pending_tasks: list[AgentTask] = field(default_factory=list)
+    replan_count: int = 0
+
+
+# Legacy private name kept for callers that imported it; the public name is
+# ``OrchestrationContext``.
+_RunContext = OrchestrationContext
 
 
 async def _maybe_await(value: Any) -> Any:
@@ -416,6 +470,8 @@ class AgentOrchestrator:
         )
         self.events: list[dict] = []
         self.emit_errors: list[str] = []
+        self._replans_by_task: dict[str, int] = {}
+        self._revisions: list[dict] = []
 
     def set_chat_fn(self, chat_fn: Callable[..., Any]) -> None:
         self.chat_fn = chat_fn
@@ -551,7 +607,10 @@ class AgentOrchestrator:
             or run_gain is not None
             or kwargs.get("escalation_latency_cost") is not None
         )
-        ctx = _RunContext(
+        # Plan revisions are bounded per run and reset for every dispatch.
+        self._replans_by_task = {}
+        self._revisions = []
+        ctx = OrchestrationContext(
             mode=normalized_mode,
             tasks=task_list,
             parallel=parallel,
@@ -587,6 +646,17 @@ class AgentOrchestrator:
                 2, max(0, int(kwargs.get("max_escalations", self.max_escalations)))
             ),
         )
+        # Restored checkpoints count as completed upstream work and are visible
+        # to their declared dependents exactly like freshly produced outputs.
+        for cp_task_id, checkpoint in ctx.checkpoints.items():
+            if _field(checkpoint, "state", "status", default="") in ("COMPLETED", "completed"):
+                ctx.outputs[str(cp_task_id)] = str(
+                    _field(checkpoint, "output", "result", default="") or ""
+                )
+                ctx.task_status[str(cp_task_id)] = {
+                    "status": "COMPLETED",
+                    "validated": True,
+                }
         started = time.monotonic()
         try:
             result = await asyncio.wait_for(
@@ -653,14 +723,25 @@ class AgentOrchestrator:
         return name
 
     @staticmethod
-    def topological_batches(tasks: Sequence[AgentTask]) -> list[list[AgentTask]]:
-        """Kahn-style batches; tasks in a batch have no inter-dependencies."""
+    def topological_batches(
+        tasks: Sequence[AgentTask], *, completed: Optional[set[str]] = None
+    ) -> list[list[AgentTask]]:
+        """Kahn-style batches; tasks in a batch have no inter-dependencies.
+
+        ``completed`` lets replan add a remediation task that depends on work
+        already executed in an earlier batch without re-running that work.
+        """
         by_id = {t.id: t for t in tasks}
         if len(by_id) != len(tasks):
             raise OrchestrationError("Duplicate task ids are not allowed")
-        remaining = {t.id: set(t.depends_on) for t in tasks}
+        done_ids = set(completed or ())
+        remaining = {
+            t.id: set(t.depends_on) - done_ids
+            for t in tasks
+            if t.id not in done_ids
+        }
         for tid, deps in remaining.items():
-            unknown = deps - by_id.keys()
+            unknown = deps - by_id.keys() - done_ids
             if unknown:
                 raise OrchestrationError(
                     f"Task {tid} depends on unknown task(s): {sorted(unknown)}"
@@ -679,11 +760,11 @@ class AgentOrchestrator:
                 del remaining[tid]
         return batches
 
-    async def _execute(self, ctx: _RunContext) -> OrchestrationResult:
-        batches = self.topological_batches(ctx.tasks)
-        if len(batches) > self.max_depth:
+    async def _execute(self, ctx: OrchestrationContext) -> OrchestrationResult:
+        initial_batches = self.topological_batches(ctx.tasks)
+        if len(initial_batches) > self.max_depth:
             raise CapExceeded(
-                f"Dependency depth {len(batches)} exceeds cap {self.max_depth}",
+                f"Dependency depth {len(initial_batches)} exceeds cap {self.max_depth}",
                 cap="max_depth", limit=self.max_depth,
             )
         self._emit(
@@ -691,21 +772,56 @@ class AgentOrchestrator:
             {
                 "mode": ctx.mode,
                 "task_count": len(ctx.tasks),
-                "batches": [[t.id for t in b] for b in batches],
+                "batches": [[t.id for t in b] for b in initial_batches],
                 "parallel": ctx.parallel,
             },
         )
         runs: dict[str, AgentRun] = {}
-        for index, batch in enumerate(batches):
+        pending: list[AgentTask] = list(ctx.tasks)
+        index = 0
+        while pending:
             if await self._cancelled(ctx):
                 raise ExecutionCancelled("Cancellation requested before batch execution")
+            # Recompute one ready batch per iteration: a validation failure may
+            # append a single bounded remediation task to ``ctx.pending_tasks``.
+            next_batches = self.topological_batches(pending, completed=set(runs))
+            if index >= self.max_depth:
+                raise CapExceeded(
+                    f"Dependency depth {index + 1} exceeds cap {self.max_depth}",
+                    cap="max_depth", limit=self.max_depth,
+                )
+            batch = next_batches[0]
             self._emit("batch_started", {"index": index, "task_ids": [t.id for t in batch]})
-            if ctx.parallel and len(batch) > 1:
+            for task in batch:
+                enabled, reason = self._condition_holds(task, ctx)
+                if not enabled:
+                    skipped = AgentRun(
+                        task_id=task.id,
+                        role=task.role,
+                        state=AgentState.SKIPPED,
+                        error=reason,
+                        started_at=datetime.now(timezone.utc).isoformat(),
+                        finished_at=datetime.now(timezone.utc).isoformat(),
+                    )
+                    runs[task.id] = skipped
+                    ctx.outputs[task.id] = ""
+                    ctx.task_status[task.id] = {
+                        "status": AgentState.SKIPPED.value,
+                        "validated": False,
+                        "condition": task.when,
+                        "reason": reason,
+                    }
+                    self._emit(
+                        "task_skipped",
+                        {"task_id": task.id, "reason": reason, "when": task.when},
+                    )
+            runnable = [t for t in batch if t.id not in runs]
+            if ctx.parallel and len(runnable) > 1:
                 outcomes = await asyncio.gather(
-                    *(self._run_one(task, ctx) for task in batch),
+                    *(self._run_one(task, ctx) for task in runnable),
                     return_exceptions=True,
                 )
-                for task, outcome in zip(batch, outcomes):
+                for task, outcome in zip(runnable, outcomes):
                     if isinstance(outcome, BaseException):
                         if isinstance(outcome, (CapExceeded, ExecutionCancelled)):
                             raise outcome
@@ -716,8 +832,19 @@ class AgentOrchestrator:
                     else:
                         runs[task.id] = outcome
             else:
-                for task in batch:
+                for task in runnable:
                     runs[task.id] = await self._run_one(task, ctx)
+            # Publish the batch's *actual* outputs only after every member has
+            # finished. Parallel peers therefore never see each other's output.
+            for task in batch:
+                run = runs[task.id]
+                ctx.outputs[task.id] = run.output
+                ctx.task_status.setdefault(task.id, {})["status"] = run.state.value
+                ctx.task_status[task.id].setdefault(
+                    "validated",
+                    bool((run.validation or {}).get("valid"))
+                    if run.state == AgentState.COMPLETED else False,
+                )
             self._emit(
                 "batch_completed",
                 {
@@ -725,10 +852,32 @@ class AgentOrchestrator:
                     "states": {t.id: runs[t.id].state.value for t in batch},
                 },
             )
-        ordered = [runs[t.id] for t in ctx.tasks]
+            executed = {t.id for t in batch}
+            pending = [t for t in pending if t.id not in executed]
+            scheduled = {t.id for t in pending}
+            scheduled.update(runs)
+            added = ctx.pending_tasks
+            ctx.pending_tasks = []
+            for task in added:
+                if task.id not in scheduled:
+                    ctx.tasks.append(task)
+                    pending.append(task)
+                    scheduled.add(task.id)
+            index += 1
+            ctx.metadata["_batches_executed"] = index
+        ordered = [runs[t.id] for t in ctx.tasks if t.id in runs]
         status = "COMPLETED"
         if any(r.state in (AgentState.FAILED, AgentState.ESCALATED) for r in ordered):
             status = "FAILED"
+        partial = {
+            r.task_id: r.output for r in ordered if r.output
+        }
+        if status == "FAILED":
+            # Do not discard work that already succeeded because a later task
+            # failed: emit artifacts for every preserved deliverable.
+            for task_id, text in partial.items():
+                ctx.artifacts.setdefault(f"task:{task_id}", text)
+                ctx.artifacts[f"partial:{task_id}"] = text
         return OrchestrationResult(
             mode=ctx.mode,
             status=status,
@@ -738,9 +887,10 @@ class AgentOrchestrator:
                 for r in ordered
                 if r.state == AgentState.COMPLETED
             },
+            partial_outputs=dict(partial),
             artifacts=dict(ctx.artifacts),
             total_cost_usd=round(ctx.spent_usd, 6),
-            metadata={"batches": len(batches)},
+            metadata={"batches": index, "revisions": list(self._revisions)},
         )
 
     # ------------------------------------------------------------------
@@ -833,6 +983,11 @@ class AgentOrchestrator:
                 valid, feedback = await self._validate(task, text, ctx)
                 run.attempts = attempt
                 run.output = text
+                ctx.task_status[task.id] = {
+                    "status": AgentState.VALIDATING.value,
+                    "validated": bool(valid),
+                    "feedback": str(feedback or ""),
+                }
                 if ctx.evaluator is not None or ctx.judge_fn is not None:
                     valid, feedback, validation_meta = await self._evaluate_output(
                         task, run, text, ctx, valid, feedback
@@ -889,6 +1044,15 @@ class AgentOrchestrator:
                         "task_escalated",
                         {"task_id": task.id, "reason": reason, "model_id": run.model_id},
                     )
+                    # One bounded plan revision for a retryable validation
+                    # failure. Never recurses: the new task is queued for a
+                    # later batch and inherits all hard caps.
+                    # Plan revisions belong to multi-agent/DAG runs; SINGLE
+                    # mode stays a single-agent execution for compatibility.
+                    if ctx.mode != SINGLE:
+                        remediation = self.replan(task, reason, ctx=ctx)
+                        if remediation is not None:
+                            ctx.pending_tasks.append(remediation)
                     break
                 attempt += 1
                 model_id = await self._reassign(
@@ -1064,7 +1228,21 @@ class AgentOrchestrator:
                 return str(picked)
         return None
 
-    def _build_messages(self, task: AgentTask, ctx: _RunContext) -> list[dict]:
+    @staticmethod
+    def _truncate_output(text: str) -> str:
+        if len(text) <= UPSTREAM_OUTPUT_CHARS:
+            return text
+        return text[:UPSTREAM_OUTPUT_CHARS] + TRUNCATION_MARKER
+
+    @staticmethod
+    def _is_reviewer(task: AgentTask) -> bool:
+        role = str(task.role or "").lower()
+        return any(
+            token in role
+            for token in ("review", "validat", "verif", "critic", "qa", "check")
+        ) or bool(task.metadata.get("verify") or task.metadata.get("is_validator"))
+
+    def _build_messages(self, task: AgentTask, ctx: OrchestrationContext) -> list[dict]:
         system = task.system_prompt or (
             f"You are the {task.role} agent. Complete the assigned task carefully "
             "and return a concise final answer."
@@ -1091,9 +1269,49 @@ class AgentOrchestrator:
             user_text += "\n\nCONTEXT:\n" + (
                 extra if isinstance(extra, str) else json.dumps(_jsonable(extra))
             )
+
+        # Real inter-agent handoff: only declared dependencies are readable.
+        by_id = {t.id: t for t in ctx.tasks}
+        upstream: dict[str, str] = {}
+        for dep_id in task.depends_on:
+            dep = by_id.get(dep_id)
+            label = f"{dep_id} ({dep.role})" if dep is not None else str(dep_id)
+            text = ctx.outputs.get(dep_id)
+            status = (ctx.task_status.get(dep_id) or {}).get("status", "")
+            if text is None:
+                upstream[label] = (
+                    "[unavailable: dependency has not completed or was skipped]"
+                )
+            elif status == AgentState.SKIPPED.value:
+                upstream[label] = "[unavailable: dependency was skipped]"
+            else:
+                upstream[label] = self._truncate_output(str(text))
+        handoff = {
+            "upstream_outputs": upstream,
+            "shared_artifacts": {
+                "count": len(ctx.artifacts),
+                "keys": list(ctx.artifacts)[:20],
+            },
+            "scope": (
+                "Only outputs of declared dependencies are included; agents in "
+                "the same parallel batch cannot see each other's work."
+            ),
+            "truncation_marker": TRUNCATION_MARKER,
+        }
+        handoff_text = (
+            "HANDOFF (real outputs from completed dependency tasks):\n"
+            + json.dumps(handoff, ensure_ascii=False, indent=2)
+        )
+        if self._is_reviewer(task):
+            handoff_text += (
+                "\nREVIEWER INSTRUCTION: explicitly cross-check the upstream_outputs "
+                "above against the acceptance criteria. Report any mismatch, missing "
+                "citation, arithmetic error or placeholder instead of approving blindly."
+            )
         return [
             {"role": "system", "content": system},
             {"role": "user", "content": user_text},
+            {"role": "user", "content": handoff_text},
         ]
 
     async def _evaluate_output(
@@ -1211,6 +1429,199 @@ class AgentOrchestrator:
         valid = _field(result, "valid", "ok", "passed", default=True)
         feedback = _field(result, "feedback", "error", "message", default="validation failed")
         return bool(valid), str(feedback or "validation failed")
+
+    # ------------------------------------------------------------------
+    # Conditional execution and bounded plan revisions
+    # ------------------------------------------------------------------
+
+    _CONDITION_RE = re.compile(
+        r"^\s*(?P<task>[A-Za-z0-9_.:-]+)\.(?P<field>status|state|validated|valid|output)"
+        r"\s*(?P<op>==|!=|=)\s*(?P<value>.+?)\s*$",
+        re.I,
+    )
+    _NON_RETRYABLE_MARKERS = (
+        "budget", "max_cost", "cap exceeded", "cancel", "timeout", "max duration",
+    )
+    _RETRYABLE_MARKERS = (
+        ("syntax_error", ("syntax error", "code_compiles", "python compile")),
+        ("invalid_json", ("invalid json", "schema violation", "structured_output", "json parse")),
+        ("incomplete_output", ("output is empty", "too short", "completeness", "placeholder")),
+        ("missing_citations", ("citation", "source", "as an ai", "unsupported claim")),
+        ("numeric_inconsistency", ("arithmetic", "total", "percent", "currency", "unit")),
+        ("instruction_violation", ("max words", "required section", "jargon", "tone")),
+        ("validation_failed", ("validation failed", "validation error")),
+    )
+
+    @classmethod
+    def _retryable_category(cls, reason: Any) -> Optional[str]:
+        text = str(reason or "").lower()
+        if any(marker in text for marker in cls._NON_RETRYABLE_MARKERS):
+            return None
+        for category, markers in cls._RETRYABLE_MARKERS:
+            if any(marker in text for marker in markers):
+                return category
+        return None
+
+    def _condition_holds(
+        self, task: AgentTask, ctx: OrchestrationContext
+    ) -> tuple[bool, str]:
+        """Evaluate a bounded ``when`` predicate against completed task state.
+
+        Supported form: ``<task>.<status|validated|output> == <value>`` (also
+        ``!=``), where ``<task>`` may be the literal ``dep`` meaning "any
+        declared dependency". Conditions are never executed as Python: every
+        token is parsed and compared as data.
+        """
+        expression = str(task.when or "").strip()
+        if not expression:
+            return True, "no condition"
+        if expression.lower().startswith("not "):
+            enabled, reason = self._condition_holds(
+                AgentTask(id=task.id, when=expression[4:].strip()), ctx
+            )
+            return (not enabled), f"not ({reason})"
+        match = self._CONDITION_RE.match(expression)
+        if not match:
+            self._emit(
+                "condition_evaluated",
+                {"task_id": task.id, "when": expression, "result": True, "error": "unparseable"},
+            )
+            return True, f"unparseable condition treated as true: {expression}"
+        ref = match.group("task")
+        field = match.group("field").lower()
+        op = match.group("op")
+        raw_value = match.group("value").strip().strip("'\"")
+        expected: Any = raw_value
+        if field in ("validated", "valid"):
+            expected = raw_value.lower() in ("true", "1", "yes")
+        elif field in ("status", "state"):
+            expected = raw_value.lower()
+        if ref.lower() == "dep":
+            ids = [d for d in task.depends_on if d in ctx.task_status]
+            if not ids:
+                ids = list(ctx.task_status)
+        elif ref in ctx.task_status:
+            ids = [ref]
+        else:
+            ids = [tid for tid in ctx.task_status if tid.startswith(f"{ref}.")]
+        observed = [self._condition_value(ctx.task_status[tid], field, ctx, tid) for tid in ids]
+        def compare(value: Any) -> bool:
+            if op in ("==", "="):
+                return value == expected
+            return value != expected
+        enabled = any(compare(value) for value in observed) if observed else True
+        reason = (
+            f"{expression} (observed: {observed or 'no completed dependency state'})"
+        )
+        self._emit(
+            "condition_evaluated",
+            {"task_id": task.id, "when": expression, "result": enabled, "observed": observed},
+        )
+        return bool(enabled), reason
+
+    @staticmethod
+    def _condition_value(state: Mapping[str, Any], field: str, ctx: OrchestrationContext, task_id: str) -> Any:
+        if field in ("validated", "valid"):
+            return bool(state.get("validated"))
+        if field in ("status", "state"):
+            return str(state.get("status") or "UNKNOWN").lower()
+        return str(ctx.outputs.get(task_id, ""))
+
+    def replan(
+        self,
+        failed_task: Any,
+        reason: Any,
+        *,
+        ctx: Optional[OrchestrationContext] = None,
+    ) -> Optional[AgentTask]:
+        """Add one bounded remediation task for a retryable validation failure.
+
+        Hard caps: at most one revision per failed task and at most three per
+        run. The returned task depends on the failed task and is scheduled in a
+        later batch; this method never recurses or starts a nested run.
+        """
+        task = failed_task if isinstance(failed_task, AgentTask) else AgentTask.coerce(failed_task)
+        category = self._retryable_category(reason)
+        # A remediation of a remediation still counts against the *original*
+        # task: this prevents an endless chain of "fix the fix" revisions.
+        source_id = str(task.metadata.get("remediation_of") or task.id)
+        new_id = f"{source_id}_remediation"
+        if category is None:
+            self._emit(
+                "replan_blocked",
+                {"task_id": source_id, "reason": str(reason), "cause": "non_retryable"},
+            )
+            return None
+        if ctx is not None:
+            used_batches = int(ctx.metadata.get("_batches_executed", 0))
+            if used_batches + 1 > self.max_depth:
+                self._emit(
+                    "replan_blocked",
+                    {"task_id": source_id, "reason": str(reason), "cause": "max_depth"},
+                )
+                return None
+        if self._replans_by_task.get(source_id, 0) >= MAX_REPLANS_PER_TASK:
+            self._emit(
+                "replan_blocked",
+                {"task_id": source_id, "reason": str(reason), "cause": "max_replans_per_task"},
+            )
+            return None
+        if sum(self._replans_by_task.values()) >= MAX_REPLANS_PER_RUN:
+            self._emit(
+                "replan_blocked",
+                {"task_id": source_id, "reason": str(reason), "cause": "max_replans_per_run"},
+            )
+            return None
+        text = (
+            f"REMEDIATION of task {source_id} ({task.role}): validation failed "
+            f"({category}): {str(reason)[:500]}. Original instruction: {task.task}\n"
+            "Use the upstream_outputs in the handoff message to correct exactly "
+            "the failing aspect, and return a complete deliverable."
+        )
+        metadata = dict(task.metadata)
+        metadata.update(
+            {
+                "remediation_of": source_id,
+                "failure_category": category,
+                "failure_reason": str(reason)[:500],
+            }
+        )
+        remediation = AgentTask(
+            id=new_id,
+            role=task.role,
+            task=text,
+            system_prompt=task.system_prompt,
+            model_id=task.model_id,
+            tools_allowed=list(task.tools_allowed),
+            depends_on=list(task.depends_on) + [source_id],
+            when=None,
+            max_retries=0,
+            validate=task.validate,
+            alternate_models=list(task.alternate_models),
+            estimated_cost_usd=task.estimated_cost_usd,
+            depth=min(task.depth + 1, self.max_depth),
+            metadata=metadata,
+        )
+        self._replans_by_task[source_id] = self._replans_by_task.get(source_id, 0) + 1
+        self._revisions.append(
+            {
+                "failed_task": source_id,
+                "task_id": new_id,
+                "reason": str(reason)[:500],
+                "category": category,
+            }
+        )
+        self._emit(
+            "plan_revision",
+            {
+                "task_id": source_id,
+                "new_task_id": new_id,
+                "reason": str(reason)[:500],
+                "category": category,
+                "replans_used": sum(self._replans_by_task.values()),
+            },
+        )
+        return remediation
 
     def _account(
         self,
@@ -1391,6 +1802,11 @@ __all__ = [
     "AgentOrchestrator",
     "AgentTask",
     "AgentRun",
+    "OrchestrationContext",
+    "UPSTREAM_OUTPUT_CHARS",
+    "TRUNCATION_MARKER",
+    "MAX_REPLANS_PER_TASK",
+    "MAX_REPLANS_PER_RUN",
     "AgentState",
     "OrchestrationResult",
     "OrchestrationError",

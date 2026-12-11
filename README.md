@@ -11,9 +11,11 @@
 ```bash
 cd backend
 pip install -r requirements.txt
-python seed.py            # optional: seed demo data
+python seed.py            # optional: seed demo data (SKEPT_SEED_DEMO_PROJECTS=1 for gallery demo)
 uvicorn app.main:app --reload --port 8000
+python worker.py           # background execution worker (required for runs to complete)
 ```
+Run the worker in a second terminal. `python worker.py --once` processes one batch (cron-friendly).
 
 ### Frontend
 ```bash
@@ -33,8 +35,9 @@ Services: db (5432), redis (6379), api (8000), worker, frontend (3000).
 
 ## Credentials
 - Register via `/auth/register` or seed script demo users (see `backend/seed.py`).
-- JWT returned by `/auth/login`; frontend stores in localStorage.
+- JWT is issued as an HttpOnly cookie; the frontend authenticates via cookies + CSRF header (no localStorage token).
 - Provider API keys are write-only and stored encrypted (Fernet, `CREDENTIALS_KEY`).
+- Per-user API keys for the external API: Settings → API keys (`sk_live_…`, shown once, scoped).
 - Never commit `.env`. Generate `CREDENTIALS_KEY` with:
   ```python
   from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())

@@ -15,7 +15,10 @@ authentication continues normally.
 """
 from __future__ import annotations
 
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core import refresh_store
@@ -32,6 +35,7 @@ from app.core.deps import (
     check_login_attempts,
     check_rate_limit,
     clear_login_failures,
+    client_ip,
     csrf_protect,
     get_current_user,
     get_db,
@@ -42,6 +46,7 @@ from app.core.security import (
     clear_auth_cookies,
     create_access_token,
     hash_password,
+    hash_refresh_token,
     new_csrf_token,
     set_access_cookie,
     set_csrf_cookie,
@@ -49,9 +54,20 @@ from app.core.security import (
     verify_password,
 )
 from app.models import Entitlement, Organization, OrganizationMember, Tier, User
-from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse, UserRead
+from app.schemas.auth import (
+    LoginRequest,
+    PasswordResetRequest,
+    RegisterRequest,
+    ResetPasswordRequest,
+    SessionRead,
+    TokenResponse,
+    UserRead,
+    VerifyEmailRequest,
+)
+from app.services import api_keys as key_service
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+logger = logging.getLogger("app.api.auth")
 
 
 def _token_payload(user) -> dict:
@@ -65,13 +81,15 @@ def _issue_session(
     *,
     refresh_token: str | None = None,
     csrf_token: str | None = None,
+    request: Request | None = None,
 ) -> str:
     """Set access + refresh cookies; return the access JWT for the body.
 
     ``refresh_token`` is supplied on rotation so the rotated (same-family)
     token is used instead of issuing a second, unrelated session.
     Refresh rotations reuse the existing CSRF cookie value so browser clients
-    do not have to re-read it after every rotation.
+    do not have to re-read it after every rotation. A server-side session row
+    is recorded so logout / password reset can revoke browser sessions too.
     """
     token = create_access_token(user.id, extra=_token_payload(user))
     raw_refresh = refresh_token or refresh_store.issue_refresh(db, user.id)[0]
@@ -79,6 +97,17 @@ def _issue_session(
     set_access_cookie(response, token)
     set_refresh_cookie(response, raw_refresh)
     set_csrf_cookie(response, csrf)
+    if request is not None:
+        try:
+            key_service.track_session(
+                db,
+                user.id,
+                user_agent=request.headers.get("user-agent"),
+                ip=request.client.host if request.client else None,
+            )
+        except Exception:
+            # Session bookkeeping must never prevent a valid login.
+            db.rollback()
     return token
 
 
@@ -99,7 +128,12 @@ def _make_org(db: Session, name: str, owner_id: int | None = None):
 
 
 @router.post("/register", response_model=UserRead, status_code=status.HTTP_201_CREATED)
-def register(payload: RegisterRequest, response: Response, db: Session = Depends(get_db)):
+def register(
+    payload: RegisterRequest,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
     existing = db.query(User).filter(User.email == payload.email).first()
     if existing:
         # Generic message to avoid user enumeration (SEC-013).
@@ -152,7 +186,10 @@ def register(payload: RegisterRequest, response: Response, db: Session = Depends
     )
     db.commit()
     db.refresh(user)
-    _issue_session(response, db, user)
+    _issue_session(response, db, user, request=request)
+    # Verification is non-blocking: the account can log in immediately. The
+    # raw token is only returned in dev mode; it is never logged.
+    verify_token = key_service.issue_auth_token(db, user.id, key_service.TOKEN_VERIFY_EMAIL)
     audit_event(
         db,
         ACTION_REGISTER,
@@ -160,7 +197,10 @@ def register(payload: RegisterRequest, response: Response, db: Session = Depends
         organization_id=org.id,
         details={"email": user.email},
     )
-    return user
+    read = UserRead.model_validate(user)
+    if settings.ALLOW_DEV_DEFAULTS:
+        read.verification_token = verify_token
+    return read
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -183,7 +223,7 @@ def login(payload: LoginRequest, request: Request, response: Response, db: Sessi
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
     if not user.is_active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Inactive user")
-    token = _issue_session(response, db, user)
+    token = _issue_session(response, db, user, request=request)
     clear_login_failures(request, payload.email)
     audit_event(
         db,
@@ -233,6 +273,7 @@ async def refresh(request: Request, response: Response, db: Session = Depends(ge
         user,
         refresh_token=rotated.token,
         csrf_token=request.cookies.get(settings.CSRF_COOKIE),
+        request=request,
     )
     audit_event(
         db,
@@ -245,13 +286,12 @@ async def refresh(request: Request, response: Response, db: Session = Depends(ge
     return TokenResponse(access_token=token)
 
 
-# NOTE (SEC-011): No password-change endpoint exists yet; session revocation on
-# logout kills refresh sessions only. Access JWTs remain valid until expiry.
 @router.post("/logout", dependencies=[Depends(csrf_protect)])
 async def logout(request: Request, response: Response, db: Session = Depends(get_db)):
-    """Revoke all refresh sessions of the token owner and clear auth cookies.
+    """Revoke all refresh sessions and tracked browser sessions; clear cookies.
 
-    The short-lived access JWT remains valid until expiry; refresh is dead.
+    Access JWTs are stateless and stay valid until expiry; revocation kills
+    refresh and the server-side session rows (SEC-011).
     """
     raw = request.cookies.get(settings.REFRESH_TOKEN_COOKIE)
     if not raw:
@@ -262,11 +302,160 @@ async def logout(request: Request, response: Response, db: Session = Depends(get
         except Exception:
             raw = None
     revoked = refresh_store.revoke_user_sessions_for_token(db, raw) if raw else 0
+    tracked = 0
+    if raw:
+        row = db.execute(
+            select(refresh_store.refresh_tokens).where(
+                refresh_store.refresh_tokens.c.token_hash == hash_refresh_token(raw)
+            )
+        ).mappings().first()
+        if row is not None:
+            tracked = key_service.revoke_all_sessions(db, row["user_id"])
     clear_auth_cookies(response)
-    audit_event(db, ACTION_LOGOUT, details={"revoked_sessions": revoked}, request=request)
-    return {"status": "ok", "revoked_sessions": revoked}
+    audit_event(
+        db,
+        ACTION_LOGOUT,
+        details={"revoked_sessions": revoked, "revoked_tracked_sessions": tracked},
+        request=request,
+    )
+    return {"status": "ok", "revoked_sessions": revoked + tracked}
 
 
 @router.get("/me", response_model=UserRead)
 def me(current_user=Depends(get_current_user)):
     return current_user
+
+
+# ---------------------------------------------------------------------------
+# Email verification / password reset (SEC-013, SEC-011)
+# Tokens are hashed at rest, single-use and expiring. No token, email address
+# or account existence is ever logged.
+# ---------------------------------------------------------------------------
+@router.post("/verify-email")
+def verify_email(payload: VerifyEmailRequest, db: Session = Depends(get_db)):
+    user_id = key_service.consume_auth_token(
+        db, payload.token, key_service.TOKEN_VERIFY_EMAIL
+    )
+    if user_id is None:
+        raise HTTPException(status_code=400, detail="Invalid or expired verification token")
+    user = db.get(User, user_id)
+    if user is None or not user.is_active:
+        raise HTTPException(status_code=400, detail="Invalid or expired verification token")
+    if not key_service.set_verified(db, user_id, True):
+        raise HTTPException(status_code=503, detail="Verification storage unavailable")
+    db.refresh(user)
+    audit_event(
+        db,
+        "auth.verify_email",
+        user_id=user_id,
+        organization_id=user.organization_id,
+        details={"verified": True},
+    )
+    return {"status": "ok", "verified": True}
+
+
+@router.post("/request-password-reset")
+def request_password_reset(
+    payload: PasswordResetRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    """Always return the same 200 response - never enumerate accounts."""
+    check_rate_limit(f"reset_request:{client_ip(request)}")
+    user = db.query(User).filter(User.email == payload.email).first()
+    dev_token = None
+    if user is not None and user.is_active:
+        raw = key_service.issue_auth_token(db, user.id, key_service.TOKEN_RESET_PASSWORD)
+        if settings.ALLOW_DEV_DEFAULTS:
+            dev_token = raw
+        audit_event(
+            db,
+            "auth.password_reset_requested",
+            user_id=user.id,
+            organization_id=user.organization_id,
+            details={"kind": "reset_password"},
+        )
+    # Log only the fact of the request - never the token, email or link.
+    logger.warning("password reset requested")
+    return {
+        "status": "ok",
+        "message": "If the account exists, a reset link has been sent",
+        "dev_token": dev_token,
+    }
+
+
+@router.post("/reset-password")
+def reset_password(
+    payload: ResetPasswordRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    user_id = key_service.consume_auth_token(
+        db, payload.token, key_service.TOKEN_RESET_PASSWORD
+    )
+    if user_id is None:
+        raise HTTPException(status_code=400, detail="Invalid or expired reset token")
+    user = db.get(User, user_id)
+    if user is None or not user.is_active:
+        raise HTTPException(status_code=400, detail="Invalid or expired reset token")
+    user.hashed_password = hash_password(payload.new_password)
+    db.commit()
+    refresh_revoked = refresh_store.revoke_all_for_user(db, user_id)
+    sessions_revoked = key_service.revoke_all_sessions(db, user_id)
+    audit_event(
+        db,
+        "auth.password_reset",
+        user_id=user_id,
+        organization_id=user.organization_id,
+        details={"revoked_refresh": refresh_revoked, "revoked_sessions": sessions_revoked},
+        request=request,
+    )
+    return {
+        "status": "ok",
+        "revoked_refresh": refresh_revoked,
+        "revoked_sessions": sessions_revoked,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Server-side session management
+# ---------------------------------------------------------------------------
+@router.get("/sessions", response_model=list[SessionRead])
+def list_sessions(user=Depends(get_current_user), db: Session = Depends(get_db)):
+    return key_service.list_sessions(db, getattr(user, "id"))
+
+
+@router.post("/sessions/revoke-all", dependencies=[Depends(csrf_protect)])
+def revoke_all_sessions(user=Depends(get_current_user), db: Session = Depends(get_db)):
+    refresh_revoked = refresh_store.revoke_all_for_user(db, getattr(user, "id"))
+    sessions_revoked = key_service.revoke_all_sessions(db, getattr(user, "id"))
+    audit_event(
+        db,
+        ACTION_LOGOUT,
+        user_id=getattr(user, "id"),
+        organization_id=getattr(user, "organization_id", None),
+        details={"scope": "all", "revoked_sessions": refresh_revoked + sessions_revoked},
+    )
+    return {
+        "status": "ok",
+        "revoked_refresh": refresh_revoked,
+        "revoked_sessions": sessions_revoked,
+    }
+
+
+@router.delete("/sessions/{session_id}", dependencies=[Depends(csrf_protect)])
+def revoke_session(
+    session_id: int,
+    user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not key_service.revoke_session(db, session_id, user_id=getattr(user, "id")):
+        raise HTTPException(status_code=404, detail="Session not found")
+    audit_event(
+        db,
+        ACTION_LOGOUT,
+        user_id=getattr(user, "id"),
+        organization_id=getattr(user, "organization_id", None),
+        details={"scope": "one", "session_id": session_id},
+    )
+    return {"status": "ok", "revoked": True}

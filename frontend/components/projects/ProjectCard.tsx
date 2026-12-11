@@ -138,6 +138,8 @@ export default function ProjectCard({
   if (view === "list") {
     return (
       <div
+        data-testid="project-card"
+        data-project-name={project.name}
         className="flex items-center gap-3 px-4 py-3 rounded-[10px] border border-[var(--border)] bg-[var(--panel)] hover:bg-[var(--hover)] cursor-pointer"
         onClick={open}
       >
@@ -160,6 +162,8 @@ export default function ProjectCard({
   if (type === "Research") {
     return (
       <div
+        data-testid="project-card"
+        data-project-name={project.name}
         className="flex flex-col gap-3 p-4 rounded-[10px] border border-[var(--border)] bg-[var(--panel)] hover:bg-[var(--hover)] cursor-pointer"
         onClick={open}
       >
@@ -188,6 +192,8 @@ export default function ProjectCard({
   if (type === "Writing") {
     return (
       <div
+        data-testid="project-card"
+        data-project-name={project.name}
         className="flex flex-col gap-3 p-4 rounded-[10px] border border-[var(--border)] bg-[var(--panel)] hover:bg-[var(--hover)] cursor-pointer"
         onClick={open}
       >
@@ -214,6 +220,8 @@ export default function ProjectCard({
   if (type === "Coding") {
     return (
       <div
+        data-testid="project-card"
+        data-project-name={project.name}
         className="flex flex-col gap-3 p-4 rounded-[10px] border border-[var(--border)] bg-[var(--panel)] hover:bg-[var(--hover)] cursor-pointer"
         onClick={open}
       >
@@ -239,6 +247,8 @@ export default function ProjectCard({
   if (type === "Data analysis" || type === "Design") {
     return (
       <div
+        data-testid="project-card"
+        data-project-name={project.name}
         className="flex flex-col gap-3 p-4 rounded-[10px] border border-[var(--border)] bg-[var(--panel)] hover:bg-[var(--hover)] cursor-pointer"
         onClick={open}
       >
@@ -264,6 +274,8 @@ export default function ProjectCard({
   if (type === "General") {
     return (
       <div
+        data-testid="project-card"
+        data-project-name={project.name}
         className="flex flex-col gap-3 p-4 rounded-[10px] border border-[var(--border)] bg-[var(--panel)] hover:bg-[var(--hover)] cursor-pointer"
         onClick={open}
       >
@@ -288,6 +300,8 @@ export default function ProjectCard({
   // Website / Application card with thumbnail
   return (
     <div
+      data-testid="project-card"
+      data-project-name={project.name}
       className="flex flex-col rounded-[10px] border border-[var(--border)] bg-[var(--panel)] overflow-hidden hover:bg-[var(--hover)] cursor-pointer"
       onClick={open}
     >

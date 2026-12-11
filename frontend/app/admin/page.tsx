@@ -10,7 +10,15 @@ import Input from "@/components/ui/Input";
 import EmptyState from "@/components/ui/EmptyState";
 import Badge from "@/components/ui/Badge";
 import Dialog from "@/components/ui/Dialog";
-import type { Entitlement, Model, Provider, Execution } from "@/lib/types";
+import type {
+  Entitlement,
+  MetricsSnapshot,
+  Model,
+  Provider,
+  Execution,
+  ProviderMetric,
+  TraceSpan,
+} from "@/lib/types";
 
 type AuditEvent = {
   id: number;
@@ -50,6 +58,7 @@ const TABS = [
   "Models",
   "Executions",
   "Benchmarks",
+  "Observability",
   "Usage & budgets",
   "Audit",
   "Flags",
@@ -82,12 +91,23 @@ function fmtBool(v: unknown): string {
 }
 
 function fmtDate(v?: string | null): string {
-  if (!v) return "â€”";
+  if (!v) return "—";
   try {
     return new Date(v).toLocaleString();
   } catch {
     return String(v);
   }
+}
+
+function percentile(values: number[], fraction: number): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const index = Math.min(sorted.length - 1, Math.ceil(fraction * sorted.length) - 1);
+  return sorted[Math.max(0, index)];
+}
+
+function fmtMs(value: number | null): string {
+  return value === null ? "—" : `${value.toFixed(1)} ms`;
 }
 
 export default function AdminPage() {
@@ -107,6 +127,9 @@ export default function AdminPage() {
   const [orgs, setOrgs] = useState<any[]>([]);
   const [routingPolicies, setRoutingPolicies] = useState<any[]>([]);
   const [executions, setExecutions] = useState<Execution[]>([]);
+  const [traces, setTraces] = useState<TraceSpan[]>([]);
+  const [providerMetrics, setProviderMetrics] = useState<Record<string, ProviderMetric>>({});
+  const [metrics, setMetrics] = useState<MetricsSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [forbidden, setForbidden] = useState(false);
   const [dialogMsg, setDialogMsg] = useState<string | null>(null);
@@ -147,6 +170,33 @@ export default function AdminPage() {
     setOrgs(await safe(() => api.get<any[]>("/admin/orgs"), []));
     setRoutingPolicies(await safe(() => api.get<any[]>("/admin/routing-policies"), []));
     setExecutions(await safe(() => api.get<Execution[]>("/executions"), []));
+    setTraces(
+      await safe(
+        () =>
+          api
+            .get<{ traces?: TraceSpan[] }>("/metrics/traces?limit=200")
+            .then((r) => (Array.isArray(r?.traces) ? r.traces : [])),
+        []
+      )
+    );
+    setProviderMetrics(
+      await safe(
+        () =>
+          api
+            .get<{ providers?: Record<string, ProviderMetric> }>("/metrics/providers")
+            .then((r) => (r?.providers && typeof r.providers === "object" ? r.providers : {})),
+        {}
+      )
+    );
+    setMetrics(
+      await safe(
+        () =>
+          api.get<MetricsSnapshot>("/metrics").then((m) =>
+            m && typeof m === "object" && !Array.isArray(m) ? m : null
+          ),
+        null
+      )
+    );
     const oid = user?.organization_id ?? null;
     setOrgId(oid);
     if (oid) {
@@ -165,8 +215,9 @@ export default function AdminPage() {
       if (!user.is_admin) setForbidden(true);
       load();
     }
+    // Depend on the id only: recreated user objects must not retrigger loads.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user]);
+  }, [user?.id]);
 
   const createProvider = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -482,6 +533,105 @@ export default function AdminPage() {
                         <td className="py-2">{r.error ? `Error: ${r.error}` : r.output ? String(r.output).slice(0, 60) : "â€”"}</td>
                       </tr>
                     ))}
+                  </tbody>
+                </table>
+              )}
+            </Card>
+          </div>
+        )}
+
+        {activeTab === "Observability" && (
+          <div className="space-y-4">
+            <div className="flex items-center gap-2 flex-wrap text-xs">
+              <span className="text-[var(--muted)]">Storage backend:</span>
+              <Badge variant={metrics?.storage?.ok ? "success" : "muted"}>
+                {metrics?.storage?.backend || "unknown"}
+              </Badge>
+              {metrics?.storage?.detail && (
+                <span className="text-[var(--muted)]">{metrics.storage.detail}</span>
+              )}
+              <span className="text-[var(--muted)] ml-3">Rate-limit backend:</span>
+              <Badge variant="accent">{metrics?.ratelimit_backend || "unknown"}</Badge>
+            </div>
+
+            <Card>
+              <h2 className="font-semibold mb-2">Traces</h2>
+              <p className="text-xs text-[var(--muted)] mb-2">
+                Recent spans from the in-memory buffer. Attributes are redacted server-side; no
+                prompts or secrets are shown.
+              </p>
+              {traces.length === 0 ? (
+                <EmptyState
+                  title="No traces recorded"
+                  description="Traces appear here after instrumented work runs."
+                />
+              ) : (
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-[var(--muted)] border-b border-[var(--border)]">
+                      <th className="py-2">Kind</th><th className="py-2">Name</th>
+                      <th className="py-2">Duration</th><th className="py-2">Status</th>
+                      <th className="py-2">Time</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {traces.map((t, i) => (
+                      <tr key={t.trace_id || i} className="border-b border-[var(--border)]">
+                        <td className="py-2">{t.kind || "span"}</td>
+                        <td className="py-2">{t.name}</td>
+                        <td className="py-2">{fmtMs(t.duration_ms ?? null)}</td>
+                        <td className="py-2">
+                          <Badge variant={String(t.status).toLowerCase() === "ok" ? "success" : "danger"}>
+                            {t.status || "unknown"}
+                          </Badge>
+                        </td>
+                        <td className="py-2">
+                          {t.started ? fmtDate(new Date(t.started * 1000).toISOString()) : "—"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </Card>
+
+            <Card>
+              <h2 className="font-semibold mb-2">Provider metrics</h2>
+              <p className="text-xs text-[var(--muted)] mb-2">
+                Latency percentiles are computed from recent trace durations; request and failure
+                counts come from the provider metrics endpoint.
+              </p>
+              {Object.keys(providerMetrics).length === 0 ? (
+                <EmptyState
+                  title="No provider metrics"
+                  description="Provider calls appear here after a routed execution."
+                />
+              ) : (
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-[var(--muted)] border-b border-[var(--border)]">
+                      <th className="py-2">Provider</th><th className="py-2">p50</th>
+                      <th className="py-2">p95</th><th className="py-2">Avg (server)</th>
+                      <th className="py-2">Requests</th><th className="py-2">Failures</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {Object.entries(providerMetrics).map(([name, p]) => {
+                      const durations = traces
+                        .filter((t) => String((t.attrs || {}).provider || "") === name)
+                        .map((t) => Number(t.duration_ms ?? 0))
+                        .filter((n) => Number.isFinite(n));
+                      return (
+                        <tr key={name} className="border-b border-[var(--border)]">
+                          <td className="py-2">{name}</td>
+                          <td className="py-2">{fmtMs(percentile(durations, 0.5))}</td>
+                          <td className="py-2">{fmtMs(percentile(durations, 0.95))}</td>
+                          <td className="py-2">{fmtMs(p.avg_latency_ms ?? null)}</td>
+                          <td className="py-2">{p.requests ?? p.count ?? 0}</td>
+                          <td className="py-2">{p.failures ?? p.errors ?? 0}</td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               )}

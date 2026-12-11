@@ -76,6 +76,9 @@ export async function* streamSSE(
     const { done, value } = await reader.read();
     if (done) break;
     buffer += decoder.decode(value, { stream: true });
+    // Normalize CRLF so both "\n\n" and "\r\n\r\n" frame separators work
+    // (sse-starlette emits CRLF frames).
+    buffer = buffer.replace(/\r\n/g, "\n");
     const parts = buffer.split("\n\n");
     buffer = parts.pop() || "";
     for (const part of parts) {
