@@ -157,6 +157,38 @@ _PLAIN_LANGUAGE_RE = re.compile(
     r"\b(plain language|non-technical|simple language|general audience|audience\s*[:=]\s*general)\b",
     re.I,
 )
+# --- substantive / requirement patterns ------------------------------------ #
+_TARGET_AUDIENCE_RE = re.compile(
+    r"(?:target_audience|audience)\s*[:=]\s*([A-Za-z][\w -]{0,30})", re.I
+)
+_MUST_INCLUDE_RE = re.compile(
+    r"(?:must_include|include_keywords|required_keywords)\s*[:=]\s*([A-Za-z0-9 ,|;-]+)",
+    re.I,
+)
+_MUST_EXCLUDE_RE = re.compile(
+    r"(?:must_exclude|exclude_keywords|forbidden_keywords)\s*[:=]\s*([A-Za-z0-9 ,|;-]+)",
+    re.I,
+)
+_MIN_WORDS_RE = re.compile(
+    r"(?:min_words|minimum words)\s*[:=]\s*(\d+)\s*(?:words?)?"
+    r"|(?:at least|no fewer than)\s+(\d+)\s*words?",
+    re.I,
+)
+_RATIO_RE = re.compile(
+    r"\bratio\s+(\d+(?:\.\d+)?)\s*(?::|to)\s*(\d+(?:\.\d+)?)"
+    r"\s*(?:is|=|equals)\s*(\d+(?:\.\d+)?)",
+    re.I,
+)
+_PERCENT_CHANGE_RE = re.compile(
+    r"\bfrom\s+(\d+(?:\.\d+)?)\s+to\s+(\d+(?:\.\d+)?)"
+    r"\s*(?:,?\s*(?:an?|by|of|is|was|=|equals))*\s*"
+    r"(-?\d+(?:\.\d+)?)\s*%\s*(increase|decrease|change)?",
+    re.I,
+)
+_NETWORK_OFF_RE = re.compile(
+    r"\b(?:offline|no network|network (?:is )?(?:off|disabled)|without network)\b", re.I
+)
+_NETWORK_UNVERIFIED_MARKER = "network verification disabled"
 _JARGON_WORDS = {
     "leverage", "synergy", "paradigm", "utilize", "facilitate", "methodology",
     "operationalize", "heterogeneous", "idempotency", "middleware", "heuristic",
@@ -165,17 +197,34 @@ _JARGON_WORDS = {
 }
 _OBJECTIVE_KIND_CHECKS = {
     "software_python_compile", "software_json_parse", "software_html_structure",
-    "software_file_exists", "software_tests_pass", "research_citations",
-    "research_no_self_reference", "numeric_arithmetic", "numeric_totals",
-    "numeric_units",
+    "software_file_exists", "software_tests_pass", "software_declared_files",
+    "software_compileall", "software_tests_executed",
+    "research_citations", "research_sources_verified", "research_references",
+    "research_no_self_reference", "research_fabricated_sources",
+    "research_network_unverified",
+    "numeric_arithmetic", "numeric_totals", "numeric_ratios",
+    "numeric_percent_changes", "numeric_units", "numeric_currency_mix",
 }
 _SUBJECTIVE_KIND_CHECKS = {
     "research_unsupported_claims", "research_contradictions", "writing_tone",
     # Writing instruction/quality checks are subjective: they can fail a
     # deliverable but cannot by themselves raise it to VERIFIED.
-    "writing_max_words", "writing_sections", "writing_completeness",
-    "deliverable_kind",
+    "writing_max_words", "writing_min_words", "writing_sections",
+    "writing_must_include", "writing_must_exclude", "writing_jargon_cap",
+    "writing_completeness", "deliverable_kind",
 }
+# A VERIFIED classification requires at least one *substantive* pass: a real
+# network-verified citation, executed tests, compile-all, declared artifact
+# checks, or independently recomputed numbers.  Formatting-only checks (JSON
+# shape, HTML balance, word counts, tone) can never raise a result to VERIFIED.
+_SUBSTANTIVE_CHECKS = frozenset({
+    "structured_output", "code_compiles", "tests_pass", "file_exists",
+    "software_python_compile", "software_file_exists", "software_declared_files",
+    "software_compileall", "software_tests_executed",
+    "research_citations", "research_sources_verified", "research_references",
+    "numeric_arithmetic", "numeric_totals", "numeric_ratios",
+    "numeric_percent_changes",
+})
 
 
 # --------------------------------------------------------------------------- #
@@ -601,6 +650,104 @@ def deliverable_kind(
     return canonical or "unknown"
 
 
+def _verification_config(
+    criteria: str, metadata: Mapping[str, Any], source_checker: Any = None
+) -> tuple[str, Any]:
+    """Resolve ``(mode, checker)`` for source verification.
+
+    Modes: ``online`` (fetch and verify URLs), ``offline`` (explicit no-network
+    mode -> UNVERIFIED, never a pass) and ``legacy`` (structural check only,
+    kept for backwards compatibility).  Supplying a checker implies online.
+    """
+    meta = metadata if isinstance(metadata, Mapping) else {}
+    checker = source_checker if source_checker is not None else meta.get("source_checker")
+    mode: Any = meta.get("verification_mode") or meta.get("source_verification")
+    if mode is None:
+        if checker is not None:
+            mode = "online"
+        elif meta.get("no_network") is True or meta.get("network") is False:
+            mode = "offline"
+        elif _NETWORK_OFF_RE.search(criteria or ""):
+            mode = "offline"
+        else:
+            mode = "legacy"
+    mode = str(mode).strip().lower()
+    if mode in ("off", "none", "disabled", "false", "no"):
+        mode = "offline"
+    elif mode in ("on", "true", "live", "real", "fetch"):
+        mode = "online"
+    return mode, checker
+
+
+def _declared_files(task_output: Any, metadata: Mapping[str, Any]) -> list[str]:
+    """Artifact paths declared as ``metadata.files`` (or output.metadata.files)."""
+    found: list[str] = []
+
+    def collect(source: Any) -> None:
+        if not isinstance(source, Mapping):
+            return
+        raw = source.get("files")
+        if isinstance(raw, (list, tuple, set)):
+            found.extend(str(item).strip() for item in raw if str(item).strip())
+        elif isinstance(raw, str):
+            found.extend(part.strip() for part in re.split(r"[,;\n]", raw) if part.strip())
+
+    collect(metadata)
+    if isinstance(task_output, Mapping):
+        collect(task_output.get("metadata"))
+        if "files" in task_output:
+            collect(task_output)
+    else:
+        collect(getattr(task_output, "metadata", None))
+    unique: list[str] = []
+    for item in found:
+        if item not in unique:
+            unique.append(item)
+    return unique[:12]  # bounded
+
+
+def _sandbox_enabled(metadata: Mapping[str, Any]) -> bool:
+    """Whether build/test execution is allowed (never enabled implicitly)."""
+    meta = metadata if isinstance(metadata, Mapping) else {}
+    for key in ("sandbox", "run_sandbox", "execute_build"):
+        if key in meta:
+            return bool(meta[key])
+    try:
+        from .tools_registry import code_exec_flag_enabled
+
+        return bool(code_exec_flag_enabled())
+    except Exception:  # pragma: no cover - direct-file import
+        return os.getenv("CODE_EXEC_ENABLED", "").strip().lower() in (
+            "1", "true", "yes", "on",
+        )
+
+
+def _run_sandboxed_checked(
+    workspace_root: str | Path, argv: Sequence[str], timeout_s: float
+) -> dict[str, Any]:
+    """Run a bounded command in the workspace sandbox; never raises."""
+    try:
+        from .sandbox import ExecutionPolicy, run_sandboxed
+    except ImportError:  # pragma: no cover - direct-file import
+        from sandbox import ExecutionPolicy, run_sandboxed  # type: ignore
+    root = Path(workspace_root)
+    policy = ExecutionPolicy(
+        storage_root=root,
+        workdir=root,
+        timeout_s=max(0.1, min(float(timeout_s), 30.0)),
+    )
+    try:
+        return run_sandboxed(list(argv), policy)
+    except Exception as exc:  # SandboxViolation and friends -> honest failure
+        return {
+            "ok": False,
+            "exit_code": None,
+            "timed_out": False,
+            "stdout": "",
+            "stderr": f"sandbox refused execution: {exc}",
+        }
+
+
 def _number(value: Any) -> float:
     return float(str(value).replace(",", ""))
 
@@ -658,12 +805,18 @@ def _compile_python_blocks(text: str) -> list[str]:
 def _software_checks(
     text: str, criteria: str, metadata: Mapping[str, Any],
     workspace_root: str | Path | None, timeout_s: float,
+    task_output: Any = None,
 ) -> list[CheckEvidence]:
     rows: list[CheckEvidence] = []
     compile_failures = _compile_python_blocks(text)
-    if not _extract_python_code(text) and _SOFTWARE_CODE_RE.search(criteria):
+    has_code = bool(_extract_python_code(text))
+    if not has_code and _SOFTWARE_CODE_RE.search(criteria):
         compile_failures = ["software_python_compile: no Python code found in output"]
-    rows.append(_evidence("software_python_compile", not compile_failures, compile_failures))
+    # A compile check with no code to compile is self-reported, not objective.
+    rows.append(_evidence(
+        "software_python_compile", not compile_failures, compile_failures,
+        source="deterministic" if has_code else "self",
+    ))
 
     if _JSON_RE.search(criteria) or re.match(r"\s*[{[]", text):
         candidate = text.strip()
@@ -689,15 +842,76 @@ def _software_checks(
         rows.append(_evidence("software_html_structure", not html_failures, html_failures))
 
     file_failures = check_file_exists(text, criteria, workspace_root)
-    rows.append(_evidence("software_file_exists", not file_failures, file_failures))
+    declared_now = _declared_files(task_output, metadata)
+    has_paths = bool(
+        _FILE_RE.search(criteria)
+        or re.search(
+            r"\b(file_exists|must (?:create|write|save)|expected file|artifact path)\b",
+            criteria, re.I,
+        )
+        or declared_now
+    )
+    rows.append(_evidence(
+        "software_file_exists", not file_failures, file_failures,
+        source="deterministic" if has_paths else "self",
+    ))
 
     if _TEST_RE.search(criteria):
         test_failures = check_tests_pass(text, criteria, timeout_s=timeout_s)
         rows.append(_evidence("software_tests_pass", not test_failures, test_failures))
+
+    # Declared artifacts must really exist and be non-empty.  When nothing is
+    # declared we deliberately emit no row: absence is not evidence of a pass.
+    declared = _declared_files(task_output, metadata)
+    if declared:
+        base = Path(workspace_root) if workspace_root else Path.cwd()
+        file_failures: list[str] = []
+        for raw in declared:
+            path = Path(raw)
+            if not path.is_absolute():
+                path = base / path
+            if not path.is_file():
+                file_failures.append(f"software_declared_files: missing artifact {raw!r}")
+            elif path.stat().st_size == 0:
+                file_failures.append(f"software_declared_files: empty artifact {raw!r}")
+        rows.append(_evidence("software_declared_files", not file_failures, file_failures))
+
+    # Real build/test execution in the workspace, gated by the sandbox flag.
+    # When execution is disabled we emit no row at all (honest None) rather than
+    # claiming a pass that never happened.
+    if workspace_root and _sandbox_enabled(metadata):
+        compile_run = _run_sandboxed_checked(
+            workspace_root, [sys.executable, "-m", "compileall", "-q", "."], timeout_s
+        )
+        rows.append(_evidence(
+            "software_compileall", bool(compile_run.get("ok")),
+            [] if compile_run.get("ok") else [
+                "software_compileall: " + str(compile_run.get("stderr") or "compileall failed")[:300]
+            ],
+        ))
+        test_run = _run_sandboxed_checked(
+            workspace_root, [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"],
+            timeout_s,
+        )
+        no_tests = (
+            test_run.get("exit_code") == 5
+            or "no tests ran" in str(test_run.get("stdout") or "")
+        )
+        if not no_tests:  # no suite -> no evidence, not a false failure
+            rows.append(_evidence(
+                "software_tests_executed", bool(test_run.get("ok")),
+                [] if test_run.get("ok") else [
+                    "software_tests_executed: "
+                    + str(test_run.get("stderr") or "test suite failed")[:300]
+                ],
+            ))
     return rows
 
 
-def _research_checks(text: str, criteria: str, metadata: Mapping[str, Any]) -> list[CheckEvidence]:
+def _research_checks(
+    text: str, criteria: str, metadata: Mapping[str, Any],
+    source_checker: Any = None,
+) -> list[CheckEvidence]:
     rows: list[CheckEvidence] = []
     required = bool(
         metadata.get("require_citations")
@@ -752,6 +966,88 @@ def _research_checks(text: str, criteria: str, metadata: Mapping[str, Any]) -> l
     rows.append(
         _evidence("research_contradictions", not conflicts, conflicts, source="self")
     )
+
+    # Substantive source verification.  Only an actually observed HTTP response
+    # counts as a reachable citation; string-shape citations never do.
+    mode, checker = _verification_config(criteria, metadata, source_checker)
+    if required and mode == "offline":
+        rows.append(CheckEvidence(
+            check="research_network_unverified",
+            source="deterministic",
+            passed=True,
+            reasons=[
+                f"research_sources_verified: {_NETWORK_UNVERIFIED_MARKER}; "
+                f"{distinct} citation(s) present but not resolved"
+            ],
+        ))
+    elif required and mode == "legacy":
+        # Backwards-compatible structural mode: never claim reachability that
+        # was not actually observed.
+        rows.append(CheckEvidence(
+            check="research_sources_verified",
+            source="self",
+            passed=True,
+            reasons=[
+                "research_sources_verified: reachability not checked "
+                "(no source checker configured); structural citations only"
+            ],
+        ))
+    elif required and mode == "online":
+        try:
+            from .verification_sources import detect_fabricated, verify_citations
+        except ImportError:  # pragma: no cover - direct-file import
+            from verification_sources import detect_fabricated, verify_citations  # type: ignore
+        verdicts = verify_citations(text, checker=checker)
+        url_verdicts = [v for v in verdicts if v.get("url")]
+        reachable = [v for v in url_verdicts if v.get("reachable")]
+        failures: list[str] = []
+        if not reachable:
+            detail = "; ".join(
+                f"{v.get('url')}: {v.get('error') or v.get('status')}"
+                for v in url_verdicts[:3]
+            )
+            failures.append(
+                f"research_sources_verified: 0/{len(url_verdicts)} URLs reachable"
+                + (f" ({detail})" if detail else "")
+            )
+        rows.append(CheckEvidence(
+            check="research_sources_verified",
+            source="deterministic",
+            passed=not failures,
+            reasons=failures or [
+                f"research_sources_verified: {len(reachable)}/{len(url_verdicts)} "
+                "URL(s) reachable (actual HTTP responses observed)"
+            ],
+        ))
+
+        # [n] markers must resolve to a numbered reference-list entry.
+        ref_failures: list[str] = []
+        if refs:
+            numbered = {
+                match.group(1)
+                for match in re.finditer(
+                    r"(?m)^\s*\[(\d{1,3})\]\s*\S", text
+                )
+            }
+            missing_refs = sorted(refs - numbered)
+            if missing_refs:
+                ref_failures.append(
+                    "research_references: citation marker(s) "
+                    + ", ".join(f"[{ref}]" for ref in missing_refs)
+                    + " have no reference-list entry"
+                )
+        rows.append(_evidence("research_references", not ref_failures, ref_failures))
+
+        fabricated = detect_fabricated(
+            [{"raw": v.get("raw"), "url": v.get("url"), "ref": v.get("ref")} for v in verdicts],
+            verdicts,
+            text,
+        )
+        rows.append(_evidence(
+            "research_fabricated_sources", not fabricated,
+            [f"research_fabricated_sources: {item}" for item in fabricated],
+            source="self",
+        ))
     return rows
 
 
@@ -782,6 +1078,38 @@ def _numeric_checks(text: str, criteria: str, metadata: Mapping[str, Any]) -> li
                     f"numeric_arithmetic: stated {stated}, expected {round(actual, 6)}"
                 )
     rows.append(_evidence("numeric_arithmetic", not arithmetic_failures, arithmetic_failures))
+
+    # Independent ratio recomputation (a:b stated as a decimal fraction).
+    ratio_failures: list[str] = []
+    for match in _RATIO_RE.finditer(text):
+        left, right, stated = (_number(part) for part in match.groups())
+        if right == 0:
+            continue
+        actual = left / right
+        if abs(actual - stated) > max(0.01, abs(stated) * 0.01):
+            ratio_failures.append(
+                f"numeric_ratios: {match.group(1)}:{match.group(2)} is "
+                f"{round(actual, 6)}, not {match.group(3)}"
+            )
+    rows.append(_evidence("numeric_ratios", not ratio_failures, ratio_failures))
+
+    # Independent percentage-change recomputation (increase/decrease from A to B).
+    percent_failures: list[str] = []
+    for match in _PERCENT_CHANGE_RE.finditer(text):
+        before, after, stated, kind = match.groups()
+        before_n, after_n, stated_n = _number(before), _number(after), _number(stated)
+        if before_n == 0:
+            continue
+        change = (after_n - before_n) / before_n * 100.0
+        expected = -abs(change) if (kind or "").lower() == "decrease" else change
+        if abs(expected - stated_n) > max(0.01, abs(stated_n) * 0.01):
+            percent_failures.append(
+                f"numeric_percent_changes: from {before} to {after} is "
+                f"{round(expected, 6)}%, not {stated}%"
+            )
+    rows.append(_evidence(
+        "numeric_percent_changes", not percent_failures, percent_failures
+    ))
 
     total_match = _TOTAL_RE.search(text)
     parts_match = _PARTS_RE.search(text)
@@ -814,6 +1142,13 @@ def _numeric_checks(text: str, criteria: str, metadata: Mapping[str, Any]) -> li
                 f"numeric_units: mixed {family} units {sorted(used)} without conversion"
             )
     rows.append(_evidence("numeric_units", not units_failures, units_failures))
+
+    # Dedicated currency-mix signal so a currency error is independently
+    # attributable even when the broader units check also fires.
+    currency_failures = [
+        reason for reason in units_failures if "mixed currencies" in reason
+    ]
+    rows.append(_evidence("numeric_currency_mix", not currency_failures, currency_failures))
     return rows
 
 
@@ -834,6 +1169,57 @@ def _writing_checks(text: str, criteria: str, metadata: Mapping[str, Any]) -> li
         rows.append(_evidence("writing_max_words", not failures, failures, source="self"))
     else:
         rows.append(_evidence("writing_max_words", True, ["no max_words instruction"], source="self"))
+
+    min_match = _MIN_WORDS_RE.search(criteria)
+    min_limit = int(min_match.group(1) or min_match.group(2)) if min_match else None
+    if metadata.get("min_words") is not None:
+        try:
+            min_limit = int(metadata["min_words"])
+        except (TypeError, ValueError):
+            pass
+    if min_limit is not None:
+        failures = [] if len(words) >= min_limit else [
+            f"writing_min_words: {len(words)} words below minimum of {min_limit}"
+        ]
+        rows.append(_evidence("writing_min_words", not failures, failures, source="self"))
+
+    include_match = _MUST_INCLUDE_RE.search(criteria)
+    include_raw = (
+        include_match.group(1) if include_match else None
+    ) or metadata.get("must_include")
+    includes: list[str] = []
+    if isinstance(include_raw, str):
+        includes = [p.strip() for p in re.split(r"[,|;]", include_raw) if p.strip()][:10]
+    elif isinstance(include_raw, (list, tuple, set)):
+        includes = [str(p).strip() for p in include_raw if str(p).strip()][:10]
+    if includes:
+        missing = [
+            term for term in includes
+            if not re.search(rf"\b{re.escape(term)}\b", text, re.I)
+        ]
+        failures = [
+            f"writing_must_include: required term {term!r} missing" for term in missing
+        ]
+        rows.append(_evidence("writing_must_include", not failures, failures, source="self"))
+
+    exclude_match = _MUST_EXCLUDE_RE.search(criteria)
+    exclude_raw = (
+        exclude_match.group(1) if exclude_match else None
+    ) or metadata.get("must_exclude")
+    excludes: list[str] = []
+    if isinstance(exclude_raw, str):
+        excludes = [p.strip() for p in re.split(r"[,|;]", exclude_raw) if p.strip()][:10]
+    elif isinstance(exclude_raw, (list, tuple, set)):
+        excludes = [str(p).strip() for p in exclude_raw if str(p).strip()][:10]
+    if excludes:
+        present = [
+            term for term in excludes
+            if re.search(rf"\b{re.escape(term)}\b", text, re.I)
+        ]
+        failures = [
+            f"writing_must_exclude: forbidden term {term!r} present" for term in present
+        ]
+        rows.append(_evidence("writing_must_exclude", not failures, failures, source="self"))
 
     section_failures: list[str] = []
     section_match = _REQUIRED_SECTIONS_RE.search(criteria)
@@ -865,6 +1251,28 @@ def _writing_checks(text: str, criteria: str, metadata: Mapping[str, Any]) -> li
             f"writing_tone: jargon ratio {ratio:.2f} exceeds 0.10 for plain language"
         ]
         rows.append(_evidence("writing_tone", not failures, failures, source="self"))
+
+    audience_match = _TARGET_AUDIENCE_RE.search(criteria)
+    audience = (
+        audience_match.group(1).strip().lower()
+        if audience_match
+        else str(
+            metadata.get("target_audience") or metadata.get("audience") or ""
+        ).lower()
+    )
+    if audience and words:
+        general = plain_language or any(
+            token in audience
+            for token in ("general", "plain", "non-technical", "lay", "public")
+        )
+        cap = 0.10 if general else 0.25
+        jargon = sum(1 for word in words if word.lower() in _JARGON_WORDS)
+        ratio = jargon / len(words)
+        failures = [] if ratio <= cap else [
+            f"writing_jargon_cap: jargon ratio {ratio:.2f} exceeds {cap:.2f} "
+            f"for target audience {audience!r}"
+        ]
+        rows.append(_evidence("writing_jargon_cap", not failures, failures, source="self"))
     return rows
 
 
@@ -875,6 +1283,7 @@ def deliverable_checks(
     metadata: Any = None,
     workspace_root: str | Path | None = None,
     timeout_s: float = 10.0,
+    source_checker: Any = None,
 ) -> list[CheckEvidence]:
     """Run the checks appropriate for the declared deliverable kind."""
     kind = deliverable_kind(acceptance_criteria, metadata)
@@ -884,9 +1293,11 @@ def deliverable_checks(
     criteria = criteria_text(acceptance_criteria)
     meta = _criteria_metadata(acceptance_criteria, metadata)
     if kind == "software":
-        return _software_checks(text, criteria, meta, workspace_root, timeout_s)
+        return _software_checks(
+            text, criteria, meta, workspace_root, timeout_s, task_output
+        )
     if kind == "research":
-        return _research_checks(text, criteria, meta)
+        return _research_checks(text, criteria, meta, source_checker)
     if kind == "numeric":
         return _numeric_checks(text, criteria, meta)
     if kind == "writing":
@@ -956,6 +1367,7 @@ def classify_result(
     metadata: Any = None,
     workspace_root: str | Path | None = None,
     timeout_s: float = 10.0,
+    source_checker: Any = None,
 ) -> VerifiedResult:
     """Classify an output using deterministic evidence only.
 
@@ -972,8 +1384,12 @@ def classify_result(
     kind_evidence = deliverable_checks(
         task_output, acceptance_criteria, metadata=metadata,
         workspace_root=workspace_root, timeout_s=timeout_s,
+        source_checker=source_checker,
     )
     kind_names = {row.check for row in kind_evidence}
+    offline_requested = any(
+        row.check == "research_network_unverified" for row in kind_evidence
+    )
     checks = {str(name): [str(r) for r in (reasons or [])] for name, reasons in (
         check_results or {}
     ).items()}
@@ -986,19 +1402,27 @@ def classify_result(
             "deliverable_completeness": check_deliverable_completeness(task_output, criteria),
         }
     for row in kind_evidence:
-        checks.setdefault(row.check, list(row.reasons))
+        # Passing rows carry informational reasons (counts, modes); those must
+        # never be treated as failures.  Explicit offline mode is handled in
+        # the status ladder below, not as a hard check failure.
+        if row.check == "research_network_unverified":
+            continue
+        checks.setdefault(row.check, list(row.reasons) if not row.passed else [])
     failures = [reason for reasons in checks.values() for reason in reasons]
 
     objective_names = [
         name for name in _objective_checks_applicable(criteria, task_output)
-        if name in checks and not checks[name]
+        if name in checks and not checks[name] and name in _SUBSTANTIVE_CHECKS
     ]
+    # Only substantive deterministic passes can build the verification ladder;
+    # formatting/subjective checks can fail a deliverable but never certify one.
     objective_names.extend(
         row.check for row in kind_evidence
         if row.source == "deterministic" and row.passed and row.check in checks
-        and not checks[row.check]
+        and not checks[row.check] and row.check in _SUBSTANTIVE_CHECKS
     )
     objective_names = list(dict.fromkeys(objective_names))
+    substantive_names = list(objective_names)
     self_passed = bool(checks.get("deliverable_completeness") == []) and task_output is not None
     is_open_ended = not objective_names if open_ended is None else bool(open_ended)
     malformed = any(marker in reason for reason in failures for marker in _MALFORMED_MARKERS)
@@ -1027,13 +1451,23 @@ def classify_result(
         reasons = list(failures) if failures else ["malformed or empty output"]
         if not reasons:
             reasons = ["malformed or empty output"]
+    elif offline_requested:
+        # Explicit no-network mode is never a pass: report honestly why the
+        # citation claim could not be verified.
+        status = VerificationStatus.UNVERIFIED
+        reasons = [
+            f"research_sources_verified: {_NETWORK_UNVERIFIED_MARKER}; "
+            "citations present but no HTTP source was checked"
+        ]
     elif kind == "unknown":
         # Unknown deliverables get no deterministic verification.
         status = VerificationStatus.PARTIALLY_VERIFIED
         reasons = ["unknown deliverable kind: capped at PARTIALLY_VERIFIED"]
-    elif objective_names:
+    elif substantive_names:
         status = VerificationStatus.VERIFIED
-        reasons = [f"objective deterministic checks passed: {', '.join(objective_names)}"]
+        reasons = [
+            f"substantive deterministic checks passed: {', '.join(substantive_names)}"
+        ]
     elif is_open_ended:
         # Self-review alone is capped: open-ended output cannot be VERIFIED.
         status = VerificationStatus.PARTIALLY_VERIFIED
@@ -1046,8 +1480,11 @@ def classify_result(
         status=status,
         reasons=reasons,
         evidence=evidence,
-        deterministic_signals=len(objective_names) + (1 if self_passed else 0),
-        objective_signals=len(objective_names),
+        deterministic_signals=(
+            (len(substantive_names) if not offline_requested else 0)
+            + (1 if self_passed else 0)
+        ),
+        objective_signals=(0 if offline_requested else len(substantive_names)),
         open_ended=is_open_ended,
         malformed=malformed,
     )
@@ -1071,6 +1508,7 @@ class QualityValidator:
         workspace_root: str | Path | None = None,
         attempt: int = 0,
         metadata: Any = None,
+        source_checker: Any = None,
     ) -> ValidationResult:
         """Validate ``task_output`` against ``acceptance_criteria``.
 
@@ -1097,18 +1535,29 @@ class QualityValidator:
             task_output, criteria
         )
         kind = deliverable_kind(acceptance_criteria, metadata)
+        meta_map = metadata if isinstance(metadata, Mapping) else {}
+        checker = source_checker if source_checker is not None else meta_map.get("source_checker")
+        mode, _ = _verification_config(criteria, meta_map, checker)
         kind_evidence = deliverable_checks(
             task_output, acceptance_criteria, metadata=metadata,
             workspace_root=workspace_root, timeout_s=timeout_s,
+            source_checker=checker,
         )
         for row in kind_evidence:
-            checks.setdefault(row.check, list(row.reasons))
+            if row.check == "research_network_unverified":
+                continue  # explicit offline mode -> UNVERIFIED, not a failure
+            checks.setdefault(row.check, list(row.reasons) if not row.passed else [])
         notes = review_stub(task_output, criteria)
+        offline_requested = any(
+            row.check == "research_network_unverified" for row in kind_evidence
+        )
 
         for failures_for_check in checks.values():
             failures.extend(failures_for_check)
 
-        passed = not failures
+        # Explicit no-network mode is not a pass: the verification claim is
+        # unresolved even though no hard check failed.
+        passed = not failures and not offline_requested
         if passed:
             action: Action = "retry"  # informational; loop stops because passed=True
         elif attempts >= 2:
@@ -1121,6 +1570,7 @@ class QualityValidator:
         verification = classify_result(
             task_output, criteria, check_results=checks, metadata=metadata,
             workspace_root=workspace_root, timeout_s=timeout_s,
+            source_checker=checker,
         )
         report = ValidationReport(
             passed=passed,
@@ -1131,6 +1581,7 @@ class QualityValidator:
                 "checks_run": sorted(checks),
                 "check_results": checks,
                 "deliverable_kind": kind,
+                "source_verification_mode": mode,
                 "kind_evidence": [row.model_dump(mode="json") for row in kind_evidence],
                 "review_notes": notes,
                 "attempt": attempts,

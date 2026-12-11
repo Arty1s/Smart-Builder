@@ -109,6 +109,8 @@ for _mod, _name in (
     ("app.api.webhooks", "webhooks_router"),
     ("app.api.keys", "keys_router"),
     ("app.api.v1", "v1_router"),
+    ("app.api.deliverables", "deliverables_router"),
+    ("app.api.ws", "ws_router"),
 ):
     try:
         _module = __import__(_mod, fromlist=["router"])

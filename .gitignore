@@ -42,3 +42,6 @@ backups/
 e2e-results/
 test-results/
 playwright-report/
+
+# runtime artifacts
+backend/scripts/acceptance_report.json

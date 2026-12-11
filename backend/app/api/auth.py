@@ -65,6 +65,7 @@ from app.schemas.auth import (
     VerifyEmailRequest,
 )
 from app.services import api_keys as key_service
+from app.services import email as email_service
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 logger = logging.getLogger("app.api.auth")
@@ -190,6 +191,14 @@ def register(
     # Verification is non-blocking: the account can log in immediately. The
     # raw token is only returned in dev mode; it is never logged.
     verify_token = key_service.issue_auth_token(db, user.id, key_service.TOKEN_VERIFY_EMAIL)
+    try:
+        email_service.send(
+            to=user.email,
+            subject="Verify your email",
+            body=f"Your verification token: {verify_token}",
+        )
+    except Exception:
+        pass
     audit_event(
         db,
         ACTION_REGISTER,
@@ -368,6 +377,14 @@ def request_password_reset(
         raw = key_service.issue_auth_token(db, user.id, key_service.TOKEN_RESET_PASSWORD)
         if settings.ALLOW_DEV_DEFAULTS:
             dev_token = raw
+        try:
+            email_service.send(
+                to=user.email,
+                subject="Password reset",
+                body=f"Your reset token: {raw}",
+            )
+        except Exception:
+            pass
         audit_event(
             db,
             "auth.password_reset_requested",
