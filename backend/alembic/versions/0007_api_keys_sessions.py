@@ -66,7 +66,7 @@ def upgrade() -> None:
             sa.Column("key_prefix", sa.String(12), nullable=False),
             sa.Column("key_hash", sa.String(64), nullable=False),
             sa.Column("scopes", sa.JSON(), nullable=False, server_default=sa.text("'[\"read\", \"execute\"]'")),
-            sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.text("1")),
+            sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.true()),
             sa.Column("last_used_at", sa.DateTime(timezone=True), nullable=True),
             sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
             sa.Column("revoked_at", sa.DateTime(timezone=True), nullable=True),
@@ -125,7 +125,7 @@ def upgrade() -> None:
                     "is_verified",
                     sa.Boolean(),
                     nullable=False,
-                    server_default=sa.text("0"),
+                    server_default=sa.false(),
                 )
             )
 

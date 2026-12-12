@@ -34,12 +34,12 @@ def upgrade() -> None:
     if not _has_column("projects", "is_favorite"):
         op.add_column(
             "projects",
-            sa.Column("is_favorite", sa.Boolean(), nullable=False, server_default=sa.text("0")),
+            sa.Column("is_favorite", sa.Boolean(), nullable=False, server_default=sa.false()),
         )
     if not _has_column("projects", "is_archived"):
         op.add_column(
             "projects",
-            sa.Column("is_archived", sa.Boolean(), nullable=False, server_default=sa.text("0")),
+            sa.Column("is_archived", sa.Boolean(), nullable=False, server_default=sa.false()),
         )
     if not _has_column("projects", "icon"):
         op.add_column("projects", sa.Column("icon", sa.String(64), nullable=True))
