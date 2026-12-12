@@ -65,10 +65,18 @@ def _vector_available() -> bool:
 def upgrade() -> None:
     bind = op.get_bind()
     if bind.dialect.name == "postgresql":
-        try:
-            op.execute("CREATE EXTENSION IF NOT EXISTS vector")
-        except Exception:
-            pass
+        # Only attempt the extension when the server ships it (the stock
+        # postgres image does not). A failed DDL statement would abort the
+        # whole PostgreSQL transaction, so run it inside a savepoint.
+        available = bind.execute(
+            sa.text("SELECT 1 FROM pg_available_extensions WHERE name = 'vector'")
+        ).fetchone()
+        if available is not None:
+            try:
+                with bind.begin_nested():
+                    bind.execute(sa.text("CREATE EXTENSION IF NOT EXISTS vector"))
+            except Exception:
+                pass
     if not _has_table("memory_chunks"):
         return
     cols = _columns("memory_chunks")

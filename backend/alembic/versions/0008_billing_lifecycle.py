@@ -61,7 +61,7 @@ def upgrade() -> None:
         op.create_table(
             "invoices",
             sa.Column("id", sa.Integer(), primary_key=True, autoincrement=True),
-            sa.Column("organization_id", sa.Integer(), nullable=True, index=True),
+            sa.Column("organization_id", sa.Integer(), nullable=True),
             sa.Column("user_id", sa.Integer(), nullable=True),
             sa.Column("period_start", sa.DateTime(timezone=True), nullable=True),
             sa.Column("period_end", sa.DateTime(timezone=True), nullable=True),
@@ -91,7 +91,7 @@ def upgrade() -> None:
         if not _has_column("subscriptions", "cancel_at_period_end"):
             op.add_column(
                 "subscriptions",
-                sa.Column("cancel_at_period_end", sa.Boolean(), nullable=False, server_default=sa.text("0")),
+                sa.Column("cancel_at_period_end", sa.Boolean(), nullable=False, server_default=sa.false()),
             )
         if not _has_column("subscriptions", "status"):
             op.add_column(
