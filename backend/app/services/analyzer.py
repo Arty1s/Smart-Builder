@@ -56,6 +56,12 @@ class EntitlementTier(str, Enum):
 # Constants
 # --------------------------------------------------------------------------- #
 
+#: Version of the deterministic analyzer heuristics.  Bumped whenever the
+#: lexicons, signals, or scoring above change; consumed as part of the
+#: semantic-classifier cache key so stale cached profiles cannot survive a
+#: heuristic upgrade.
+ANALYZER_VERSION = "1.0.0"
+
 #: The 12 benchmark categories (owned by the benchmark service) plus the two
 #: conversational fallbacks.  Kept here as the canonical vocabulary so that the
 #: analyzer, planner and router agree without importing each other's modules.
@@ -1188,11 +1194,64 @@ class TaskAnalyzer:
         prompt: str,
         context: dict[str, Any] | None = None,
         cheap_model_hook: Callable[[str, dict], Any] | None = None,
+        analysis_hook: Callable[[Any, str], Any] | None = None,
     ) -> TaskProfile:
-        """Deterministic end-to-end profiling: analyze then build a TaskProfile."""
-        return task_profile_from_analysis(
+        """Deterministic end-to-end profiling: analyze then build a TaskProfile.
+
+        ``analysis_hook`` is an optional post-pass ``(profile, prompt) ->
+        dict`` callable (see :mod:`app.services.semantic_classifier`): it
+        receives the deterministic profile plus the raw prompt and may return
+        an override dict with a subset of profile fields, applied
+        conservatively (additive capabilities, complexity rises by at most 1,
+        deterministic primary domain retained).  Hook failures are ignored.
+        ``None`` (default) leaves behavior byte-for-byte unchanged.
+        """
+        profile = task_profile_from_analysis(
             self.analyze(prompt, context, cheap_model_hook=cheap_model_hook)
         )
+        if analysis_hook is None:
+            return profile
+        try:
+            override = analysis_hook(profile, prompt)
+        except Exception:
+            return profile
+        if isinstance(override, str):
+            override = {"primary_domain": override}
+        if not isinstance(override, Mapping):
+            return profile
+        try:
+            try:
+                from .semantic_classifier import (  # type: ignore
+                    merge_semantic_override,
+                    semantic_cost_of,
+                )
+            except ImportError:
+                from semantic_classifier import (  # type: ignore
+                    merge_semantic_override,
+                    semantic_cost_of,
+                )
+            merged = merge_semantic_override(profile, override)
+        except Exception:
+            return profile
+        extra_cost = 0.0
+        try:
+            extra_cost = float(semantic_cost_of(override))
+        except Exception:
+            extra_cost = 0.0
+        if merged is not profile and (
+            merged.classification_source == "hybrid" or extra_cost > 0.0
+        ):
+            total = round(max(0.0, profile.classification_cost_usd) + max(0.0, extra_cost), 6)
+            try:
+                merged = merged.model_copy(
+                    update={
+                        "classification_source": "hybrid",
+                        "classification_cost_usd": total,
+                    }
+                )
+            except Exception:
+                return profile
+        return merged
 
 
 def _classification_usage(hint: Mapping[str, Any]) -> tuple[int, float]:

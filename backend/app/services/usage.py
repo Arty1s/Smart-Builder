@@ -934,10 +934,42 @@ def _value_str(value: Any) -> str:
     return str(raw or "").strip().lower()
 
 
+# ---------------------------------------------------------------------------
+# Atomic budget-guard hooks (thin delegation; existing behaviour untouched)
+# ---------------------------------------------------------------------------
+
+
+def reserve(db: Any, *, org_id: Any, user_id: Any, amount_usd: Any, execution_id: Any, ttl_s: int = 900) -> Any:
+    """Reserve via the atomic guard. See ``budget_guard.reserve``."""
+    try:
+        from .budget_guard import reserve as _reserve
+    except ImportError:  # pragma: no cover - direct-file import
+        from budget_guard import reserve as _reserve  # type: ignore
+    return _reserve(
+        db,
+        org_id=org_id,
+        user_id=user_id,
+        amount_usd=amount_usd,
+        execution_id=execution_id,
+        ttl_s=ttl_s,
+    )
+
+
+def reconcile(db: Any, reservation_id: Any, actual_usd: Any) -> dict:
+    """Reconcile via the atomic guard. See ``budget_guard.reconcile``."""
+    try:
+        from .budget_guard import reconcile as _reconcile
+    except ImportError:  # pragma: no cover - direct-file import
+        from budget_guard import reconcile as _reconcile  # type: ignore
+    return _reconcile(db, reservation_id, actual_usd)
+
+
 __all__ = [
     "QuotaExceeded",
     "UsageError",
     "UsageTracker",
     "InMemoryUsageStore",
     "SQLAlchemyUsageStore",
+    "reserve",
+    "reconcile",
 ]

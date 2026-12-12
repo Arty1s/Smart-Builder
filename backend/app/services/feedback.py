@@ -9,13 +9,29 @@ the migration, so both paths agree.
 Provider errors are never counted as model quality failures: they are excluded
 from ``success_rate``/``decayed_success`` and tracked separately as
 ``availability`` (and ``provider_error_rate``).
+
+Bias controls (Phase 2, P0.8)
+-----------------------------
+* ``success_rate`` is reported together with a Wilson 95% interval so a small
+  sample is not treated as a precise point estimate.
+* Complexity strata are stored *inside the existing ``domain`` column* using
+  the convention ``"<domain>@<complexity>"`` where complexity is one of
+  ``simple``, ``medium``, ``complex``.  No Alembic revision is owned here, so
+  no new column is introduced.  :func:`parse_domain` splits the convention and
+  :func:`model_stats` accepts ``complexity=`` for stratified aggregates.
+* :func:`drift_flag` compares the most recent 20 quality observations with the
+  preceding 20 (each window needs n >= 10) and flags an absolute success-rate
+  delta > 0.15.
+* :func:`exploration_slots` returns at most one *already-authorized* low-traffic
+  model.  It performs no reservation, charge, or spend increase; the caller's
+  normal budget check still applies.
 """
 
 from __future__ import annotations
 
 import math
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Mapping, Sequence
 
 from sqlalchemy import Boolean, Column, DateTime, Float, Index, Integer, MetaData, String, Table, select
 
@@ -29,10 +45,22 @@ __all__ = [
     "record_outcome",
     "model_stats",
     "recompute_aggregates",
+    "parse_domain",
+    "wilson_interval",
+    "drift_flag",
+    "exploration_slots",
+    "COMPLEXITIES",
 ]
 
 HALF_LIFE_DAYS = 30.0
 CONFIDENCE_SAMPLES = 30
+#: Two-sided 95% normal quantile. Kept explicit so the interval is auditable.
+WILSON_Z = 1.959963984540054
+COMPLEXITIES: tuple[str, ...] = ("simple", "medium", "complex")
+DRIFT_WINDOW = 20
+DRIFT_MIN_N = 10
+DRIFT_DELTA = 0.15
+LOW_TRAFFIC_N = 10
 
 try:  # share Base.metadata so the normal create_all/drop_all lifecycle clears rows
     from ..models import Base as _Base
@@ -101,6 +129,47 @@ def _percentile(values: list[float], percent: float) -> float | None:
     return float(ordered[index])
 
 
+def parse_domain(domain: Any) -> tuple[str | None, str | None]:
+    """Split ``"<domain>@<complexity>"`` into ``(domain, complexity)``.
+
+    Unknown suffixes are kept as part of the domain so the convention is fully
+    backward compatible with the historical flat domain strings.
+    """
+    if domain is None:
+        return None, None
+    text = str(domain)
+    base, separator, suffix = text.rpartition("@")
+    if separator and suffix.strip().lower() in COMPLEXITIES:
+        return base, suffix.strip().lower()
+    return text, None
+
+
+def wilson_interval(
+    successes: int, n: int, *, z: float = WILSON_Z
+) -> tuple[float, float] | None:
+    """Two-sided Wilson score interval for a binomial success rate.
+
+    Returns ``None`` for an empty sample.  Known checks: (5/10) ->
+    (0.236593, 0.763407); (50/100) -> (0.403832, 0.596168).
+    """
+    count = int(n)
+    hits = int(successes)
+    if count <= 0:
+        return None
+    hits = max(0, min(count, hits))
+    proportion = hits / count
+    denominator = 1.0 + z * z / count
+    center = (proportion + z * z / (2.0 * count)) / denominator
+    half = (
+        z
+        / denominator
+        * math.sqrt(
+            proportion * (1.0 - proportion) / count + z * z / (4.0 * count * count)
+        )
+    )
+    return max(0.0, center - half), min(1.0, center + half)
+
+
 # --------------------------------------------------------------------------- #
 # Public API
 # --------------------------------------------------------------------------- #
@@ -118,14 +187,24 @@ def record_outcome(
     retries: int = 0,
     validation_status: str | None = None,
     provider_error: bool = False,
+    complexity: str | None = None,
 ) -> None:
-    """Append one observed outcome; the prior rows are never modified."""
+    """Append one observed outcome; the prior rows are never modified.
+
+    ``complexity`` (simple|medium|complex) is persisted as a ``domain`` suffix
+    -- ``"coding@complex"`` -- because this task owns no Alembic revision and
+    ``model_outcomes`` has no complexity column.  Unknown values are ignored.
+    """
     _ensure_table(db)
+    stored_domain = str(domain) if domain is not None else None
+    normalized_complexity = str(complexity).strip().lower() if complexity else None
+    if stored_domain is not None and normalized_complexity in COMPLEXITIES:
+        stored_domain = f"{stored_domain}@{normalized_complexity}"
     db.execute(
         model_outcomes.insert().values(
             model_id=_to_int(model_id),
             execution_id=_to_int(execution_id),
-            domain=str(domain) if domain is not None else None,
+            domain=stored_domain,
             success=bool(success),
             validation_status=validation_status,
             cost=_to_float(cost),
@@ -138,13 +217,34 @@ def record_outcome(
     db.commit()
 
 
-def model_stats(db: Any, model_id: int, domain: str | None = None) -> dict[str, Any]:
-    """Aggregate observed outcomes for one model (optionally one domain)."""
+def model_stats(
+    db: Any,
+    model_id: int,
+    domain: str | None = None,
+    complexity: str | None = None,
+) -> dict[str, Any]:
+    """Aggregate observed outcomes for one model, domain and/or complexity.
+
+    A ``domain`` filter matches all stored complexity strata of that domain;
+    ``complexity`` additionally restricts to one stratum.  This keeps the
+    historical exact-domain behaviour for rows stored without a suffix.
+    """
     _ensure_table(db)
     statement = select(model_outcomes).where(model_outcomes.c.model_id == _to_int(model_id))
-    if domain is not None:
-        statement = statement.where(model_outcomes.c.domain == str(domain))
-    rows = [dict(row) for row in db.execute(statement).mappings().all()]
+    raw_rows = [dict(row) for row in db.execute(statement).mappings().all()]
+
+    wanted_domain = str(domain) if domain is not None else None
+    wanted_complexity = str(complexity).strip().lower() if complexity is not None else None
+    if wanted_complexity is not None and wanted_complexity not in COMPLEXITIES:
+        wanted_complexity = None
+    rows: list[dict[str, Any]] = []
+    for row in raw_rows:
+        row_domain, row_complexity = parse_domain(row.get("domain"))
+        if wanted_domain is not None and row_domain != wanted_domain:
+            continue
+        if wanted_complexity is not None and row_complexity != wanted_complexity:
+            continue
+        rows.append(row)
     n_total = len(rows)
 
     provider_errors = sum(1 for row in rows if bool(row.get("provider_error")))
@@ -152,6 +252,7 @@ def model_stats(db: Any, model_id: int, domain: str | None = None) -> dict[str, 
     successes = sum(1 for row in quality_rows if bool(row.get("success")))
 
     success_rate = successes / len(quality_rows) if quality_rows else None
+    wilson_95 = wilson_interval(successes, len(quality_rows))
 
     now = datetime.now(timezone.utc)
     weight_sum = 0.0
@@ -189,6 +290,9 @@ def model_stats(db: Any, model_id: int, domain: str | None = None) -> dict[str, 
         "quality_n": len(quality_rows),
         "successes": successes,
         "success_rate": success_rate,
+        "wilson_95": wilson_95,
+        "success_rate_ci95_low": wilson_95[0] if wilson_95 else None,
+        "success_rate_ci95_high": wilson_95[1] if wilson_95 else None,
         "decayed_success": decayed_success,
         "p50_latency_ms": _percentile(latencies, 50),
         "p95_latency_ms": _percentile(latencies, 95),
@@ -200,6 +304,117 @@ def model_stats(db: Any, model_id: int, domain: str | None = None) -> dict[str, 
         "availability": (n_total - provider_errors) / n_total if n_total else None,
         "provider_error_rate": provider_errors / n_total if n_total else None,
     }
+
+
+def _ordered_quality_rows(
+    db: Any, model_id: int, domain: str | None = None
+) -> list[dict[str, Any]]:
+    """Quality rows (no provider errors) ordered by observation time then id."""
+    _ensure_table(db)
+    statement = select(model_outcomes).where(
+        model_outcomes.c.model_id == _to_int(model_id),
+        model_outcomes.c.provider_error == False,  # noqa: E712 - SQL comparison
+    )
+    rows = [dict(row) for row in db.execute(statement).mappings().all()]
+    earliest = datetime.min.replace(tzinfo=timezone.utc)
+    rows.sort(key=lambda row: (_aware(row.get("created_at")) or earliest, _to_int(row.get("id")) or 0))
+    if domain is not None:
+        wanted = str(domain)
+        rows = [row for row in rows if parse_domain(row.get("domain"))[0] == wanted]
+    return rows
+
+
+def drift_flag(
+    db: Any,
+    model_id: int,
+    domain: str | None = None,
+    *,
+    window: int = DRIFT_WINDOW,
+    min_n: int = DRIFT_MIN_N,
+    delta: float = DRIFT_DELTA,
+) -> bool:
+    """True when recent success differs from the prior window by > ``delta``.
+
+    Recent = newest ``window`` quality observations; prior = the ``window``
+    observations immediately before them.  Both windows need at least ``min_n``
+    rows, so a single lucky/failed task never trips the flag.
+    """
+    rows = _ordered_quality_rows(db, model_id, domain)
+    width = int(window)
+    recent = rows[-width:]
+    prior = rows[-2 * width : -width]
+    if len(recent) < int(min_n) or len(prior) < int(min_n):
+        return False
+    recent_rate = sum(1 for row in recent if bool(row.get("success"))) / len(recent)
+    prior_rate = sum(1 for row in prior if bool(row.get("success"))) / len(prior)
+    return abs(recent_rate - prior_rate) > float(delta) + 1e-9
+
+
+def _candidate_value(model: Any, names: Sequence[str]) -> Any:
+    if isinstance(model, Mapping):
+        for name in names:
+            if name in model:
+                return model[name]
+        extra = model.get("extra")
+        if isinstance(extra, Mapping):
+            for name in names:
+                if name in extra:
+                    return extra[name]
+        return None
+    for name in names:
+        if hasattr(model, name):
+            return getattr(model, name)
+    extra = getattr(model, "extra", None)
+    if isinstance(extra, Mapping):
+        for name in names:
+            if name in extra:
+                return extra[name]
+    return None
+
+
+def _traffic_n(model: Any) -> float | None:
+    stats = _candidate_value(model, ("stats",))
+    if isinstance(stats, Mapping):
+        return _to_float(stats.get("n"))
+    return None
+
+
+def exploration_slots(models: Any, budget: Any, epsilon: float = 0.1) -> list[Any]:
+    """Return at most one low-traffic model from the *already-authorized* list.
+
+    ``epsilon`` bounds exploration to a single slot (it never allocates a new
+    one).  ``budget`` is a ceiling on the candidate's own expected cost; a
+    candidate that does not fit is skipped.  This function has no side effects:
+    it does not reserve, charge, or increase spending in any way, and it never
+    introduces a model that the caller did not already authorize.
+    """
+    try:
+        rate = float(epsilon)
+    except (TypeError, ValueError):
+        return []
+    if rate <= 0.0:
+        return []
+    candidates: list[tuple[float, int, Any]] = []
+    for model in models or []:
+        n_samples = _traffic_n(model)
+        if n_samples is None or n_samples >= LOW_TRAFFIC_N:
+            continue
+        expected = _candidate_value(model, ("expected_cost", "avg_cost", "cost_usd"))
+        cost = _to_float(expected)
+        if cost is not None and budget is not None:
+            limit = _to_float(budget)
+            if limit is not None and cost > limit:
+                continue
+        model_id = _candidate_value(model, ("model_id", "id"))
+        try:
+            tie_break = int(model_id)
+        except (TypeError, ValueError):
+            tie_break = 0
+        candidates.append((n_samples, tie_break, model))
+    if not candidates:
+        return []
+    candidates.sort(key=lambda entry: (entry[0], entry[1]))
+    return [candidates[0][2]]
 
 
 def recompute_aggregates(db: Any, *, model_id: int | None = None) -> int:

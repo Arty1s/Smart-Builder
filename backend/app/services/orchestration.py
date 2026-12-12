@@ -271,6 +271,9 @@ class AgentRun:
     validation: Optional[dict] = None
     from_checkpoint: bool = False
     cost_usd: float = 0.0
+    # Additive token telemetry used by adaptive complexity detection.
+    input_tokens: int = 0
+    output_tokens: int = 0
     started_at: Optional[str] = None
     finished_at: Optional[str] = None
 
@@ -347,6 +350,11 @@ class OrchestrationContext:
     task_status: dict[str, dict] = field(default_factory=dict)
     pending_tasks: list[AgentTask] = field(default_factory=list)
     replan_count: int = 0
+    # Adaptive controller wiring (opt-in; ``adaptive=False`` preserves legacy
+    # behaviour exactly).
+    adaptive: bool = False
+    adaptive_controller: Optional[Any] = None
+    adaptive_lock: Optional[asyncio.Lock] = None
 
 
 # Legacy private name kept for callers that imported it; the public name is
@@ -425,6 +433,7 @@ class AgentOrchestrator:
         max_retries_cap: int = MAX_RETRIES_CAP,
         max_parallel: Optional[int] = None,
         config: Optional[Mapping[str, Any]] = None,
+        adaptive_controller: Optional[Any] = None,
     ) -> None:
         cfg = dict(config or {})
         self.chat_fn = chat_fn
@@ -472,6 +481,7 @@ class AgentOrchestrator:
         self.emit_errors: list[str] = []
         self._replans_by_task: dict[str, int] = {}
         self._revisions: list[dict] = []
+        self.adaptive_controller = cfg.get("adaptive_controller", adaptive_controller)
 
     def set_chat_fn(self, chat_fn: Callable[..., Any]) -> None:
         self.chat_fn = chat_fn
@@ -622,7 +632,7 @@ class AgentOrchestrator:
             checkpoints=dict(ctx_meta.get("checkpoints") or {}),
             deadline=time.monotonic() + self.max_duration_s,
             cancel_check=ctx_meta.get("cancel_check") or kwargs.get("cancel_check"),
-            cancel_event=ctx_meta.get("cancel_event"),
+            cancel_event=ctx_meta.get("cancel_event") or kwargs.get("cancel_event"),
             semaphore=asyncio.Semaphore(
                 max(1, min(self.max_parallel, agent_cap))
             ),
@@ -646,6 +656,25 @@ class AgentOrchestrator:
                 2, max(0, int(kwargs.get("max_escalations", self.max_escalations)))
             ),
         )
+        # Adaptive re-planning is opt-in. ``adaptive=False`` (the default)
+        # leaves the scheduler, events and revision caps untouched.
+        adaptive = bool(kwargs.get("adaptive", ctx_meta.get("adaptive", False)))
+        ctx.adaptive = adaptive
+        if adaptive:
+            controller = (
+                kwargs.get("adaptive_controller")
+                or ctx_meta.get("adaptive_controller")
+                or self.adaptive_controller
+            )
+            if controller is None:
+                from .adaptive_controller import AdaptiveController
+
+                controller = AdaptiveController(
+                    router=router or ctx_meta.get("router"),
+                    budget_remaining=max_cost,
+                )
+            ctx.adaptive_controller = controller
+            ctx.adaptive_lock = asyncio.Lock()
         # Restored checkpoints count as completed upstream work and are visible
         # to their declared dependents exactly like freshly produced outputs.
         for cp_task_id, checkpoint in ctx.checkpoints.items():
@@ -1014,6 +1043,7 @@ class AgentOrchestrator:
                         },
                     )
                     run.finished_at = datetime.now(timezone.utc).isoformat()
+                    await self._maybe_adapt(task, run, ctx, completed=True)
                     return run
 
                 reason = str(feedback or "validation failed")
@@ -1078,7 +1108,212 @@ class AgentOrchestrator:
             "task_failed",
             {"task_id": task.id, "state": run.state.value, "error": run.error},
         )
+        await self._maybe_adapt(task, run, ctx, completed=False)
         return run
+
+    # ------------------------------------------------------------------
+    # Adaptive controller hook (opt-in)
+    # ------------------------------------------------------------------
+
+    async def _maybe_adapt(
+        self, task: AgentTask, run: AgentRun, ctx: OrchestrationContext, *, completed: bool
+    ) -> None:
+        """Reassess the plan after a task outcome; apply bounded changes.
+
+        Everything here is a no-op unless ``adaptive=True`` was requested.
+        Cancellation is checked before *and* after the controller call, so a
+        cancelled run never mutates its plan.
+        """
+        if not ctx.adaptive or ctx.adaptive_controller is None:
+            return
+        if await self._cancelled(ctx):
+            return
+        controller = ctx.adaptive_controller
+        plan_tasks: list[dict] = []
+        current_view: dict[str, Any] = {}
+        for candidate in ctx.tasks:
+            data = candidate.to_dict()
+            status = str((ctx.task_status.get(candidate.id) or {}).get("status") or "QUEUED")
+            if candidate.id == task.id:
+                status = "COMPLETED" if completed else run.state.value
+                data["status"] = status
+                current_view = data
+            else:
+                data["status"] = status
+            plan_tasks.append(data)
+        if not current_view:
+            current_view = next(
+                (item for item in plan_tasks if item.get("id") == task.id), {}
+            )
+        plan = {
+            "tasks": plan_tasks,
+            "estimated_budget_usd": float(ctx.budget.get("max_cost_usd") or 0.0),
+            "plan_version": int(ctx.metadata.get("plan_version", 1) or 1),
+            "revisions": list(self._revisions),
+        }
+        validation = dict(run.validation or {})
+        observation = {
+            "error": run.error,
+            "validation": validation,
+            "output_tokens": run.output_tokens,
+            "estimated_output_tokens": int(
+                task.metadata.get("estimated_output_tokens", 0) or 0
+            ),
+            "needs_validation": bool(validation.get("valid") is False),
+            "health": ctx.metadata.get("provider_health"),
+        }
+        max_cost = ctx.budget.get("max_cost_usd")
+        remaining = (
+            max(0.0, float(max_cost) - ctx.spent_usd) if max_cost is not None else None
+        )
+        try:
+            revision = controller.reassess(
+                plan=plan,
+                task=current_view,
+                observation=observation,
+                remaining_budget=remaining,
+            )
+        except Exception as exc:
+            self._emit(
+                "adaptive_error",
+                {"task_id": task.id, "error": f"{type(exc).__name__}: {exc}"},
+            )
+            return
+        if await self._cancelled(ctx):
+            return
+        ctx.metadata["plan_version"] = int(plan.get("plan_version", 1) or 1)
+        changes = list(revision.get("changes") or [])
+        if not changes:
+            return
+        self._revisions.append(revision)
+        self._emit(
+            "plan_revision",
+            {
+                "task_id": task.id,
+                "revision": revision.get("revision"),
+                "reason": revision.get("reason"),
+                "changes": [change.get("type") for change in changes],
+                "requires_approval": bool(revision.get("requires_approval")),
+            },
+        )
+        lock = ctx.adaptive_lock
+        if lock is None:
+            await self._apply_adaptive_changes(task, ctx, plan_tasks, changes)
+            return
+        async with lock:
+            await self._apply_adaptive_changes(task, ctx, plan_tasks, changes)
+
+    async def _apply_adaptive_changes(
+        self,
+        task: AgentTask,
+        ctx: OrchestrationContext,
+        plan_tasks: list[dict[str, Any]],
+        changes: list[dict[str, Any]],
+    ) -> None:
+        by_id = {candidate.id: candidate for candidate in ctx.tasks}
+        status_by_id = {str(item.get("id")): str(item.get("status") or "") for item in plan_tasks}
+        terminal_states = {
+            "completed", "failed", "skipped", "cancelled", "canceled", "escalated"
+        }
+        # Reroutes/dep-updates may target any task that has not completed yet,
+        # not only tasks appended through ``ctx.pending_tasks``.
+        pending_ids = {
+            candidate.id
+            for candidate in ctx.tasks
+            if status_by_id.get(candidate.id, "").lower() not in terminal_states
+        } | {candidate.id for candidate in ctx.pending_tasks}
+        for change in changes:
+            if await self._cancelled(ctx):
+                return
+            kind = str(change.get("type") or "")
+            detail = change.get("detail") or {}
+            if kind == "add_task":
+                if len(ctx.tasks) + len(ctx.pending_tasks) >= self.max_agents:
+                    continue
+                template = dict(detail.get("task") or {})
+                template.pop("status", None)
+                if not template.get("id"):
+                    continue
+                if any(candidate.id == str(template["id"]) for candidate in ctx.tasks):
+                    continue
+                # Translate planner-style task fields to AgentTask field names.
+                agent_template = {
+                    "id": str(template["id"]),
+                    "role": template.get("agent_role") or template.get("role") or "worker",
+                    "task": template.get("description") or template.get("task") or "adaptive follow-up",
+                    "depends_on": template.get("dependencies")
+                    or template.get("depends_on")
+                    or [],
+                    "model_id": template.get("model_id"),
+                    "tools_allowed": template.get("tools_allowed") or [],
+                    "when": template.get("when"),
+                    "max_retries": template.get("max_retries", 1),
+                    "metadata": template.get("inputs") or {},
+                    "estimated_cost_usd": template.get("budget", 0.0),
+                }
+                added = AgentTask.coerce(agent_template)
+                added.depth = min(task.depth + 1, self.max_depth)
+                ctx.pending_tasks.append(added)
+                pending_ids.add(added.id)
+            elif kind == "drop_task":
+                target_id = str(detail.get("task_id") or "")
+                if status_by_id.get(target_id, "").lower() in (
+                    "completed", "failed", "skipped", "cancelled", "canceled", "escalated"
+                ):
+                    continue
+                if target_id in pending_ids:
+                    ctx.pending_tasks = [
+                        candidate for candidate in ctx.pending_tasks if candidate.id != target_id
+                    ]
+                    pending_ids.discard(target_id)
+                if target_id != task.id and any(c.id == target_id for c in ctx.tasks):
+                    ctx.tasks = [c for c in ctx.tasks if c.id != target_id]
+            elif kind == "update_deps":
+                target_id = str(detail.get("task_id") or "")
+                if target_id not in pending_ids:
+                    continue
+                target = by_id.get(target_id)
+                if target is None:
+                    target = next(
+                        (c for c in ctx.pending_tasks if c.id == target_id), None
+                    )
+                if target is None:
+                    continue
+                deps = [str(dep) for dep in (detail.get("dependencies") or [])]
+                target.depends_on = deps
+            elif kind == "reroute":
+                target_id = str(detail.get("task_id") or "")
+                if target_id not in pending_ids:
+                    continue
+                target = by_id.get(target_id) or next(
+                    (c for c in ctx.pending_tasks if c.id == target_id), None
+                )
+                if target is None:
+                    continue
+                model = str(detail.get("model_id") or "")
+                if not model:
+                    continue
+                target.model_id = model
+                self._emit(
+                    "task_reassigned",
+                    {
+                        "task_id": target_id,
+                        "model_id": model,
+                        "reason": detail.get("reason"),
+                        "source_task": task.id,
+                    },
+                )
+        revision = self._revisions[-1] if self._revisions else {}
+        if revision.get("requires_approval"):
+            self._emit(
+                "approval_required",
+                {
+                    "task_id": task.id,
+                    "revision": revision.get("revision"),
+                    "reason": revision.get("reason"),
+                    "changes": [change.get("type") for change in changes],
+                },
+            )
 
     def _transition(self, run: AgentRun, state: AgentState) -> None:
         if state not in VALID_TRANSITIONS.get(run.state, set()):
@@ -1644,6 +1879,8 @@ class AgentOrchestrator:
         ctx.spent_usd += cost
         ctx.total_tokens += int(input_tokens) + int(output_tokens)
         run.cost_usd += cost
+        run.input_tokens = int(input_tokens)
+        run.output_tokens = int(output_tokens)
         if self.usage is not None:
             try:
                 self.usage.record_usage(

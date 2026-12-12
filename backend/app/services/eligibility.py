@@ -13,10 +13,12 @@ from typing import Any, Iterable, Sequence
 
 try:  # package import (normal application path)
     from .model_profile import ModelProfile
+    from .budget_guard import UNKNOWN_PRICING_HARD_BUDGET, require_estimated_cost
 except ImportError:  # pragma: no cover - direct-file import in unit tests
     from model_profile import ModelProfile  # type: ignore
+    from budget_guard import UNKNOWN_PRICING_HARD_BUDGET, require_estimated_cost  # type: ignore
 
-__all__ = ["Rejection", "filter_eligible"]
+__all__ = ["Rejection", "filter_eligible", "UNKNOWN_PRICING_HARD_BUDGET"]
 
 #: Token assumptions mirror ``ranking``'s defaults; they are an explicit
 #: estimate for the cost floor, never a claim about a measured request.
@@ -83,8 +85,16 @@ def filter_eligible(
     allowed_model_ids: Iterable[int] | None = None,
     allowed_providers: Iterable[Any] | None = None,
     allow_statuses: Sequence[str] = ("active", "experimental", "degraded"),
+    hard_budget: bool = False,
 ) -> tuple[list[ModelProfile], list[Rejection]]:
-    """Partition ``profiles`` into eligible candidates and explicit rejections."""
+    """Partition ``profiles`` into eligible candidates and explicit rejections.
+
+    With ``hard_budget=True`` a model whose expected cost cannot be established
+    (either per-1M-token price missing) is excluded with the exact reason
+    ``"unknown pricing with hard budget"``.  The default ``False`` keeps the
+    historical behaviour: unknown pricing is allowed and flagged as an
+    assumption on ``profile.extra['assumptions']``.
+    """
     allowed_ids = set(allowed_model_ids) if allowed_model_ids is not None else None
     allowed_providers_set = set(allowed_providers) if allowed_providers is not None else None
     permitted_statuses = {str(status).lower() for status in allow_statuses}
@@ -142,11 +152,22 @@ def filter_eligible(
         if need_structured and not profile.supports_structured:
             reasons.append("structured output required")
 
-        if budget is not None:
-            estimate = _budget_estimate(profile)
+        # Unknown pricing is only fatal when the caller declared a hard budget.
+        # ``require_estimated_cost`` flags the assumption in the soft path, so
+        # the guard remains the single source of cost truth.
+        if budget is not None or hard_budget:
+            estimate = require_estimated_cost(
+                profile,
+                hard_budget=hard_budget,
+                tokens_in=ASSUMED_INPUT_TOKENS,
+                tokens_out=ASSUMED_OUTPUT_TOKENS,
+            )
             if estimate is None:
-                _flag_assumption(profile, BUDGET_ASSUMPTION)
-            elif float(budget) < estimate:
+                if hard_budget:
+                    reasons.append(UNKNOWN_PRICING_HARD_BUDGET)
+                else:
+                    _flag_assumption(profile, BUDGET_ASSUMPTION)
+            elif budget is not None and float(budget) < estimate:
                 reasons.append(
                     f"budget {_fmt_usd(float(budget))} < estimated minimum {_fmt_usd(estimate)}"
                 )

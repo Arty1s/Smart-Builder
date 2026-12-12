@@ -1,0 +1,420 @@
+{
+  "version": "1.0.0",
+  "cases": [
+    {
+      "id": "simple-translation",
+      "prompt": "Translate 'Good morning' to Spanish for a greeting card.",
+      "expected": {
+        "primary_domain": "translation",
+        "requires_validation": false,
+        "multilingual": false,
+        "ambiguity_expected": false
+      }
+    },
+    {
+      "id": "simple-math",
+      "prompt": "What is 12 * 8?",
+      "expected": {
+        "primary_domain": "math",
+        "requires_validation": false,
+        "multilingual": false,
+        "ambiguity_expected": false
+      }
+    },
+    {
+      "id": "simple-software",
+      "prompt": "Write a python function to sort a list of numbers.",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "requires_validation": false,
+        "multilingual": false,
+        "ambiguity_expected": false
+      }
+    },
+    {
+      "id": "simple-documents",
+      "prompt": "Summarize this quarterly report into key bullet points.",
+      "expected": {
+        "primary_domain": "documents",
+        "requires_validation": false,
+        "multilingual": false,
+        "ambiguity_expected": false
+      }
+    },
+    {
+      "id": "simple-media",
+      "prompt": "Describe this image in detail for alt text.",
+      "expected": {
+        "primary_domain": "media",
+        "requires_validation": false,
+        "multilingual": false,
+        "ambiguity_expected": false
+      }
+    },
+    {
+      "id": "simple-research",
+      "prompt": "What is photosynthesis? Explain it for a high school student.",
+      "expected": {
+        "primary_domain": "research",
+        "requires_validation": false,
+        "multilingual": false,
+        "ambiguity_expected": false
+      }
+    },
+    {
+      "id": "simple-creative",
+      "prompt": "Write a creative short story about a dragon knight in a fantasy kingdom with an epic quest.",
+      "expected": {
+        "primary_domain": "creative",
+        "min_complexity": 3,
+        "requires_validation": false,
+        "multilingual": false,
+        "ambiguity_expected": false
+      }
+    },
+    {
+      "id": "simple-copywriting",
+      "prompt": "Write a catchy tagline and slogan for our new coffee.",
+      "expected": {
+        "primary_domain": "copywriting",
+        "requires_validation": false,
+        "multilingual": false,
+        "ambiguity_expected": false
+      }
+    },
+    {
+      "id": "simple-marketing",
+      "prompt": "Boost our SEO and run ads to grow followers and engagement.",
+      "expected": {
+        "primary_domain": "marketing",
+        "requires_validation": false,
+        "multilingual": false,
+        "ambiguity_expected": false
+      }
+    },
+    {
+      "id": "simple-business",
+      "prompt": "Write a business plan for a SaaS startup with revenue projections and funding milestones.",
+      "expected": {
+        "primary_domain": "business",
+        "min_complexity": 4,
+        "requires_validation": false,
+        "multilingual": false,
+        "ambiguity_expected": false
+      }
+    },
+    {
+      "id": "ambig-fix-it",
+      "prompt": "Fix it somehow.",
+      "expected": {
+        "primary_domain": "debugging",
+        "ambiguity_expected": true,
+        "requires_validation": false,
+        "multilingual": false
+      }
+    },
+    {
+      "id": "ambig-that-thing",
+      "prompt": "Do that thing with the stuff soon.",
+      "expected": {
+        "primary_domain": "general",
+        "ambiguity_expected": true,
+        "requires_validation": false,
+        "multilingual": false
+      }
+    },
+    {
+      "id": "ambig-this-that",
+      "prompt": "Make it work with this and that by Friday.",
+      "expected": {
+        "primary_domain": "general",
+        "ambiguity_expected": true,
+        "requires_validation": false,
+        "multilingual": false
+      }
+    },
+    {
+      "id": "ambig-handle-this",
+      "prompt": "Handle this for me, you know what I mean.",
+      "expected": {
+        "primary_domain": "general",
+        "ambiguity_expected": true,
+        "requires_validation": false,
+        "multilingual": false
+      }
+    },
+    {
+      "id": "ambig-multi",
+      "prompt": "Fix it somehow and get that sales database report working with the new dashboard layout.",
+      "expected": {
+        "primary_domain": "multi",
+        "ambiguity_expected": true,
+        "requires_validation": false,
+        "multilingual": false
+      }
+    },
+    {
+      "id": "ambig-server-stuff",
+      "prompt": "Can you sort out the thing with the server stuff and whatever else is broken?",
+      "expected": {
+        "primary_domain": "software",
+        "ambiguity_expected": true,
+        "requires_validation": false,
+        "multilingual": false
+      }
+    },
+    {
+      "id": "multi-de-greeting",
+      "prompt": "Translate 'Guten Morgen' to Spanish for a greeting card. Antworte auf Deutsch, bitte schön.",
+      "expected": {
+        "primary_domain": "translation",
+        "multilingual": true,
+        "requires_validation": false,
+        "ambiguity_expected": false
+      }
+    },
+    {
+      "id": "multi-es-greeting",
+      "prompt": "Translate 'Buenos días' to English por favor, gracias amigo.",
+      "expected": {
+        "primary_domain": "translation",
+        "multilingual": true,
+        "requires_validation": false,
+        "ambiguity_expected": false
+      }
+    },
+    {
+      "id": "multi-cs-greeting",
+      "prompt": "Translate 'Dobré ráno' to English prosim, dekuji.",
+      "expected": {
+        "primary_domain": "translation",
+        "multilingual": true,
+        "requires_validation": false,
+        "ambiguity_expected": false
+      }
+    },
+    {
+      "id": "multi-fr-greeting",
+      "prompt": "Translate 'Bonjour' to German, s'il te plaît.",
+      "expected": {
+        "primary_domain": "translation",
+        "multilingual": true,
+        "requires_validation": false,
+        "ambiguity_expected": false
+      }
+    },
+    {
+      "id": "multi-de-report",
+      "prompt": "Fasse diesen Quartalsbericht zusammen: Umsatz, Kosten und Forecast für 2026.",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": true,
+        "requires_validation": false,
+        "ambiguity_expected": false
+      }
+    },
+    {
+      "id": "multi-es-data",
+      "prompt": "Analiza los datos de ventas y pronostica el próximo trimestre, por favor.",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": true,
+        "requires_validation": false,
+        "ambiguity_expected": false
+      }
+    },
+    {
+      "id": "multidom-data-code",
+      "prompt": "Write python code to analyze our sales data and forecast next quarter projections.",
+      "expected": {
+        "primary_domain": "data",
+        "min_complexity": 4,
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false
+      }
+    },
+    {
+      "id": "multidom-debug-data",
+      "prompt": "Debug and fix the python script that analyzes sales data from the database.",
+      "expected": {
+        "primary_domain": "multi",
+        "min_complexity": 3,
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false
+      }
+    },
+    {
+      "id": "multidom-copy-biz",
+      "prompt": "Draft a persuasive sales email for our B2B SaaS with pricing, ROI, and a call to action.",
+      "expected": {
+        "primary_domain": "multi",
+        "requires_validation": false,
+        "multilingual": false,
+        "ambiguity_expected": false
+      }
+    },
+    {
+      "id": "multidom-research-i18n",
+      "prompt": "Research the best translation approach for our Japanese documentation and build a prototype pipeline.",
+      "expected": {
+        "primary_domain": "translation",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false
+      }
+    },
+    {
+      "id": "multidom-db-compare",
+      "prompt": "Compare PostgreSQL versus MySQL and write the migration plan with rollback steps.",
+      "expected": {
+        "primary_domain": "business",
+        "min_complexity": 4,
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false
+      }
+    },
+    {
+      "id": "implicit-design-pop",
+      "prompt": "Make our dashboard pop with a modern dark theme and better layout.",
+      "expected": {
+        "primary_domain": "design",
+        "requires_validation": false,
+        "multilingual": false,
+        "ambiguity_expected": false
+      },
+      "notes": "Implicit requirement ('make it pop') resolves to concrete design lexicon hits."
+    },
+    {
+      "id": "implicit-pop-slogan",
+      "prompt": "Make it pop with a catchy slogan for our new SaaS launch campaign.",
+      "expected": {
+        "primary_domain": "multi",
+        "requires_validation": false,
+        "multilingual": false,
+        "ambiguity_expected": false
+      },
+      "notes": "Implicit design cue plus copywriting/marketing signals stay multi-domain."
+    },
+    {
+      "id": "complex-migration",
+      "prompt": "Research and compare PostgreSQL versus MySQL for a high-traffic SaaS backend with replication and failover, then write the migration plan with rollback steps and validation queries.",
+      "expected": {
+        "primary_domain": "business",
+        "min_complexity": 4,
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false
+      }
+    },
+    {
+      "id": "complex-design-brief",
+      "prompt": "Design a responsive mobile app dashboard with a dark theme, clean layout, user settings, login, search, notifications, offline mode, and analytics tracking with charts and weekly email summaries for managers.",
+      "expected": {
+        "primary_domain": "design",
+        "min_complexity": 4,
+        "requires_validation": false,
+        "multilingual": false,
+        "ambiguity_expected": false
+      }
+    },
+    {
+      "id": "complex-refactor",
+      "prompt": "Refactor this React component to use hooks and memoize the expensive list rendering path.",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 4,
+        "requires_validation": false,
+        "multilingual": false,
+        "ambiguity_expected": false
+      }
+    },
+    {
+      "id": "complex-stacktrace",
+      "prompt": "Analyze this stack trace: TypeError null pointer at line 42 in payment processing module, it crashes on startup.",
+      "expected": {
+        "primary_domain": "debugging",
+        "min_complexity": 3,
+        "requires_validation": false,
+        "multilingual": false,
+        "ambiguity_expected": false
+      }
+    },
+    {
+      "id": "valid-security-audit",
+      "prompt": "Audit this login code for SQL injection vulnerabilities before release.",
+      "expected": {
+        "primary_domain": "security",
+        "min_complexity": 3,
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false
+      }
+    },
+    {
+      "id": "valid-research",
+      "prompt": "What are the latest developments in quantum computing as of 2026? Cite recent sources.",
+      "expected": {
+        "primary_domain": "research",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false
+      }
+    },
+    {
+      "id": "valid-compliance",
+      "prompt": "Review this quarterly financial report for compliance risks before the board meeting.",
+      "expected": {
+        "primary_domain": "security",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false
+      }
+    },
+    {
+      "id": "x-extract-pdf",
+      "prompt": "Extract the invoice totals, dates, and vendor names from these PDFs into a table.",
+      "expected": {
+        "primary_domain": "documents",
+        "requires_validation": false,
+        "multilingual": false,
+        "ambiguity_expected": false
+      }
+    },
+    {
+      "id": "x-web-search",
+      "prompt": "Search the web for the current price of Bitcoin and fetch the top article.",
+      "expected": {
+        "primary_domain": "research",
+        "min_complexity": 3,
+        "requires_validation": false,
+        "multilingual": false,
+        "ambiguity_expected": false
+      }
+    },
+    {
+      "id": "x-json-schema-gap",
+      "prompt": "Generate a JSON schema for a user profile with exactly these fields: name, email, age.",
+      "expected": {
+        "primary_domain": "general",
+        "requires_validation": false,
+        "multilingual": false,
+        "ambiguity_expected": false
+      },
+      "notes": "Known gap: no domain lexicon covers bare structured-output requests; 'general' is the honest fallback."
+    },
+    {
+      "id": "x-chat-hi",
+      "prompt": "Hi",
+      "expected": {
+        "primary_domain": "general",
+        "requires_validation": false,
+        "multilingual": false,
+        "ambiguity_expected": false
+      }
+    }
+  ]
+}

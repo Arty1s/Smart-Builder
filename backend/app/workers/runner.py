@@ -1093,6 +1093,62 @@ def _default_mock_chat_fn(provider: Any, timeout_s: float):
     return chat_fn
 
 
+class _ApprovalAwareController:
+    """Delegating controller applying the call-time approval-cost threshold.
+
+    The frozen ``AdaptiveController`` stays untouched; this wrapper only
+    strengthens ``requires_approval`` when the configured percentage of the
+    worker's remaining reservation would be exceeded.
+    """
+
+    def __init__(self, inner: Any, *, budget_remaining: float | None) -> None:
+        self._inner = inner
+        self.budget_remaining = budget_remaining
+        self.last_revision: dict[str, Any] = {}
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._inner, name)
+
+    def reassess(
+        self,
+        *,
+        plan: Any,
+        task: Any,
+        observation: Any,
+        remaining_budget: float | None,
+    ) -> dict[str, Any]:
+        raw = self._inner.reassess(
+            plan=plan, task=task, observation=observation, remaining_budget=remaining_budget
+        )
+        revision = dict(raw) if isinstance(raw, Mapping) else {}
+        try:
+            from ..core.config import skept_require_approval_on_cost_increase_pct
+
+            pct = skept_require_approval_on_cost_increase_pct()
+            added = 0.0
+            for change in revision.get("changes") or []:
+                detail = change.get("detail") if isinstance(change, Mapping) else {}
+                detail = detail if isinstance(detail, Mapping) else {}
+                if change.get("type") == "add_task":
+                    template = detail.get("task") or {}
+                    if isinstance(template, Mapping):
+                        added += float(template.get("budget") or 0.0)
+            reference = float(
+                remaining_budget if remaining_budget is not None else (self.budget_remaining or 0.0)
+            )
+            if (
+                not revision.get("requires_approval")
+                and added > 0
+                and reference > 0
+                and added > (pct / 100.0) * reference
+            ):
+                revision["requires_approval"] = True
+        except Exception:
+            pass
+        self.last_revision = revision
+        return revision
+
+
 class ExecutionWorker:
     """Polls, claims, runs and checkpoints executions in-process."""
 
@@ -1109,6 +1165,7 @@ class ExecutionWorker:
         validator: Optional[Callable[..., Any]] = None,
         chat_fn: Optional[Callable[..., Any]] = None,
         provider: Optional[Any] = None,
+        adaptive_controller: Optional[Any] = None,
     ) -> None:
         if store is None and db_session_factory is None:
             raise WorkerError("Provide a store or a db_session_factory")
@@ -1121,6 +1178,9 @@ class ExecutionWorker:
         self.planner = planner
         self.router = router
         self.validator = validator
+        # Optional injected adaptive controller (tests/operators). When absent
+        # a bounded AdaptiveController is created per adaptive execution.
+        self.adaptive_controller = adaptive_controller
         self.provider = provider or MockProvider()
         self.chat_fn = chat_fn or _default_mock_chat_fn(
             self.provider, self.config.provider_timeout_s
@@ -1206,11 +1266,40 @@ class ExecutionWorker:
             )
         return ok
 
-    def _progress_handler(self, record: dict, cancel_event: asyncio.Event):
+    def _progress_handler(
+        self,
+        record: dict,
+        cancel_event: asyncio.Event,
+        adaptive_state: Optional[dict[str, Any]] = None,
+    ):
+        adaptive_state_ref = adaptive_state if adaptive_state is not None else {}
+
         def handler(event_type: str, payload: Any) -> None:
             execution_id = record.get("id")
             token = record.get("job_token")
+            # Preserve the legacy "agent:" event stream verbatim.
             self.store.add_event(execution_id, token, f"agent:{event_type}", payload)
+            # Adaptive lifecycle events are also persisted under their own
+            # names so a reviewer can find plan versions and approval pauses
+            # without parsing agent-prefixed payloads.
+            if event_type in {
+                "plan_revision", "approval_required", "task_reassigned", "adaptive_error"
+            }:
+                mirrored = dict(payload) if isinstance(payload, Mapping) else {"value": payload}
+                if event_type == "plan_revision":
+                    adaptive_state_ref["plan_version"] = (
+                        int(adaptive_state_ref.get("plan_version", 1) or 1) + 1
+                    )
+                    mirrored["plan_version"] = adaptive_state_ref["plan_version"]
+                    adaptive_state_ref["last_revision"] = mirrored
+                elif event_type == "approval_required":
+                    adaptive_state_ref["approval_required"] = mirrored
+                    # Halt further task execution: adaptive changes that need
+                    # approval are never spent without a tenant decision.
+                    cancel_event.set()
+                elif event_type == "task_reassigned":
+                    adaptive_state_ref.setdefault("reassigned", []).append(mirrored)
+                self.store.add_event(execution_id, token, event_type, mirrored)
             if self._is_cancelled(record):
                 cancel_event.set()
                 return
@@ -1320,12 +1409,88 @@ class ExecutionWorker:
                 {"error": f"{type(exc).__name__}: {exc}"},
             )
 
+    def _make_adaptive_controller(
+        self,
+        record: dict,
+        request_meta: Mapping[str, Any],
+        budget_remaining: float | None,
+        escalation: Optional[Callable[..., Any]],
+    ) -> Optional[_ApprovalAwareController]:
+        """Build a bounded controller from the reservation and call-time config."""
+        from ..core.config import (
+            skept_adaptive_enabled,
+            skept_max_adaptive_revisions,
+            skept_require_approval_on_cost_increase_pct,
+        )
+
+        if not (bool(request_meta.get("adaptive")) and skept_adaptive_enabled()):
+            return None
+        controller = self.adaptive_controller
+        if controller is None:
+            from ..services.adaptive_controller import AdaptiveController
+
+            controller = AdaptiveController(
+                router=escalation,
+                budget_remaining=budget_remaining,
+                max_replans=skept_max_adaptive_revisions(),
+            )
+        else:
+            try:
+                if getattr(controller, "initial_budget", None) is None:
+                    controller.initial_budget = budget_remaining
+                if getattr(controller, "router", None) is None and escalation is not None:
+                    controller.router = escalation
+            except Exception:
+                pass
+        wrapped = _ApprovalAwareController(controller, budget_remaining=budget_remaining)
+        self.store.add_event(
+            record.get("id"),
+            record.get("job_token"),
+            "ADAPTIVE_CONFIG",
+            {
+                "adaptive": True,
+                "budget_remaining": budget_remaining,
+                "max_replans": skept_max_adaptive_revisions(),
+                "requires_approval_pct": skept_require_approval_on_cost_increase_pct(),
+                "chosen_mode": request_meta.get("chosen_mode"),
+            },
+        )
+        return wrapped
+
+    def _pause_for_approval(
+        self,
+        record: dict,
+        tracker: Any,
+        reservation: Optional[dict],
+        adaptive_state: Mapping[str, Any],
+        approval: Any,
+    ) -> str:
+        """Pause a paused-by-approval run without recording any spend."""
+        summary = dict(approval) if isinstance(approval, Mapping) else {"value": approval}
+        summary.update(
+            {
+                "status": "AWAITING_APPROVAL",
+                "plan_version": adaptive_state.get("plan_version", 1),
+                "reason": summary.get("reason") or "adaptive revision requires approval",
+                "changes": summary.get("changes") or [],
+            }
+        )
+        # Release the reservation: no tokens are billed while awaiting a tenant
+        # decision. Approve re-queues with a fresh token; reject cancels.
+        self._settle_reservation(tracker, reservation, "CANCELLED", {})
+        self._transition(record, "AWAITING_APPROVAL", summary)
+        self.store.add_event(
+            record.get("id"), record.get("job_token"), "approval_required", summary
+        )
+        return "AWAITING_APPROVAL"
+
     async def _run_execution(self, record: dict) -> str:
         execution_id = record.get("id")
         token = record.get("job_token")
         store = self.store
         cancel_event = asyncio.Event()
-        progress = self._progress_handler(record, cancel_event)
+        adaptive_state: dict[str, Any] = {}
+        progress = self._progress_handler(record, cancel_event, adaptive_state)
 
         def cancel_check() -> bool:
             return self._is_cancelled(record) or cancel_event.is_set()
@@ -1446,6 +1611,40 @@ class ExecutionWorker:
 
             escalation = escalation_cb if candidates else self.router
             validator = self.validator or self._default_validator
+
+            # Adaptive dispatch is opt-in via request metadata and the call-time
+            # config switch. The controller's remaining budget comes from the
+            # worker's own reservation, not from an invented number.
+            request_meta = self._request_metadata(record, tasks)
+            from ..core.config import skept_adaptive_enabled
+
+            adaptive_requested = bool(request_meta.get("adaptive")) and skept_adaptive_enabled()
+            reservation_amount = (
+                _field(reservation, "amount_usd", "amount", default=None)
+                if isinstance(reservation, Mapping)
+                else None
+            )
+            try:
+                spent = float(_field(tracker, "spent_usd", default=0.0) or 0.0)
+            except (TypeError, ValueError):
+                spent = 0.0
+            try:
+                budget_remaining = max(
+                    0.0,
+                    float(
+                        reservation_amount if reservation_amount is not None else reserve_amount
+                    )
+                    - spent,
+                )
+            except (TypeError, ValueError):
+                budget_remaining = float(reserve_amount or 0.0)
+            controller = (
+                self._make_adaptive_controller(
+                    record, request_meta, budget_remaining, escalation
+                )
+                if adaptive_requested
+                else None
+            )
             result = await self.orchestrator.dispatch(
                 mode,
                 tasks,
@@ -1454,7 +1653,12 @@ class ExecutionWorker:
                 router=escalation if mode == MULTI_MODEL_MULTI or model_id is None else None,
                 escalation_callback=escalation if candidates else None,
                 progress_callback=progress,
+                adaptive=adaptive_requested,
+                adaptive_controller=controller,
                 context={
+                    "provider_health": request_meta.get("provider_health"),
+                    "adaptive": adaptive_requested,
+                    "adaptive_request_metadata": request_meta,
                     "checkpoints": store.get_checkpoints(execution_id),
                     "cancel_event": cancel_event,
                     "cancel_check": cancel_check,
@@ -1467,6 +1671,17 @@ class ExecutionWorker:
                     "execution_id": str(execution_id),
                 },
             )
+            approval = adaptive_state.get("approval_required")
+            if approval is None and controller is not None:
+                last = getattr(controller, "last_revision", None)
+                if isinstance(last, Mapping) and last.get("requires_approval"):
+                    approval = dict(last)
+            if approval:
+                # Material scope/budget change: pause without spending. Only a
+                # tenant approval can re-queue the job (never auto-approved).
+                return self._pause_for_approval(
+                    record, tracker, reservation, adaptive_state, approval
+                )
             if cancel_check():
                 final = "CANCELLED"
                 self._settle_reservation(tracker, reservation, final, result)
@@ -1502,11 +1717,21 @@ class ExecutionWorker:
                 record, final, payload, result=result_dict, error=error
             )
         except ExecutionCancelled:
+            approval = adaptive_state.get("approval_required")
+            if approval:
+                return self._pause_for_approval(
+                    record, tracker, reservation, adaptive_state, approval
+                )
             self._settle_reservation(tracker, reservation, "CANCELLED", result_dict)
             return self._finalize(record, "CANCELLED", {"reason": "cancelled"})
         except asyncio.CancelledError:
             raise
         except Exception as exc:
+            approval = adaptive_state.get("approval_required")
+            if approval:
+                return self._pause_for_approval(
+                    record, tracker, reservation, adaptive_state, approval
+                )
             error = f"{type(exc).__name__}: {exc}"
             if self._is_cancelled(record):
                 final = "CANCELLED"
@@ -1574,6 +1799,38 @@ class ExecutionWorker:
             if isinstance(value, dict) and value:
                 return value
         return {}
+
+    @staticmethod
+    def _request_metadata(record: Mapping[str, Any], tasks: Sequence[Mapping[str, Any]]) -> dict:
+        """Read the execution metadata persisted on the record/task specs.
+
+        The API writes request flags into each task spec's ``metadata`` during
+        enqueue; in-memory callers may set them directly on the record. Only
+        the known dispatch keys are surfaced so task capability metadata is
+        never mistaken for request metadata.
+        """
+        keys = {
+            "adaptive", "hard_budget", "strategy", "chosen_mode", "strategy_estimates",
+            "classification", "plan_version", "provider_health", "request",
+        }
+        out: dict[str, Any] = {}
+        for source in (record, *(list(tasks or []))):
+            if not isinstance(source, Mapping):
+                continue
+            meta = source.get("metadata")
+            if isinstance(meta, str):
+                meta = _parse(meta, {})
+            if not isinstance(meta, Mapping):
+                continue
+            for key in keys:
+                if key in meta and key not in out:
+                    out[key] = meta[key]
+        nested = out.get("request")
+        if isinstance(nested, Mapping):
+            merged = dict(nested)
+            merged.update({k: v for k, v in out.items() if k != "request"})
+            out = merged
+        return out
 
     @staticmethod
     def _extract_tasks(plan: Mapping[str, Any], record: Mapping[str, Any], prompt: str) -> list:

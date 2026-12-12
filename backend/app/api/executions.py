@@ -8,7 +8,7 @@ import uuid
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 from sse_starlette.sse import EventSourceResponse
 
@@ -30,10 +30,13 @@ from app.models import (
     ExecutionMode,
     ExecutionTask,
     OptimizationProfile,
+    RoutingPolicy,
     RoutingDecision,
     Tier,
 )
 from app.schemas.execution import (
+    ApprovalRequest,
+    ApprovalResponse,
     CancelResponse,
     ExecutionCreate,
     ExecutionEventRead,
@@ -226,6 +229,103 @@ def _as_dict(value: Any) -> dict:
     return {"value": value}
 
 
+# ---------------------------------------------------------------------------
+# Phase 2 dispatch helpers (additive; legacy paths are unchanged by default).
+# ---------------------------------------------------------------------------
+
+
+def _task_profile(analysis: dict) -> Any:
+    """Build a strict TaskProfile from a deterministic analysis dict."""
+    try:
+        from app.services.analyzer import task_profile_from_analysis
+
+        return task_profile_from_analysis(analysis)
+    except Exception:
+        return None
+
+
+def _org_hard_budget(db: Session, org_id: Any) -> bool:
+    """True when an active org routing policy explicitly demands a hard budget.
+
+    The flag lives in the policy's ``thresholds`` (or legacy ``weights``) JSON;
+    a missing/malformed row is read as "not configured" and never blocks.
+    """
+    if org_id is None:
+        return False
+    try:
+        rows = (
+            db.query(RoutingPolicy)
+            .filter(
+                RoutingPolicy.is_active.is_(True),
+                or_(
+                    RoutingPolicy.organization_id == int(org_id),
+                    RoutingPolicy.organization_id.is_(None),
+                ),
+            )
+            .order_by(RoutingPolicy.organization_id.desc(), RoutingPolicy.id.desc())
+            .all()
+        )
+        for row in rows:
+            for source in (row.thresholds, row.weights):
+                data = source if isinstance(source, dict) else {}
+                if data.get("hard_budget") is True:
+                    return True
+                if str(data.get("hard_budget", "")).strip().lower() in {"1", "true", "yes", "on"}:
+                    return True
+    except Exception:
+        return False
+    return False
+
+
+def _hard_budget_block_reason(
+    db: Session, *, org_id: Any, manual_model: str | None, budget: float | None
+) -> str | None:
+    """Reject an unknown-price selection under a hard budget before dispatch.
+
+    Uses the eligibility guard (never a 0.0 pricing fallback). Returns a clear
+    human-readable reason, or ``None`` when at least one priced model is
+    eligible. With no hard budget the caller must not call this function.
+    """
+    try:
+        from app.services.eligibility import UNKNOWN_PRICING_HARD_BUDGET, filter_eligible
+        from app.services.model_profile import build_profiles
+
+        profiles = build_profiles(db, int(org_id) if org_id is not None else None)
+        allowed_ids = None
+        if manual_model:
+            allowed_ids = {
+                profile.model_id for profile in profiles if profile.name == manual_model
+            }
+            if not allowed_ids:
+                return (
+                    f"{UNKNOWN_PRICING_HARD_BUDGET}: manual model "
+                    f"{manual_model!r} is not a registered, priced model"
+                )
+        eligible, rejected = filter_eligible(
+            profiles,
+            budget=budget,
+            allowed_model_ids=allowed_ids,
+            hard_budget=True,
+        )
+        if eligible:
+            return None
+        reasons: list[str] = []
+        for item in rejected:
+            reasons.extend(str(reason) for reason in (item.reasons or []))
+        if any(UNKNOWN_PRICING_HARD_BUDGET in reason for reason in reasons):
+            return f"{UNKNOWN_PRICING_HARD_BUDGET}: no eligible priced model for dispatch"
+        if manual_model:
+            return (
+                f"{UNKNOWN_PRICING_HARD_BUDGET}: manual model {manual_model!r} "
+                "is not eligible under a hard budget"
+            )
+        return None  # no model registry configured: preserve legacy mock fallback
+    except Exception as exc:
+        # A broken registry must never silently turn into a mock dispatch under
+        # a hard budget; fail closed with an explicit reason.
+        return f"hard budget guard unavailable: {type(exc).__name__}: {exc}"
+
+
 def _routing_explanation(db: Session, execution: Any) -> str:
     row = (
         db.query(RoutingDecision)
@@ -359,6 +459,13 @@ def _routing_candidates(db: Session) -> list[dict]:
             text("SELECT capability FROM model_capabilities WHERE model_id=:id"),
             {"id": data["id"]},
         ).scalars().all()
+        pricing = db.execute(
+            text(
+                "SELECT input_cost_per_1m, output_cost_per_1m FROM model_pricing "
+                "WHERE model_id=:id ORDER BY id DESC LIMIT 1"
+            ),
+            {"id": data["id"]},
+        ).first()
         out.append(
             {
                 "model_id": data["name"],
@@ -374,6 +481,10 @@ def _routing_candidates(db: Session) -> list[dict]:
                 "bench_score": float((extra or {}).get("bench_score") or 0.7),
                 "latency_ms": float((extra or {}).get("latency_ms") or 500.0),
                 "is_mock": bool(data.get("is_mock")),
+                # Pricing evidence for estimation-driven strategy selection;
+                # absent prices stay None and are never converted to zero.
+                "input_price": float(pricing[0]) if pricing and pricing[0] is not None else None,
+                "output_price": float(pricing[1]) if pricing and pricing[1] is not None else None,
             }
         )
     return out
@@ -488,6 +599,8 @@ def _enqueue_execution(
     execution: Execution,
     strategy: str | None = None,
     manual_model: str | None = None,
+    *,
+    request_metadata: dict | None = None,
 ) -> str:
     """Run the synchronous pre-worker lifecycle and leave the row QUEUED.
 
@@ -500,6 +613,7 @@ def _enqueue_execution(
     requested_mode = _mode_value(execution.mode)
     profile = _profile_value(execution.profile)
     budget = float(execution.budget) if execution.budget is not None else None
+    request_metadata = dict(request_metadata or {})
     execution.job_token = uuid.uuid4().hex
     _event(db, execution_id, "CREATED", {"mode": requested_mode, "profile": profile})
 
@@ -526,6 +640,103 @@ def _enqueue_execution(
             "recommended_mode": requested_mode,
         }
         _event(db, execution_id, "ANALYSIS_FALLBACK", {"error": str(exc)})
+
+    # --- SEMANTIC CLASSIFICATION (additive, fail-soft) ----------------------
+    # The deterministic analyzer profile is always available. A semantic
+    # classifier is only built when an analysis model is configured; with
+    # classifier=None classify() returns the deterministic profile verbatim.
+    classification_profile = _task_profile(analysis)
+    classifier = None
+    try:
+        from app.services.analysis_model import get_analysis_classifier
+
+        classifier, _classifier_reason = get_analysis_classifier(db)
+    except Exception:
+        classifier = None
+    context = dict(analysis)
+    # Tenant must be part of the classifier context so the analysis cache can
+    # never serve one org's classification to another (SEC3-001).
+    context.update(
+        {
+            "budget_usd": budget,
+            "request_metadata": request_metadata,
+            "organization_id": getattr(execution, "organization_id", None),
+            "user_id": getattr(execution, "user_id", None),
+            "execution_id": execution_id,
+        }
+    )
+    try:
+        from app.services.semantic_classifier import classify
+
+        classification = classify(prompt, context, classifier=classifier)
+        classification_profile = classification.profile
+        analysis["task_profile"] = _as_dict(classification_profile)
+        analysis["classification"] = {
+            "source": str(getattr(classification, "source", "deterministic")),
+            "confidence": float(getattr(classification, "confidence", 0.0) or 0.0),
+            "escalated": bool(getattr(classification, "escalated", False)),
+            "cost_usd": float(getattr(classification, "cost_usd", 0.0) or 0.0),
+            "cached": bool(getattr(classification, "cached", False)),
+        }
+        if (
+            getattr(classification_profile, "classification_source", "deterministic")
+            == "hybrid"
+        ):
+            # A semantic override is conservative; pass the resulting
+            # TaskProfile to the planner/router through the analysis dict.
+            analysis.update(classification_profile.to_router_dict())
+    except Exception as exc:
+        # Classification is never fatal: keep the deterministic profile and
+        # leave an explicit, auditable fallback event.
+        _event(
+            db,
+            execution_id,
+            "analysis_fallback",
+            {"error": f"{type(exc).__name__}: {exc}", "source": "deterministic"},
+        )
+
+    # --- STRATEGY FROM ESTIMATION -------------------------------------------
+    strategy_summary: dict = {}
+    chosen_mode = str(analysis.get("recommended_mode") or requested_mode).upper()
+    try:
+        from app.services.strategy import select_strategy
+
+        candidates = _routing_candidates(db)
+        if candidates or strategy:
+            choice = select_strategy(
+                classification_profile or _task_profile(analysis),
+                candidates,
+                policy=strategy or chosen_mode or "AUTO",
+                budget=budget,
+            )
+            strategy_summary = _as_dict(choice)
+            chosen_mode = _mode_value(strategy_summary.get("mode"), default=chosen_mode)
+            analysis["strategy_choice"] = strategy_summary
+            if strategy or (analysis.get("classification") or {}).get("source") == "hybrid":
+                # Estimation-driven selection wins over the analyzer's static
+                # recommended_mode when both exist; the router/ranking
+                # internals and the ROUTING snowflake are untouched.
+                analysis["recommended_mode"] = chosen_mode
+            _event(
+                db,
+                execution_id,
+                "STRATEGY_ESTIMATE",
+                {
+                    "mode": chosen_mode,
+                    "alternatives": strategy_summary.get("alternatives") or [],
+                    "assumptions": strategy_summary.get("assumptions") or [],
+                },
+            )
+    except Exception as exc:
+        _event(
+            db,
+            execution_id,
+            "STRATEGY_FALLBACK",
+            {"error": f"{type(exc).__name__}: {exc}", "mode": chosen_mode},
+        )
+
+    # One ANALYSIS event carrying the deterministic profile plus the semantic
+    # classification and estimation metadata consumed downstream.
     _event(db, execution_id, "ANALYSIS", analysis)
 
     if analysis.get("needs_clarification") and len(prompt.strip()) < 10:
@@ -543,8 +754,29 @@ def _enqueue_execution(
     execution.status = ExecutionStatus.PLANNING
     _event(db, execution_id, "PLANNING", {"analysis_keys": sorted(analysis)})
     tasks = _fanout_tasks(requested_mode, prompt, analysis)
+
+    # Execution metadata is persisted on the task specs so the worker sees the
+    # request's adaptive/hard-budget flags and the estimation-derived mode.
+    execution_metadata: dict[str, Any] = {
+        "adaptive": bool(request_metadata.get("adaptive")),
+        "hard_budget": bool(request_metadata.get("hard_budget")),
+        "strategy": strategy,
+        "chosen_mode": chosen_mode,
+        "strategy_estimates": strategy_summary.get("alternatives") or [],
+        "classification": analysis.get("classification") or {},
+        "plan_version": 1,
+    }
+    raw_request = request_metadata.get("metadata")
+    if isinstance(raw_request, dict):
+        execution_metadata["request"] = dict(raw_request)
+    provider_health = request_metadata.get("provider_health")
+    if provider_health is not None:
+        execution_metadata["provider_health"] = provider_health
+
     db.query(ExecutionTask).filter(ExecutionTask.execution_id == execution_id).delete()
     for index, task in enumerate(tasks):
+        task_metadata = dict(task.get("metadata") or {})
+        task_metadata.update(execution_metadata)
         spec = {
             "role": task.get("role") or "agent",
             "task": task.get("task") or prompt,
@@ -554,7 +786,7 @@ def _enqueue_execution(
             "alternate_models": list(task.get("alternate_models") or []),
             "estimated_cost_usd": float(task.get("estimated_cost_usd") or 0),
             "depth": 0 if not task.get("depends_on") else 1,
-            "metadata": dict(task.get("metadata") or {}),
+            "metadata": task_metadata,
         }
         db.add(
             ExecutionTask(
@@ -592,6 +824,10 @@ def _enqueue_execution(
             "model_id": decision.get("model_id") or decision.get("selected_model_id"),
             "rationale": rationale,
             "candidates": decision.get("candidates") or [],
+            "chosen_mode": chosen_mode,
+            "strategy_estimates": strategy_summary.get("alternatives") or [],
+            "adaptive": bool(execution_metadata["adaptive"]),
+            "hard_budget": bool(execution_metadata["hard_budget"]),
         },
     )
 
@@ -655,6 +891,37 @@ def create_execution(payload: ExecutionCreate, user=Depends(get_current_user), d
     db.commit()
     db.refresh(execution)
 
+    # Phase 2 request metadata travels with the task specs so the worker can
+    # opt into adaptive dispatch. Hard budget is also derivable from the org
+    # routing policy; when demanded, an unknown-price model must be rejected
+    # *before* dispatch (never a silent mock fallback).
+    request_metadata: dict[str, Any] = {
+        "adaptive": bool(payload.adaptive),
+        "hard_budget": bool(payload.hard_budget or _org_hard_budget(db, org_id)),
+    }
+    if isinstance(payload.metadata, dict):
+        request_metadata["metadata"] = dict(payload.metadata)
+    block_reason: str | None = None
+    if request_metadata["hard_budget"]:
+        block_reason = _hard_budget_block_reason(
+            db, org_id=org_id, manual_model=payload.manual_model, budget=payload.budget
+        )
+        if block_reason:
+            execution.status = ExecutionStatus.FAILED
+            execution.error = block_reason
+            _event(
+                db,
+                execution.id,
+                "BUDGET_GUARD_BLOCKED",
+                {
+                    "reason": block_reason,
+                    "hard_budget": True,
+                    "model_id": payload.manual_model,
+                },
+            )
+            db.commit()
+            db.refresh(execution)
+
     # The 201 response is the creation snapshot (CREATED), matching existing
     # clients. The persisted row is synchronously advanced through
     # ANALYZING -> PLANNING -> ROUTING -> QUEUED before this request returns.
@@ -675,10 +942,14 @@ def create_execution(payload: ExecutionCreate, user=Depends(get_current_user), d
         created_at=execution.created_at,
         updated_at=execution.updated_at,
     )
+    if block_reason:
+        response.routing_explanation = block_reason
+        return response
     try:
         rationale = _enqueue_execution(
             db, execution,
             strategy=payload.strategy, manual_model=payload.manual_model,
+            request_metadata=request_metadata,
         )
         response.routing_explanation = rationale
     except HTTPException:
@@ -697,7 +968,13 @@ def create_execution(payload: ExecutionCreate, user=Depends(get_current_user), d
                 name="t1",
                 description=execution.prompt or "",
                 status=ExecutionStatus.QUEUED,
-                input={"role": "agent", "task": execution.prompt or "", "depends_on": [], "max_retries": 0},
+                input={
+                    "role": "agent",
+                    "task": execution.prompt or "",
+                    "depends_on": [],
+                    "max_retries": 0,
+                    "metadata": request_metadata,
+                },
                 output={"state": "QUEUED"},
                 order_index=0,
             )
@@ -830,6 +1107,101 @@ def get_execution_route(execution_id: int, user=Depends(get_current_user), db: S
         user_id=e.user_id,
         created_at=e.created_at,
         updated_at=e.updated_at,
+    )
+
+
+@router.post("/{execution_id}/approve", response_model=ApprovalResponse)
+def approve_execution(
+    execution_id: int,
+    payload: ApprovalRequest,
+    user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Resolve a paused adaptive revision. Tenant-owned; never auto-approves.
+
+    Approval re-queues the paused job with a fresh token so a worker can resume
+    it. Rejection marks the execution CANCELLED. Both decisions are written to
+    the execution event stream and to the audit log.
+    """
+    e = _get_execution(db, execution_id, user)  # tenant scope enforced here
+    current = str(getattr(e.status, "value", e.status)).upper()
+    if current != "AWAITING_APPROVAL":
+        raise HTTPException(status_code=409, detail="Execution is not AWAITING_APPROVAL")
+
+    approved = bool(payload.approved)
+    plan_version = int(
+        db.query(func.count(ExecutionEvent.id))
+        .filter(
+            ExecutionEvent.execution_id == execution_id,
+            ExecutionEvent.event_type == "plan_revision",
+        )
+        .scalar()
+        or 0
+    )
+    if approved:
+        e.status = ExecutionStatus.QUEUED
+        e.job_token = uuid.uuid4().hex
+        e.error = None
+        final_status = "QUEUED"
+        event_type = "approval_granted"
+        # The paused run released its reservation; make it claimable again.
+        try:
+            from sqlalchemy import text
+
+            db.execute(
+                text(
+                    "UPDATE quota_reservations SET status='RESERVED', updated_at=CURRENT_TIMESTAMP "
+                    "WHERE execution_id=:id AND status='RELEASED'"
+                ),
+                {"id": execution_id},
+            )
+        except Exception:
+            pass
+    else:
+        e.status = ExecutionStatus.CANCELLED
+        e.error = "Adaptive revision rejected by user"
+        final_status = "CANCELLED"
+        event_type = "approval_denied"
+
+    _event(
+        db,
+        execution_id,
+        event_type,
+        {
+            "approved": approved,
+            "by": getattr(user, "id", None),
+            "from_status": "AWAITING_APPROVAL",
+            "plan_version": plan_version,
+        },
+    )
+    try:
+        from app.services.audit import log_event
+
+        log_event(
+            db,
+            actor_user_id=getattr(user, "id", None),
+            org_id=e.organization_id,
+            action="execution.approval",
+            resource_type="execution",
+            resource_id=e.id,
+            metadata={
+                "approved": approved,
+                "from_status": "AWAITING_APPROVAL",
+                "to_status": final_status,
+                "plan_version": plan_version,
+            },
+        )
+    except Exception:
+        logger.warning("approval audit write failed for execution %s", execution_id)
+    db.commit()
+    db.refresh(e)
+    return ApprovalResponse(
+        id=e.id,
+        status=final_status,
+        approved=approved,
+        requeued=approved,
+        plan_version=plan_version,
+        reason=e.error,
     )
 
 

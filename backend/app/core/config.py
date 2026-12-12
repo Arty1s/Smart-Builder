@@ -14,6 +14,7 @@ Security contract (PHASE2_CONTRACT.md decisions 3 & 4):
 """
 from __future__ import annotations
 
+import os
 from urllib.parse import urlparse
 
 from cryptography.fernet import Fernet
@@ -116,6 +117,14 @@ class Settings(BaseSettings):
 
     WORKER_RECOVERY: bool = True
 
+    # Phase 2 adaptive dispatch (additive settings). Defaults preserve the
+    # pre-adaptive behaviour of the settings object; the values used by the
+    # dispatch path are read from the environment at call time (see helpers
+    # below) so tests/operators can override them without re-importing.
+    SKEPT_ADAPTIVE_ENABLED: bool = True
+    SKEPT_REQUIRE_APPROVAL_ON_COST_INCREASE_PCT: float = 10.0
+    SKEPT_MAX_ADAPTIVE_REVISIONS: int = 3
+
     @field_validator("COOKIE_SECURE", "COOKIE_AUTH_ENABLED", mode="before")
     @classmethod
     def _empty_optional_bool(cls, value):
@@ -193,6 +202,55 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+
+# ---------------------------------------------------------------------------
+# Phase 2 adaptive dispatch settings — resolved at call time.
+# ---------------------------------------------------------------------------
+
+
+def _env_bool(name: str, default: bool) -> bool:
+    raw = os.getenv(name)
+    if raw is None or not str(raw).strip():
+        return bool(default)
+    return str(raw).strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _env_float(name: str, default: float) -> float:
+    raw = os.getenv(name)
+    if raw is None or not str(raw).strip():
+        return float(default)
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return float(default)
+    return value if value == value and value not in (float("inf"), float("-inf")) else float(default)
+
+
+def _env_int(name: str, default: int) -> int:
+    return int(_env_float(name, float(default)))
+
+
+def skept_adaptive_enabled() -> bool:
+    """True when adaptive re-planning is enabled for dispatch (call time)."""
+    return _env_bool("SKEPT_ADAPTIVE_ENABLED", settings.SKEPT_ADAPTIVE_ENABLED)
+
+
+def skept_require_approval_on_cost_increase_pct() -> float:
+    """Cost-increase percentage that forces approval on an adaptive revision."""
+    return max(
+        0.0,
+        _env_float(
+            "SKEPT_REQUIRE_APPROVAL_ON_COST_INCREASE_PCT",
+            settings.SKEPT_REQUIRE_APPROVAL_ON_COST_INCREASE_PCT,
+        ),
+    )
+
+
+def skept_max_adaptive_revisions() -> int:
+    """Maximum number of bounded adaptive revisions per execution."""
+    return max(0, _env_int("SKEPT_MAX_ADAPTIVE_REVISIONS", settings.SKEPT_MAX_ADAPTIVE_REVISIONS))
+
 
 # Install global log redaction (Authorization / Set-Cookie / token values) once,
 # irrespective of when the application calls logging.basicConfig(). main.py

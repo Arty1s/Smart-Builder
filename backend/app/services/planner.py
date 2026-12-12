@@ -92,6 +92,9 @@ class TaskGraph(StrictModel):
     mode: ExecutionMode | None = None
     estimated_budget_usd: float = Field(default=0.0, ge=0)
     metadata: dict[str, Any] = Field(default_factory=dict)
+    # Additive adaptive-planning state. Defaults preserve every existing caller.
+    plan_version: int = Field(default=1, ge=1)
+    revisions: list[dict[str, Any]] = Field(default_factory=list)
 
     # -- DAG operations ---------------------------------------------------- #
 
@@ -208,6 +211,134 @@ def topological_order(tasks: Sequence[Task] | Sequence[Mapping[str, Any]]) -> li
         remaining = [task_id for task_id in ids if indegree[task_id] > 0]
         raise ValueError(f"cycle detected in task graph involving: {remaining}")
     return order
+
+
+# --------------------------------------------------------------------------- #
+# Adaptive revision application (additive)
+# --------------------------------------------------------------------------- #
+
+#: Terminal task states are immutable: an adaptive revision may never mutate
+#: them. ``status`` is optional on task dicts and absent from the Task schema.
+TERMINAL_TASK_STATUSES: frozenset[str] = frozenset(
+    {
+        "completed", "done", "succeeded", "success",
+        "failed", "error", "skipped", "cancelled", "canceled",
+    }
+)
+
+_TASK_FIELDS: frozenset[str] = frozenset(Task.model_fields)
+
+
+def _task_data(task: Any) -> dict[str, Any]:
+    if isinstance(task, Mapping):
+        return dict(task)
+    if hasattr(task, "model_dump"):
+        return dict(task.model_dump())
+    return dict(getattr(task, "__dict__", {}))
+
+
+def _is_terminal(task: Mapping[str, Any]) -> bool:
+    return str(task.get("status") or "").strip().lower() in TERMINAL_TASK_STATUSES
+
+
+def _clean_task_data(raw: Mapping[str, Any]) -> dict[str, Any]:
+    """Coerce an adaptive task payload to the strict Task schema."""
+    data = {key: value for key, value in raw.items() if key in _TASK_FIELDS and key != "status"}
+    data.setdefault("id", "adaptive_task")
+    data.setdefault("description", "Adaptive follow-up work")
+    data.setdefault("agent_role", "worker")
+    data.setdefault("expected_output", "completed adaptive task")
+    data.setdefault("budget", 0.01)
+    data.setdefault("timeout_s", 120)
+    if "dependencies" not in data and "depends_on" in data:
+        data["dependencies"] = data["depends_on"]
+    return data
+
+
+def apply_revision(
+    graph: TaskGraph | Mapping[str, Any], revision: Mapping[str, Any]
+) -> TaskGraph:
+    """Return a *new* :class:`TaskGraph` version with ``revision`` applied.
+
+    Supported change types (matching :mod:`adaptive_controller`): ``add_task``,
+    ``remove_task``, ``update_deps`` and ``reroute`` (recorded only).  The
+    resulting DAG is validated via :func:`validate_dag`; cycles and mutation of
+    terminal tasks raise ``ValueError``.  The original graph is never modified.
+    """
+    if isinstance(graph, TaskGraph):
+        base = graph.model_dump()
+    elif isinstance(graph, Mapping):
+        base = dict(graph)
+    else:
+        raise TypeError("graph must be a TaskGraph or a mapping")
+
+    tasks: list[dict[str, Any]] = [_task_data(task) for task in (base.get("tasks") or [])]
+    by_id = {str(task.get("id")): task for task in tasks}
+
+    raw_changes = revision.get("changes", []) if isinstance(revision, Mapping) else list(revision)
+    if isinstance(raw_changes, Mapping):
+        raw_changes = [raw_changes]
+    changes = [dict(change) for change in (raw_changes or [])]
+
+    for change in changes:
+        kind = str(change.get("type") or "").strip().lower()
+        detail = change.get("detail") or {}
+        if not isinstance(detail, Mapping):
+            detail = {"value": detail}
+        if kind == "add_task":
+            template = detail.get("task") or detail
+            candidate = _clean_task_data(template if isinstance(template, Mapping) else {})
+            if str(candidate["id"]) in by_id:
+                continue
+            tasks.append(candidate)
+            by_id[str(candidate["id"])] = candidate
+        elif kind in ("remove_task", "drop_task"):
+            task_id = str(detail.get("task_id") or detail.get("id") or "")
+            target = by_id.get(task_id)
+            if target is None:
+                continue
+            if _is_terminal(target):
+                raise ValueError(f"cannot remove terminal task {task_id!r}")
+            tasks = [task for task in tasks if str(task.get("id")) != task_id]
+            by_id.pop(task_id, None)
+        elif kind in ("update_deps", "set_dependencies"):
+            task_id = str(detail.get("task_id") or detail.get("id") or "")
+            target = by_id.get(task_id)
+            if target is None:
+                continue
+            if _is_terminal(target):
+                raise ValueError(f"cannot change dependencies of terminal task {task_id!r}")
+            deps = detail.get("dependencies", detail.get("deps", [])) or []
+            if isinstance(deps, str):
+                deps = [deps]
+            deps = [str(dep) for dep in list(deps) if str(dep).strip()]
+            target["dependencies"] = deps
+            target["depends_on"] = list(deps)
+        elif kind == "reroute":
+            task_id = str(detail.get("task_id") or detail.get("id") or "")
+            target = by_id.get(task_id)
+            if target is not None and _is_terminal(target):
+                raise ValueError(f"cannot reroute terminal task {task_id!r}")
+        # Unknown change types are auditable no-ops.
+
+    # Validate the full DAG (duplicates, unknown deps and cycles all raise).
+    validate_dag(tasks)
+    clean_tasks = [Task.model_validate(_clean_task_data(task)) for task in tasks]
+
+    payload = {
+        key: value
+        for key, value in base.items()
+        if key in TaskGraph.model_fields and key not in ("tasks", "plan_version", "revisions")
+    }
+    history = [dict(item) for item in (base.get("revisions") or [])]
+    if isinstance(revision, Mapping):
+        history.append(dict(revision))
+    return TaskGraph(
+        tasks=clean_tasks,
+        plan_version=int(base.get("plan_version", 1) or 1) + 1,
+        revisions=history,
+        **payload,
+    )
 
 
 def _coerce_analysis(analysis: TaskAnalysis | Mapping[str, Any]) -> TaskAnalysis:
@@ -430,5 +561,7 @@ __all__ = [
     "ExecutionPlanner",
     "validate_dag",
     "topological_order",
+    "apply_revision",
+    "TERMINAL_TASK_STATUSES",
     "plan",
 ]
