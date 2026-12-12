@@ -1,5 +1,7 @@
 ﻿"use client";
 
+import PageHeader from "@/components/ui/PageHeader";
+import { ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
@@ -321,7 +323,7 @@ export default function AdminPage() {
   if (forbidden) {
     return (
       <div className="space-y-4">
-        <h1 className="text-2xl font-semibold">Admin</h1>
+        <PageHeader title="Admin" icon={<ShieldCheck size={20} />} />
         <Card>
           <div className="text-sm text-red-600 dark:text-red-400">
             You do not have permission to view this area. Admin access required.
@@ -334,16 +336,19 @@ export default function AdminPage() {
   const modelsForProvider = (pid: number) => models.filter((m) => m.provider_id === pid).length;
 
   return (
-    <div className="flex gap-6">
-      <nav className="w-48 shrink-0 space-y-1">
+    <div className="space-y-8">
+      <PageHeader title="Admin" description="Providers, models, executions and the health of the platform." icon={<ShieldCheck size={20} />} />
+    <div className="flex flex-col gap-6 md:flex-row md:gap-8">
+      <nav className="flex shrink-0 gap-1 overflow-x-auto md:w-52 md:flex-col md:space-y-0.5" aria-label="Admin sections">
         {TABS.map((t) => (
           <button
             key={t}
             onClick={() => setActiveTab(t)}
-            className={`block w-full text-left px-3 py-2 rounded-md text-sm ${
+            aria-current={activeTab === t ? "page" : undefined}
+            className={`block whitespace-nowrap text-left px-3 py-2 rounded-[10px] text-sm md:w-full ${
               activeTab === t
-                ? "bg-[var(--accent)]/15 text-[var(--accent)] font-medium"
-                : "text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--panel)]"
+                ? "bg-[var(--hover)] text-[var(--text)] font-medium"
+                : "text-[var(--text-secondary)] hover:text-[var(--text)] hover:bg-[var(--hover)]"
             }`}
           >
             {t}
@@ -352,7 +357,6 @@ export default function AdminPage() {
       </nav>
 
       <div className="flex-1 space-y-4 min-w-0">
-        <h1 className="text-2xl font-semibold">Admin</h1>
         {error && (
           <div className="text-sm text-red-600 dark:text-red-400 bg-red-500/10 border border-red-500/30 rounded px-3 py-2">{error}</div>
         )}
@@ -452,7 +456,7 @@ export default function AdminPage() {
                       <td className="py-2">{m.provider_id}</td>
                       <td className="py-2">{fmtBool(m.is_enabled)}</td>
                       <td className="py-2">{fmtBool(m.is_verified)}</td>
-                      <td className="py-2">{m.context_window ?? "â€”"}</td>
+                      <td className="py-2">{m.context_window ?? "—"}</td>
                       <td className="py-2 flex gap-2">
                         <Button variant="secondary" size="sm" onClick={() => toggleModel(m)}>
                           {m.is_enabled ? "Disable" : "Enable"}
@@ -491,7 +495,7 @@ export default function AdminPage() {
                       <td className="py-2">{e.status}</td>
                       <td className="py-2">{e.mode}</td>
                       <td className="py-2">{e.profile}</td>
-                      <td className="py-2">{e.total_cost ?? "â€”"}</td>
+                      <td className="py-2">{e.total_cost ?? "—"}</td>
                       <td className="py-2">{fmtDate(e.created_at)}</td>
                     </tr>
                   ))}
@@ -527,12 +531,12 @@ export default function AdminPage() {
                     {benchmarkResults.map((r) => (
                       <tr key={r.id} className="border-b border-[var(--border)]">
                         <td className="py-2">{r.run_id}</td>
-                        <td className="py-2">{r.case_id ?? "â€”"}</td>
-                        <td className="py-2">{r.score ?? "â€”"}</td>
-                        <td className="py-2">{r.passed === null || r.passed === undefined ? "â€”" : r.passed ? "Pass" : "Fail"}</td>
-                        <td className="py-2">{r.latency_ms ?? "â€”"} ms</td>
-                        <td className="py-2">{r.cost_estimate ?? "â€”"}</td>
-                        <td className="py-2">{r.error ? `Error: ${r.error}` : r.output ? String(r.output).slice(0, 60) : "â€”"}</td>
+                        <td className="py-2">{r.case_id ?? "—"}</td>
+                        <td className="py-2">{r.score ?? "—"}</td>
+                        <td className="py-2">{r.passed === null || r.passed === undefined ? "—" : r.passed ? "Pass" : "Fail"}</td>
+                        <td className="py-2">{r.latency_ms ?? "—"} ms</td>
+                        <td className="py-2">{r.cost_estimate ?? "—"}</td>
+                        <td className="py-2">{r.error ? `Error: ${r.error}` : r.output ? String(r.output).slice(0, 60) : "—"}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -714,7 +718,7 @@ export default function AdminPage() {
                       <tbody>
                         {orgUsage.usage_by_model.map((b, idx) => (
                           <tr key={idx} className="border-b border-[var(--border)]">
-                            <td className="py-2">{String(b.model_id ?? "â€”")}</td>
+                            <td className="py-2">{String(b.model_id ?? "—")}</td>
                             <td className="py-2">{String(b.input_tokens ?? 0)}</td>
                             <td className="py-2">{String(b.output_tokens ?? 0)}</td>
                             <td className="py-2">{String(b.cost_usd ?? 0)}</td>
@@ -749,8 +753,8 @@ export default function AdminPage() {
                   {auditEvents.slice(0, 50).map((e) => (
                     <tr key={e.id} className="border-b border-[var(--border)] align-top">
                       <td className="py-2">{e.action}</td>
-                      <td className="py-2">{e.user_id ?? "â€”"}</td>
-                      <td className="py-2">{[e.resource_type, e.resource_id].filter(Boolean).join(" ") || "â€”"}</td>
+                      <td className="py-2">{e.user_id ?? "—"}</td>
+                      <td className="py-2">{[e.resource_type, e.resource_id].filter(Boolean).join(" ") || "—"}</td>
                       <td className="py-2">{fmtDate(e.created_at)}</td>
                       <td className="py-2">
                         {e.details && typeof e.details === "object" ? (
@@ -763,7 +767,7 @@ export default function AdminPage() {
                             ))}
                           </dl>
                         ) : (
-                          "â€”"
+                          "—"
                         )}
                       </td>
                     </tr>
@@ -806,7 +810,7 @@ export default function AdminPage() {
                     <tr key={f.name} className="border-b border-[var(--border)]">
                       <td className="py-2">{f.name}</td>
                       <td className="py-2">{fmtBool(f.enabled)}</td>
-                      <td className="py-2">{f.source ?? "â€”"}</td>
+                      <td className="py-2">{f.source ?? "—"}</td>
                       <td className="py-2">
                         <input
                           type="checkbox"
@@ -869,10 +873,10 @@ export default function AdminPage() {
                     {users.map((u) => (
                       <tr key={u.id} className="border-b border-[var(--border)]">
                         <td className="py-2">{u.email}</td>
-                        <td className="py-2">{u.full_name ?? "â€”"}</td>
+                        <td className="py-2">{u.full_name ?? "—"}</td>
                         <td className="py-2">{fmtBool(u.is_admin)}</td>
                         <td className="py-2">{fmtBool(u.is_active)}</td>
-                        <td className="py-2">{u.organization_id ?? "â€”"}</td>
+                        <td className="py-2">{u.organization_id ?? "—"}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -931,6 +935,7 @@ export default function AdminPage() {
       >
         This action cannot be undone.
       </Dialog>
+    </div>
     </div>
   );
 }

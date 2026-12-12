@@ -74,17 +74,25 @@ export default function RoutingSelect({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className={`flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--panel)] px-3 py-2 text-sm text-[var(--text)] hover:bg-[var(--hover)] transition-colors ${
+        onKeyDown={(e) => {
+          if (e.key === "Escape") setOpen(false);
+        }}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={`Routing: ${current.label}`}
+        title="How Skept picks the model"
+        className={`flex h-10 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--panel)] px-3 text-sm text-[var(--text)] hover:border-[var(--border-strong)] hover:bg-[var(--hover)] transition-colors ${
           compact ? "" : "min-w-[150px]"
         }`}
       >
-        <Sparkles size={16} className="text-[var(--accent)]" />
+        <Sparkles size={15} className="text-[var(--accent-text)]" />
         <span className="font-medium">{current.label}</span>
         <ChevronDown size={14} className="text-[var(--muted)] ml-auto" />
       </button>
       {open && (
-        <div className="absolute right-0 z-30 mt-2 w-72 rounded-2xl border border-[var(--border)] bg-[var(--panel)] shadow-lg p-2">
-          <div className="space-y-1">
+        <div className="absolute bottom-full right-0 z-30 mb-2 w-72 rounded-2xl border border-[var(--border)] bg-[var(--panel)] p-2 shadow-[var(--shadow-lg)] animate-fade-up">
+          <div className="eyebrow px-3 pb-1 pt-1.5">Routing</div>
+          <div className="space-y-0.5" role="listbox" aria-label="Routing policy">
             {OPTIONS.map((opt) => (
               <button
                 key={opt.value}
@@ -93,6 +101,8 @@ export default function RoutingSelect({
                   onChange?.(opt.value);
                   if (opt.value !== "manual") setOpen(false);
                 }}
+                role="option"
+                aria-selected={opt.value === String(value).toLowerCase()}
                 className={`w-full text-left rounded-xl px-3 py-2 transition-colors ${
                   opt.value === String(value).toLowerCase()
                     ? "bg-[var(--accent-subtle)]"

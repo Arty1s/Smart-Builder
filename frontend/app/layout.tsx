@@ -1,12 +1,20 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import "@fontsource-variable/inter";
 import "./globals.css";
 import { AuthProvider } from "@/lib/auth";
 import { ThemeProvider } from "@/lib/theme";
 import AppShell from "@/components/layout/AppShell";
 
 export const metadata: Metadata = {
-  title: "Skept",
-  description: "We challenge your blind loyalty towards AIs.",
+  title: { default: "Skept", template: "%s · Skept" },
+  description: "We challenge your blind loyalty towards AIs. One workspace that picks the right model for every task.",
+};
+
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: dark)", color: "#070b14" },
+    { media: "(prefers-color-scheme: light)", color: "#f6f8fc" },
+  ],
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

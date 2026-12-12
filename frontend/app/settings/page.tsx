@@ -1,5 +1,7 @@
 ﻿"use client";
 
+import PageHeader from "@/components/ui/PageHeader";
+import { Settings as SettingsIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
@@ -437,12 +439,12 @@ export default function SettingsPage() {
   if (!user) return null;
 
   const Row = ({ label, description, control, htmlFor }: { label: string; description?: string; control: React.ReactNode; htmlFor?: string }) => (
-    <div className="flex items-center justify-between gap-4 py-3 border-b border-[var(--border)] last:border-b-0">
-      <div className="min-w-0">
+    <div className="flex flex-col gap-3 py-3.5 border-b border-[var(--border)] last:border-b-0 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+      <div className="min-w-0 sm:w-[40%] sm:shrink-0">
         {htmlFor ? <label htmlFor={htmlFor} className="text-sm font-medium">{label}</label> : <div className="text-sm font-medium">{label}</div>}
         {description && <div className="text-xs text-[var(--muted)] mt-0.5">{description}</div>}
       </div>
-      <div className="shrink-0">{control}</div>
+      <div className="min-w-0 sm:flex sm:flex-1 sm:justify-end">{control}</div>
     </div>
   );
 
@@ -453,17 +455,19 @@ export default function SettingsPage() {
       subscription.expired === true);
 
   return (
-    <div className="flex gap-6">
-      <nav className="w-48 shrink-0 space-y-1" aria-label="Settings sections">
+    <div className="space-y-8">
+      <PageHeader title="Settings" description="Your account, workspace, billing and API access." icon={<SettingsIcon size={20} />} />
+    <div className="flex flex-col gap-6 md:flex-row md:gap-8">
+      <nav className="flex shrink-0 gap-1 overflow-x-auto md:w-52 md:flex-col md:space-y-0.5" aria-label="Settings sections">
         {SECTIONS.map((s) => (
           <button
             key={s}
             onClick={() => setSection(s)}
             aria-current={section === s ? "page" : undefined}
-            className={`block w-full text-left px-3 py-2 rounded-md text-sm ${
+            className={`block whitespace-nowrap text-left px-3 py-2 rounded-[10px] text-sm md:w-full ${
               section === s
-                ? "bg-[var(--accent)]/15 text-[var(--accent)] font-medium"
-                : "text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--panel)]"
+                ? "bg-[var(--hover)] text-[var(--text)] font-medium"
+                : "text-[var(--text-secondary)] hover:text-[var(--text)] hover:bg-[var(--hover)]"
             }`}
           >
             {s}
@@ -472,7 +476,7 @@ export default function SettingsPage() {
       </nav>
 
       <div className="flex-1 min-w-0">
-        <h1 className="text-2xl font-semibold mb-4">Settings</h1>
+        <h2 className="text-lg font-semibold mb-4">{section}</h2>
         {error && <div role="alert" className="text-sm text-red-600 dark:text-red-400 bg-red-500/10 border border-red-500/30 rounded px-3 py-2 mb-4">{error}</div>}
 
         {section === "General" && (
@@ -1043,6 +1047,7 @@ export default function SettingsPage() {
       >
         Access continues until the current period ends. You can reactivate before then.
       </Dialog>
+    </div>
     </div>
   );
 }

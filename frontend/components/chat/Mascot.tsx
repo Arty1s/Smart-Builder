@@ -1,37 +1,44 @@
-"use client";
+import React from "react";
 
-import React, { useState } from "react";
-
-const PNG_MISSING_KEY = "skept:mascot_png_missing";
-
-export default function Mascot({ size = 240, alt = "Skept owl mascot" }: { size?: number; alt?: string }) {
-  // The official 3D PNG is optional (owner drop-in). Probe it once per
-  // session: after a 404 we fall back to the SVG without re-requesting, so the
-  // console/network stays clean until the asset exists.
-  const [src, setSrc] = useState(() => {
-    if (typeof window === "undefined") return "/skept-owl.svg";
-    try {
-      return sessionStorage.getItem(PNG_MISSING_KEY) === "1" ? "/skept-owl.svg" : "/skept-owl.png";
-    } catch {
-      return "/skept-owl.png";
-    }
-  });
+/**
+ * Skept's owl mascot (the owner's turnaround sheet, cut out to transparent
+ * WebP in /public/brand).
+ *
+ * - `head`: square close-up, used for logos, avatars and small spots.
+ * - `full`: full-body front view, used for heroes and empty states.
+ *
+ * `size` is the rendered height in px. By default anything 64px or smaller
+ * uses the head, larger sizes use the full body.
+ */
+export default function Mascot({
+  size = 240,
+  alt = "Skept owl mascot",
+  variant,
+  className = "",
+  priority = false,
+}: {
+  size?: number;
+  alt?: string;
+  variant?: "head" | "full";
+  className?: string;
+  priority?: boolean;
+}) {
+  const v = variant ?? (size <= 64 ? "head" : "full");
+  const src = v === "head" ? "/brand/owl-head.webp" : "/brand/owl-full.webp";
+  // Full-body art is 472x826 (portrait); the head is square.
+  const width = v === "head" ? size : Math.round(size * (472 / 826));
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
       src={src}
       alt={alt}
-      width={size}
+      width={width}
       height={size}
-      onError={() => {
-        try {
-          sessionStorage.setItem(PNG_MISSING_KEY, "1");
-        } catch {
-          /* ignore */
-        }
-        if (src !== "/skept-owl.svg") setSrc("/skept-owl.svg");
-      }}
-      style={{ width: size, height: size, objectFit: "contain" }}
+      draggable={false}
+      loading={priority ? "eager" : "lazy"}
+      decoding="async"
+      className={`select-none ${className}`}
+      style={{ width, height: size, objectFit: "contain" }}
     />
   );
 }

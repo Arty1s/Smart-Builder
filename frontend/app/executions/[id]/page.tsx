@@ -9,6 +9,8 @@ import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import EmptyState from "@/components/ui/EmptyState";
 import Input from "@/components/ui/Input";
+import Link from "next/link";
+import { ArrowLeft, PanelRight, RotateCcw } from "lucide-react";
 import type { Execution, ExecutionEvent } from "@/lib/types";
 import RoutingTransparency from "@/components/execution/RoutingTransparency";
 import EfficiencyReport from "@/components/efficiency/EfficiencyReport";
@@ -263,24 +265,44 @@ export default function ExecutionDetailPage() {
   const verification = verificationOf(events);
 
   return (
-    <div className="relative flex gap-4 min-w-0">
-      <div className="flex-1 space-y-6 min-w-0">
-        <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-semibold">Execution {id}</h1>
-          <div className="flex gap-2">
-            {!isTerminal && (
-              <Button variant="danger" onClick={cancel}>
-                Cancel
+    <div className="flex min-w-0 gap-6">
+      <div className="min-w-0 flex-1 space-y-6">
+        <div>
+          <Link href="/dashboard" className="mb-3 inline-flex items-center gap-1 text-[13px] text-[var(--muted)] hover:text-[var(--text)]">
+            <ArrowLeft size={14} /> Usage
+          </Link>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-center gap-3">
+              <h1 className="text-[26px] font-semibold">Execution #{id}</h1>
+              {execution ? <StatusPill status={execution.status} /> : null}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {!isTerminal && (
+                <Button variant="danger" onClick={cancel}>
+                  Cancel
+                </Button>
+              )}
+              <Button variant="secondary" onClick={retry}>
+                <RotateCcw size={15} /> Retry
               </Button>
-            )}
-            <Button variant="secondary" onClick={retry}>
-              Retry / Regenerate
-            </Button>
+              <Button
+                variant="ghost"
+                className="hidden lg:inline-flex"
+                onClick={() => setShowRightPanel((v) => !v)}
+                aria-expanded={showRightPanel}
+                aria-label={showRightPanel ? "Collapse details panel" : "Open details panel"}
+              >
+                <PanelRight size={15} /> {showRightPanel ? "Hide routing" : "Routing"}
+              </Button>
+            </div>
           </div>
+          {execution?.prompt ? (
+            <p className="mt-2 max-w-3xl text-[15px] text-[var(--text-secondary)]">{execution.prompt}</p>
+          ) : null}
         </div>
 
         {error && (
-          <div className="text-sm text-red-400 bg-red-950/40 border border-red-900 rounded-md px-3 py-2 space-y-1">
+          <div role="alert" className="space-y-1 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-500">
             <div>{error}</div>
             <div className="text-xs text-[var(--muted)]">
               Recovery: retry the execution, adjust the prompt, or verify model availability.
@@ -291,27 +313,41 @@ export default function ExecutionDetailPage() {
         {!execution && !error && <EmptyState title="No execution" mascot />}
 
         {execution && (
-          <Card className="space-y-1 text-sm">
-            <div className="font-semibold mb-2">Summary</div>
-            <div>Status: {execution.status}</div>
-            <div>Models: {models.length ? models.join(", ") : "Not available"}</div>
-            <div>Strategy: {strategyOf(execution, events)}</div>
-            <div>Duration: {durationOf(events)}</div>
-            <div>Cost (actual): {costActual(events, execution)}</div>
-            <div>Verification: {verification}</div>
-            {execution.routing_explanation && <div>Routing: {execution.routing_explanation}</div>}
-            {execution.error && <div className="text-red-400">Error: {execution.error}</div>}
-          </Card>
+          <>
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+              <SummaryTile label="Models" value={models.length ? models.join(", ") : "Not available"} />
+              <SummaryTile label="Strategy" value={strategyOf(execution, events)} />
+              <SummaryTile label="Duration" value={durationOf(events)} />
+              <SummaryTile label="Cost (actual)" value={costActual(events, execution)} />
+            </div>
+            <Card className="space-y-2 text-sm">
+              <div className="flex items-center justify-between">
+                <h2 className="text-[15px] font-semibold">Summary</h2>
+                <span className="text-[12px] text-[var(--muted)]">Verification: <span className="font-medium text-[var(--text)]">{verification}</span></span>
+              </div>
+              {execution.routing_explanation && (
+                <p className="leading-relaxed text-[var(--text-secondary)]">
+                  <span className="font-medium text-[var(--text)]">Routing: </span>
+                  {execution.routing_explanation}
+                </p>
+              )}
+              {execution.error && <div className="text-red-500">Error: {execution.error}</div>}
+            </Card>
+          </>
         )}
 
         {events.length > 0 && (
           <Card>
-            <h2 className="font-semibold mb-2">Progress</h2>
-            <ul className="text-sm space-y-1 text-[var(--muted)]">
-              {events.map((ev, i) => (
-                <li key={ev.id + "-" + ev.sequence + "-p"}>{plainEvent(ev)}</li>
+            <h2 className="mb-4 text-[15px] font-semibold">Progress</h2>
+            <ol className="relative space-y-3 border-l border-[var(--border)] pl-5 text-sm">
+              {collapseRuns(events.map((ev) => ({ key: ev.id + "-" + ev.sequence + "-p", text: plainEvent(ev) }))).map((row) => (
+                <li key={row.key} className="relative">
+                  <span className="absolute -left-[25px] top-1.5 h-2.5 w-2.5 rounded-full border-2 border-[var(--panel)] bg-[var(--accent)]" />
+                  <span className="text-[var(--text-secondary)]">{row.text}</span>
+                  {row.count > 1 ? <span className="ml-2 rounded-full bg-[var(--panel-2)] px-1.5 py-0.5 text-[11px] text-[var(--muted)]">×{row.count}</span> : null}
+                </li>
               ))}
-            </ul>
+            </ol>
           </Card>
         )}
 
@@ -385,24 +421,45 @@ export default function ExecutionDetailPage() {
 
       </div>
 
-      <aside
-        className={`hidden lg:block absolute right-4 top-4 z-20 space-y-4 ${showRightPanel ? "w-80" : "w-10"}`}
-      >
-        <button
-          type="button"
-          onClick={() => setShowRightPanel((v) => !v)}
-          aria-expanded={showRightPanel}
-          aria-label={showRightPanel ? "Collapse details panel" : "Open details panel"}
-          className="text-xs text-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] rounded"
-        >
-          {showRightPanel ? "Collapse" : "Details"}
-        </button>
-        {showRightPanel && (
-          <div className="w-80">
-            {execution && <RoutingTransparency execution={execution} events={events} />}
-          </div>
-        )}
-      </aside>
+      {showRightPanel && (
+        <aside className="sticky top-0 hidden w-80 shrink-0 self-start lg:block">
+          {execution && <RoutingTransparency execution={execution} events={events} />}
+        </aside>
+      )}
     </div>
+  );
+}
+
+function collapseRuns(rows: Array<{ key: string; text: string }>): Array<{ key: string; text: string; count: number }> {
+  const out: Array<{ key: string; text: string; count: number }> = [];
+  for (const r of rows) {
+    const last = out[out.length - 1];
+    if (last && last.text === r.text) last.count += 1;
+    else out.push({ ...r, count: 1 });
+  }
+  return out;
+}
+
+function SummaryTile({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="surface p-4">
+      <div className="text-[12px] font-medium text-[var(--muted)]">{label}</div>
+      <div className="mt-1 truncate text-[15px] font-semibold text-[var(--text)]" title={value}>{value}</div>
+    </div>
+  );
+}
+
+function StatusPill({ status }: { status: string }) {
+  const s = String(status || "").toUpperCase();
+  const cls =
+    s === "COMPLETED"
+      ? "bg-emerald-500/15 text-[var(--success)] border-emerald-500/30"
+      : s === "FAILED"
+      ? "bg-red-500/15 text-[var(--danger)] border-red-500/30"
+      : "bg-[var(--accent-subtle)] text-[var(--accent-text)] border-[var(--accent-ring)]";
+  return (
+    <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[12px] font-semibold ${cls}`}>
+      {s.charAt(0) + s.slice(1).toLowerCase()}
+    </span>
   );
 }

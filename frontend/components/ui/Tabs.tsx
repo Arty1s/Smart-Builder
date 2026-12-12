@@ -40,7 +40,7 @@ export default function Tabs({
             tabIndex={active ? 0 : -1}
             onClick={() => onChange(t.id)}
             onKeyDown={(e) => handleKey(e, idx)}
-            className={`px-3 py-2 text-sm font-medium border-b-2 -mb-px transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+            className={`px-3 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
               active
                 ? "border-[var(--accent)] text-[var(--accent-text)]"
                 : "border-transparent text-[var(--muted)] hover:text-[var(--text)]"

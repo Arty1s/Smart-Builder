@@ -2,67 +2,227 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ------------------------------------------------------------------
+   Skept design tokens. Dark is the default; `.light` on <html> flips.
+   Keep the legacy names (--bg, --panel, --text, ...) stable: the whole
+   app references them through Tailwind arbitrary values.
+   ------------------------------------------------------------------ */
 :root {
   color-scheme: dark;
-  --bg: #101116;
-  --sidebar: #16181f;
-  --panel: #191c24;
-  --composer: #191c24;
-  --border: #2b303b;
-  --hover: #222630;
-  --text: #f5f7fa;
-  --text-secondary: #a7b0c0;
-  --muted: #788294;
-  --accent: #2f4de0;
-  --accent-hover: #4070ff;
-  --accent-text: #5a85ff;
-  --accent-subtle: #151b2e;
+  --bg: #070b14;
+  --sidebar: #0a0f1c;
+  --panel: #0e1424;
+  --panel-2: #131a2d;
+  --composer: #0d1426;
+  --border: #1c2438;
+  --border-strong: #2a3550;
+  --hover: #151d31;
+  --text: #eef2fb;
+  --text-secondary: #aab3c8;
+  --muted: #7d879f;
+  --accent: #2f6bff;
+  --accent-hover: #4b80ff;
+  --accent-text: #79a1ff;
+  --accent-subtle: rgba(47, 107, 255, 0.13);
+  --accent-ring: rgba(47, 107, 255, 0.45);
+  --success: #34d399;
+  --warning: #fbbf24;
+  --danger: #f87171;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 8px 24px -8px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.3);
+  --shadow-lg: 0 24px 60px -20px rgba(0, 0, 0, 0.7);
+  --glow: radial-gradient(60% 55% at 70% 20%, rgba(47, 107, 255, 0.16), transparent 70%);
+  /* Categorical chart slots (validated: dataviz palette, dark steps). */
+  --chart-1: #338ced;
+  --chart-2: #e76624;
+  --chart-3: #00a888;
+  --chart-4: #d28e05;
+  --chart-5: #e24d8b;
 }
 
 :root.light {
   color-scheme: light;
-  --bg: #ffffff;
-  --sidebar: #f5f7fa;
+  --bg: #f6f8fc;
+  --sidebar: #ffffff;
   --panel: #ffffff;
+  --panel-2: #f1f4fa;
   --composer: #ffffff;
-  --border: #dce2eb;
-  --hover: #f1f4f9;
-  --text: #0b1020;
-  --text-secondary: #475569;
-  --muted: #64748b;
-  --accent: #1455ff;
-  --accent-hover: #0f43cc;
-  --accent-text: #1455ff;
-  --accent-subtle: #e8efff;
+  --border: #e2e7f0;
+  --border-strong: #cdd5e3;
+  --hover: #eef2f9;
+  --text: #0b1220;
+  --text-secondary: #44506a;
+  --muted: #646e88;
+  --accent: #1f5bff;
+  --accent-hover: #1749d6;
+  --accent-text: #1a52e6;
+  --accent-subtle: #eaf0ff;
+  --accent-ring: rgba(31, 91, 255, 0.35);
+  --success: #059669;
+  --warning: #b45309;
+  --danger: #dc2626;
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 8px 24px -10px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.05);
+  --shadow-lg: 0 24px 60px -24px rgba(15, 23, 42, 0.22);
+  --glow: radial-gradient(60% 55% at 70% 20%, rgba(31, 91, 255, 0.09), transparent 70%);
+  --chart-1: #257de0;
+  --chart-2: #f47230;
+  --chart-3: #00b894;
+  --chart-4: #f2a600;
+  --chart-5: #ee7fac;
 }
 
-html, body {
+html,
+body {
   background-color: var(--bg);
   color: var(--text);
 }
 
 body {
-  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: "Inter Variable", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   font-size: 15px;
+  font-feature-settings: "cv11", "ss01", "ss03";
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 
-button, a, input, select, textarea, [role="button"] {
+h1,
+h2,
+h3 {
+  letter-spacing: -0.02em;
+}
+
+code,
+kbd,
+pre,
+.font-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+::selection {
+  background: var(--accent-ring);
+}
+
+/* Slim, theme-aware scrollbars. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+
+button,
+a,
+input,
+select,
+textarea,
+[role="button"] {
   transition-property: color, background-color, border-color, box-shadow, opacity, transform;
   transition-duration: 150ms;
   transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
+input[type="month"]::-webkit-calendar-picker-indicator {
+  filter: var(--picker-filter, none);
+  cursor: pointer;
+}
+:root:not(.light) {
+  --picker-filter: invert(0.8);
 }
 
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+@layer components {
+  /* A quiet card surface used across dashboards. */
+  .surface {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: var(--shadow-sm);
+  }
+  .kbd {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    color: var(--muted);
+    border-radius: 6px;
+    padding: 1px 6px;
+    font-size: 11px;
+    line-height: 16px;
+    font-family: inherit;
+  }
+  .eyebrow {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .text-gradient-accent {
+    background: linear-gradient(90deg, var(--accent-text), var(--accent));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .hero-glow {
+    background-image: var(--glow);
+  }
+  .grid-fade {
+    background-image: linear-gradient(var(--border) 1px, transparent 1px),
+      linear-gradient(90deg, var(--border) 1px, transparent 1px);
+    background-size: 48px 48px;
+    mask-image: radial-gradient(ellipse at center, black 30%, transparent 75%);
+    -webkit-mask-image: radial-gradient(ellipse at center, black 30%, transparent 75%);
+  }
+}
+
+@keyframes skept-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes skept-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+.animate-fade-up {
+  animation: skept-fade-up 360ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.animate-float {
+  animation: skept-float 6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
