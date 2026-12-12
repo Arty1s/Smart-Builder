@@ -1,0 +1,227 @@
+"""Append-only model feedback store and honest aggregate statistics.
+
+``model_outcomes`` is created by migration ``0010_model_intelligence``.  Since
+the application schema is also built directly from ``Base.metadata`` in some
+environments (notably the test suite), the table is defined here as a Core
+``Table`` and created idempotently on first use -- the same rows and columns as
+the migration, so both paths agree.
+
+Provider errors are never counted as model quality failures: they are excluded
+from ``success_rate``/``decayed_success`` and tracked separately as
+``availability`` (and ``provider_error_rate``).
+"""
+
+from __future__ import annotations
+
+import math
+from datetime import datetime, timezone
+from typing import Any
+
+from sqlalchemy import Boolean, Column, DateTime, Float, Index, Integer, MetaData, String, Table, select
+
+try:  # package import (normal application path)
+    from .. import models as _models
+except ImportError:  # pragma: no cover - direct-file import in unit tests
+    import models as _models  # type: ignore
+
+__all__ = [
+    "model_outcomes",
+    "record_outcome",
+    "model_stats",
+    "recompute_aggregates",
+]
+
+HALF_LIFE_DAYS = 30.0
+CONFIDENCE_SAMPLES = 30
+
+try:  # share Base.metadata so the normal create_all/drop_all lifecycle clears rows
+    from ..models import Base as _Base
+
+    _metadata = _Base.metadata
+except ImportError:  # pragma: no cover - direct-file import in unit tests
+    _metadata = MetaData()
+
+model_outcomes = Table(
+    "model_outcomes",
+    _metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("model_id", Integer, nullable=False),
+    Column("execution_id", Integer, nullable=True),
+    Column("domain", String(128), nullable=True),
+    Column("success", Boolean, nullable=False),
+    Column("validation_status", String(64), nullable=True),
+    Column("cost", Float, nullable=True),
+    Column("latency_ms", Integer, nullable=True),
+    Column("retries", Integer, nullable=False, default=0),
+    Column("provider_error", Boolean, nullable=False, default=False),
+    Column("created_at", DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)),
+    Index("ix_model_outcomes_model_id", "model_id"),
+    Index("ix_model_outcomes_domain", "domain"),
+    Index("ix_model_outcomes_created_at", "created_at"),
+    extend_existing=True,
+)
+
+
+def _ensure_table(db: Any) -> None:
+    bind = db.get_bind() if hasattr(db, "get_bind") else getattr(db, "bind", None)
+    if bind is not None:
+        model_outcomes.create(bind=bind, checkfirst=True)
+
+
+def _to_int(value: Any) -> int | None:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _to_float(value: Any) -> float | None:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _aware(value: Any) -> datetime | None:
+    if isinstance(value, datetime):
+        return value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
+    return None
+
+
+def _percentile(values: list[float], percent: float) -> float | None:
+    if not values:
+        return None
+    ordered = sorted(values)
+    index = max(0, min(len(ordered) - 1, math.ceil(percent / 100.0 * len(ordered)) - 1))
+    return float(ordered[index])
+
+
+# --------------------------------------------------------------------------- #
+# Public API
+# --------------------------------------------------------------------------- #
+
+
+def record_outcome(
+    db: Any,
+    *,
+    execution_id: Any,
+    model_id: int,
+    domain: str,
+    success: bool,
+    cost: float | None,
+    latency_ms: int | None,
+    retries: int = 0,
+    validation_status: str | None = None,
+    provider_error: bool = False,
+) -> None:
+    """Append one observed outcome; the prior rows are never modified."""
+    _ensure_table(db)
+    db.execute(
+        model_outcomes.insert().values(
+            model_id=_to_int(model_id),
+            execution_id=_to_int(execution_id),
+            domain=str(domain) if domain is not None else None,
+            success=bool(success),
+            validation_status=validation_status,
+            cost=_to_float(cost),
+            latency_ms=_to_int(latency_ms),
+            retries=_to_int(retries) or 0,
+            provider_error=bool(provider_error),
+            created_at=datetime.now(timezone.utc),
+        )
+    )
+    db.commit()
+
+
+def model_stats(db: Any, model_id: int, domain: str | None = None) -> dict[str, Any]:
+    """Aggregate observed outcomes for one model (optionally one domain)."""
+    _ensure_table(db)
+    statement = select(model_outcomes).where(model_outcomes.c.model_id == _to_int(model_id))
+    if domain is not None:
+        statement = statement.where(model_outcomes.c.domain == str(domain))
+    rows = [dict(row) for row in db.execute(statement).mappings().all()]
+    n_total = len(rows)
+
+    provider_errors = sum(1 for row in rows if bool(row.get("provider_error")))
+    quality_rows = [row for row in rows if not bool(row.get("provider_error"))]
+    successes = sum(1 for row in quality_rows if bool(row.get("success")))
+
+    success_rate = successes / len(quality_rows) if quality_rows else None
+
+    now = datetime.now(timezone.utc)
+    weight_sum = 0.0
+    weighted_success = 0.0
+    for row in quality_rows:
+        if row.get("success") is None:
+            continue
+        moment = _aware(row.get("created_at"))
+        age_days = max(0.0, (now - moment).total_seconds() / 86400.0) if moment else 0.0
+        weight = 0.5 ** (age_days / HALF_LIFE_DAYS)
+        weight_sum += weight
+        if bool(row["success"]):
+            weighted_success += weight
+    decayed_success = weighted_success / weight_sum if weight_sum > 0 else None
+
+    latencies = [
+        float(value)
+        for row in rows
+        if (value := _to_float(row.get("latency_ms"))) is not None
+    ]
+    costs = [float(value) for row in rows if (value := _to_float(row.get("cost"))) is not None]
+    avg_cost = sum(costs) / len(costs) if costs else None
+    cost_per_success = (
+        avg_cost / max(success_rate, 0.05)
+        if successes > 0 and success_rate is not None and avg_cost is not None
+        else None
+    )
+
+    moments = [_aware(row.get("created_at")) for row in rows]
+    moments = [moment for moment in moments if moment is not None]
+    last_at = max(moments).isoformat() if moments else None
+
+    return {
+        "n": n_total,
+        "quality_n": len(quality_rows),
+        "successes": successes,
+        "success_rate": success_rate,
+        "decayed_success": decayed_success,
+        "p50_latency_ms": _percentile(latencies, 50),
+        "p95_latency_ms": _percentile(latencies, 95),
+        "avg_cost": avg_cost,
+        "cost_per_success": cost_per_success,
+        "confidence": min(1.0, n_total / CONFIDENCE_SAMPLES),
+        "last_at": last_at,
+        "provider_error_n": provider_errors,
+        "availability": (n_total - provider_errors) / n_total if n_total else None,
+        "provider_error_rate": provider_errors / n_total if n_total else None,
+    }
+
+
+def recompute_aggregates(db: Any, *, model_id: int | None = None) -> int:
+    """Snapshot ``model_stats`` into ``Model.extra['stats']``; return models updated."""
+    _ensure_table(db)
+    if model_id is not None:
+        ids = [_to_int(model_id)]
+    else:
+        ids = [
+            _to_int(row[0])
+            for row in db.execute(select(model_outcomes.c.model_id).distinct()).all()
+            if _to_int(row[0]) is not None
+        ]
+
+    updated = 0
+    for current_id in ids:
+        model = db.get(_models.Model, current_id)
+        if model is None:
+            continue
+        extra = dict(getattr(model, "extra", None) or {})
+        extra["stats"] = model_stats(db, current_id)
+        model.extra = extra
+        updated += 1
+    db.commit()
+    return updated

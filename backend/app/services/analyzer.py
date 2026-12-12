@@ -22,6 +22,11 @@ from typing import Any, Callable, Mapping
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+try:  # package import (normal application path)
+    from .task_profile import KNOWN_MODALITIES, TaskDomain, TaskProfile
+except ImportError:  # direct-file import in unit tests
+    from task_profile import KNOWN_MODALITIES, TaskDomain, TaskProfile  # type: ignore
+
 # --------------------------------------------------------------------------- #
 # Enums (values MUST match ARCHITECTURE.md "Key enums")
 # --------------------------------------------------------------------------- #
@@ -191,6 +196,137 @@ CATEGORY_SIGNALS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ),
 )
 
+#: Domain lexicons for Router v3 profiles: 14 scored domains (``general`` is the
+#: zero-signal fallback, ``multi`` is assigned structurally, never lexically).
+DOMAIN_LEXICONS: dict[str, tuple[str, ...]] = {
+    "software": (
+        r"\b(python|javascript|typescript|java|c\+\+|golang|rust|ruby|php|kotlin|swift|react|angular|vue|django|flask|fastapi|numpy|pandas|node)\b",
+        r"\b(code|coding|function|class|program|software|libraries?|framework|sdk|compiler|snippet|variable|loop|recursion)\b",
+        r"\b(implement|refactor|deploy|compile|script|app|api|backend|frontend)\b",
+        r"\b(sort|fibonacci|array|dictionar\w+|string)\b",
+    ),
+    "debugging": (
+        r"\b(bugs?|debug\w*|fix|broken|crash|error|exception|traceback|stack trace|failing|failure|issues?|regression)\b",
+        r"\b(throws?|threw|TypeError|ValueError|NullPointer|segfault)\b",
+        r"\b(line \d+|doesn'?t work|not working)\b",
+    ),
+    "security": (
+        r"\b(security|vulnerabilit\w+|exploit|malware|ransomware|xss|csrf|sqli|penetration|threat|breach|cve)\b",
+        r"\b(SQL injection|injection|auth\w*|authentication|encryption|permission|firewall|zero[- ]day)\b",
+        r"\b(audit|compliance|hardening|2fa|oauth)\b",
+    ),
+    "math": (
+        r"\b(math|equation|derivative|integral|matrix|matrices|algebra|geometry|theorem|proof|formula)\b",
+        r"\b(solve|solving|calculate|compute|simplify|simplifying|evaluate)\b",
+        r"[0-9]+\s*[\+\-\*/^=]\s*[0-9]+",
+    ),
+    "data": (
+        r"\b(data|dataset|csv|pandas|dataframe|spark|etl|pipeline)\b",
+        r"\b(analy[sz]e|analysis|forecast|trends?|metrics?|insights?|dashboard|visuali[sz]e|regression|correlation)\b",
+        r"\b(sql|query|database|sales|quarter|projection)\b",
+    ),
+    "research": (
+        r"\b(research|stud\w+|papers?|publications?|literature|citations?|sources?|investigate)\b",
+        r"\b(developments?|discover\w*|findings?|evidence|peer[- ]reviewed|cite[sd]?)\b",
+        r"\b(202[4-9]|20[3-9][0-9]|latest|recent|current)\b",
+    ),
+    "business": (
+        r"\b(business|startup|saas|revenue|profit|stakeholders?|okr|funding|venture|b2b|b2c|enterprise)\b",
+        r"\b(strateg\w+|roadmap|markets?|go[- ]to[- ]market|business plan|pitch( deck)?)\b",
+        r"\b(plan|planning)\b",
+    ),
+    "marketing": (
+        r"\b(marketing|seo|sem|campaigns?|funnel|ctr|cac|growth|brand\w*|ads|advertising|ppc)\b",
+        r"\b(newsletter|audience|engagement|conversion|leads?|followers?|viral|retention|churn)\b",
+        r"\b(grow|launch|promote)\b",
+    ),
+    "copywriting": (
+        r"\b(copy|copywriting|tagline|slogan|headlines?|catchphrase|jingle|motto)\b",
+        r"\b(landing page|product (copy|description)|ad copy|email copy|sales page|call to action)\b",
+        r"\b(catchy|compelling|persuasive|punchy)\b",
+    ),
+    "creative": (
+        r"\b(stor\w+|novel|poems?|poetry|fiction|fantasy|dragon|kingdom|character|plot|narrative|worldbuilding|screenplay|tales?|myth|legend|protagonist)\b",
+        r"\b(once upon a time|fairy|wizard|quest|epic)\b",
+    ),
+    "translation": (
+        r"\b(translate|translation|translator|translating|locali[sz]e[sd]?)\b",
+        r"\b(english|french|spanish|german|chinese|japanese|italian|portuguese|russian|korean|arabic|hindi|dutch)\b",
+    ),
+    "design": (
+        r"\b(design|redesign|ui|ux|mockup|wireframe|prototype|figma|layout|typography|palette|themes?)\b",
+        r"\b(dashboard|dark theme|user interface|responsive|mobile app)\b",
+        r"\b(draw|sketch|style guide)\b",
+    ),
+    "media": (
+        r"\b(images?|photos?|pictures?|screenshot|video|audio|podcast|youtube|diagram|chart|illustration|meme|gif)\b",
+        r"\b(depict\w*|shown|pictured|attached (image|photo|file))\b",
+    ),
+    "documents": (
+        r"\b(documents?|pdf|contract|report|memo|invoice|resume|polic\w+|whitepaper|manuscript|transcript|paperwork)\b",
+        r"\b(summar[yi]z\w*|summary|extract|parse)\b",
+    ),
+}
+
+#: Deterministic tie-break order for equally-scored domains.
+DOMAIN_ORDER: tuple[str, ...] = (
+    "software", "debugging", "security", "math", "data", "research",
+    "business", "marketing", "copywriting", "creative", "translation",
+    "design", "media", "documents",
+)
+
+FRESHNESS_SIGNALS = re.compile(
+    r"\b(today|latest|newest|breaking|202[4-9]|20[3-9][0-9]|news|current|currently|"
+    r"up[- ]to[- ]date|recent|recently|this week|this month)\b",
+    re.I,
+)
+
+PRIVACY_CONFIDENTIAL = re.compile(
+    r"\b(confidential|nda|non[- ]disclosure|secret|classified|restricted)\b", re.I
+)
+PRIVACY_INTERNAL = re.compile(
+    r"\b(internal|personal|private|proprietary|salary|medical|ssn|employee)\b", re.I
+)
+
+CREATIVITY_SIGNALS = re.compile(
+    r"\b(poem|story|novel|slogan|tagline|brainstorm|names?|character|fiction|jingle|logo|brand)\b",
+    re.I,
+)
+CREATIVE_VERBS = re.compile(r"\b(write|create|generate|draft|compose)\b", re.I)
+
+LATENCY_HIGH = re.compile(r"\b(asap|urgent|immediately|right now|as soon as possible|emergency)\b", re.I)
+LATENCY_MEDIUM = re.compile(r"\b(quick|fast|short|brief|soon|quickly)\b", re.I)
+
+BUDGET_HIGH = re.compile(
+    r"\b(cheap|cheapest|budget|free|low[- ]cost|afford|cost[- ]effective|save money)\b", re.I
+)
+BUDGET_MEDIUM = re.compile(r"\b(cost|price|pricing|expensive|billing)\b", re.I)
+
+VALIDATION_SIGNALS = re.compile(
+    r"\b(code|tests?|verify|validation|validate|security|audit|research|review|"
+    r"check|sources?|data|analysis|compare)\b",
+    re.I,
+)
+
+RISK_HIGH_SIGNALS = re.compile(
+    r"\b(security|vulnerab\w+|exploit|hack|legal|lawsuit|contract|compliance|"
+    r"financial|payment|money|invest\w*|medical|health|production|password)\b",
+    re.I,
+)
+
+IMAGE_SIGNALS = re.compile(
+    r"\b(images?|photos?|pictures?|screenshot|diagram|chart|video|visual|ocr|attached)\b", re.I
+)
+PDF_SIGNALS = re.compile(r"\b(pdf|attachment|attached file)\b", re.I)
+DOCUMENT_SIGNALS = re.compile(
+    r"\b(documents?|docx?|contract|report|memo|invoice|resume|paper|transcript)\b", re.I
+)
+IMAGE_OUTPUT_SIGNALS = re.compile(
+    r"\b(generate|create|draw|make|produce)\b.{0,30}\b(image|logo|diagram|chart|illustration|artwork|banner)\b",
+    re.I,
+)
+ALL_DOMAIN_VALUES: frozenset[str] = frozenset(d.value for d in TaskDomain)
+
 ACTION_VERBS: tuple[str, ...] = (
     "analyze", "analyse", "write", "create", "build", "implement", "design",
     "compare", "summarize", "summarise", "translate", "extract", "classify",
@@ -344,6 +480,20 @@ class TaskAnalysis(StrictModel):
     classification_cost_usd: float = Field(default=0.0, ge=0)
     classification_source: str = "deterministic"
     source_prompt: str | None = Field(default=None, exclude=True, repr=False)
+    # Router-v3 additive profile fields (defaults keep old constructions valid).
+    primary_domain: str = "general"
+    secondary_domains: list[str] = Field(default_factory=list)
+    input_modalities: list[str] = Field(default_factory=lambda: ["text"])
+    output_modality: str = "text"
+    reasoning_requirement: float = Field(default=0.5, ge=0.0, le=1.0)
+    accuracy_requirement: float = Field(default=0.5, ge=0.0, le=1.0)
+    creativity_requirement: float = Field(default=0.2, ge=0.0, le=1.0)
+    freshness_required: bool = False
+    privacy_level: str = "public"
+    latency_sensitivity: str = "low"
+    budget_sensitivity: str = "low"
+    needs_validation: bool = False
+    risk_level: str = "low"
 
     @field_validator("task_category")
     @classmethod
@@ -405,6 +555,67 @@ class TaskAnalysis(StrictModel):
         if not math.isfinite(value) or value <= 0:
             raise ValueError("execution_budget_usd must be a positive finite number")
         return round(value, 6)
+
+    @field_validator("primary_domain")
+    @classmethod
+    def _validate_primary_domain(cls, v: str) -> str:
+        token = str(v).strip().lower().replace("-", "_") if v is not None else "general"
+        if token not in ALL_DOMAIN_VALUES:
+            raise ValueError(f"unknown primary_domain {v!r}")
+        return token
+
+    @field_validator("secondary_domains", mode="before")
+    @classmethod
+    def _validate_secondary_domains(cls, v: Any) -> list[str]:
+        out: list[str] = []
+        for item in _as_string_list(v):
+            token = str(item).strip().lower().replace("-", "_")
+            if token not in ALL_DOMAIN_VALUES:
+                raise ValueError(f"unknown secondary domain: {item!r}")
+            if token not in out:
+                out.append(token)
+        return out
+
+    @field_validator("input_modalities", mode="before")
+    @classmethod
+    def _validate_modalities(cls, v: Any) -> list[str]:
+        modalities = [m.strip().lower() for m in _as_string_list(v)] or ["text"]
+        for modality in modalities:
+            if modality not in KNOWN_MODALITIES:
+                raise ValueError(f"unknown modality: {modality!r}")
+        return modalities
+
+    @field_validator("output_modality", mode="before")
+    @classmethod
+    def _validate_output_modality(cls, v: Any) -> str:
+        token = str(v).strip().lower()
+        if token not in KNOWN_MODALITIES:
+            raise ValueError(f"unknown output_modality: {v!r}")
+        return token
+
+    @field_validator("privacy_level", mode="before")
+    @classmethod
+    def _validate_privacy(cls, v: Any) -> str:
+        token = str(getattr(v, "value", v)).strip().lower()
+        if token not in {"public", "internal", "confidential"}:
+            raise ValueError(f"unknown privacy_level: {v!r}")
+        return token
+
+    @field_validator("latency_sensitivity", "budget_sensitivity", mode="before")
+    @classmethod
+    def _validate_sensitivity(cls, v: Any) -> str:
+        token = str(getattr(v, "value", v)).strip().lower()
+        if token not in {"low", "medium", "high"}:
+            raise ValueError(f"unknown sensitivity: {v!r}")
+        return token
+
+    @field_validator("risk_level", mode="before")
+    @classmethod
+    def _validate_risk(cls, v: Any) -> str:
+        token = str(getattr(v, "value", v)).strip().lower()
+        if token not in {"low", "medium", "high"}:
+            raise ValueError(f"unknown risk_level: {v!r}")
+        return token
 
 
 # --------------------------------------------------------------------------- #
@@ -658,6 +869,176 @@ def detect_analysis_flags(
     }
 
 
+def _domain_scores(prompt: str) -> dict[str, float]:
+    """Keyword scores per Router-v3 domain (lexicon occurrence counts)."""
+    return {
+        domain: float(sum(_count_matches(pattern, prompt) for pattern in patterns))
+        for domain, patterns in DOMAIN_LEXICONS.items()
+    }
+
+
+def detect_top_domains(prompt: str, k: int = 2) -> list[str]:
+    """Top-k domains: winner first; ``multi`` when two lexicons fire strongly.
+
+    ``multi`` is assigned only when the top two domains each score >= 2 and
+    differ by at most 1 — otherwise the single winner (plus a runner-up above
+    half the winner's score) is returned.  Zero signal yields ``["general"]``.
+    """
+    scores = _domain_scores(prompt)
+    ranked = sorted(scores, key=lambda d: (-scores[d], DOMAIN_ORDER.index(d)))
+    top, top_score = ranked[0], scores[ranked[0]]
+    if top_score <= 0:
+        return ["general"]
+    cutoff = max(1.0, top_score * 0.4)
+    runners = [d for d in ranked[1:] if scores[d] >= cutoff][: max(0, k - 1)]
+    if runners:
+        second, second_score = runners[0], scores[runners[0]]
+        if top_score >= 2 and second_score >= 2 and (top_score - second_score) <= 1.0:
+            return ["multi", top, second][: k + 1]
+    return [top, *runners]
+
+
+def detect_primary_domain(prompt: str) -> str:
+    """Primary Router-v3 domain for a prompt."""
+    return detect_top_domains(prompt, k=2)[0]
+
+
+def detect_modalities(prompt: str) -> tuple[list[str], str]:
+    """Input modalities (always includes ``text``) and output modality."""
+    modalities = ["text"]
+    if IMAGE_SIGNALS.search(prompt):
+        modalities.append("image")
+    if PDF_SIGNALS.search(prompt) and "pdf" not in modalities:
+        modalities.append("pdf")
+    if DOCUMENT_SIGNALS.search(prompt) and "document" not in modalities:
+        modalities.append("document")
+    output = "image" if IMAGE_OUTPUT_SIGNALS.search(prompt) else "text"
+    return modalities, output
+
+
+def detect_freshness(prompt: str) -> bool:
+    """True when the answer depends on current / time-sensitive information."""
+    return bool(FRESHNESS_SIGNALS.search(prompt))
+
+
+def detect_privacy(prompt: str) -> str:
+    """Privacy tier: confidential markers win over internal ones."""
+    if PRIVACY_CONFIDENTIAL.search(prompt):
+        return "confidential"
+    if PRIVACY_INTERNAL.search(prompt):
+        return "internal"
+    return "public"
+
+
+def detect_latency_sensitivity(prompt: str) -> str:
+    if LATENCY_HIGH.search(prompt):
+        return "high"
+    if LATENCY_MEDIUM.search(prompt):
+        return "medium"
+    return "low"
+
+
+def detect_budget_sensitivity(prompt: str) -> str:
+    if BUDGET_HIGH.search(prompt):
+        return "high"
+    if BUDGET_MEDIUM.search(prompt):
+        return "medium"
+    return "low"
+
+
+def detect_validation_need(prompt: str) -> bool:
+    """True when the output should be verified (code/data/security/research)."""
+    return bool(VALIDATION_SIGNALS.search(prompt))
+
+
+def detect_risk_level(prompt: str, privacy: str, needs_validation: bool, complexity: int) -> str:
+    """High for security/legal/financial exposure; medium for sensitive data."""
+    if RISK_HIGH_SIGNALS.search(prompt):
+        return "high"
+    if privacy != "public" or (needs_validation and complexity >= 4):
+        return "medium"
+    return "low"
+
+
+def estimate_reasoning_requirement(prompt: str, category: str, domain_scores: Mapping[str, float]) -> float:
+    if (
+        category in ("math", "coding")
+        or domain_scores.get("math", 0) > 0
+        or domain_scores.get("debugging", 0) > 0
+        or domain_scores.get("data", 0) > 0
+    ):
+        return 0.85
+    if re.search(
+        r"\b(analy[sz]e|compare|prove|deduce|infer|calculate|why|trade[- ]off)\b", prompt, re.I
+    ):
+        return 0.8
+    if (
+        category in ("reasoning", "knowledge", "safety")
+        or domain_scores.get("research", 0) > 0
+        or domain_scores.get("security", 0) > 0
+    ):
+        return 0.6
+    return 0.3
+
+
+def estimate_accuracy_requirement(prompt: str, category: str) -> float:
+    if RISK_HIGH_SIGNALS.search(prompt):
+        return 0.95
+    if category in ("coding", "translation", "math") or re.search(
+        r"\b(translate|code|equation)\b", prompt, re.I
+    ):
+        return 0.9
+    if category in ("reasoning", "knowledge", "safety") or FRESHNESS_SIGNALS.search(prompt):
+        return 0.8
+    return 0.5
+
+
+def estimate_creativity_requirement(prompt: str, domain_scores: Mapping[str, float]) -> float:
+    if domain_scores.get("creative", 0) > 0 or domain_scores.get("copywriting", 0) > 0:
+        return 0.85
+    if CREATIVITY_SIGNALS.search(prompt):
+        return 0.85
+    if domain_scores.get("marketing", 0) > 0 or domain_scores.get("design", 0) > 0:
+        return 0.6
+    if CREATIVE_VERBS.search(prompt):
+        return 0.45
+    return 0.2
+
+
+def task_profile_from_analysis(analysis: TaskAnalysis | Mapping[str, Any]) -> TaskProfile:
+    """Build a strict :class:`TaskProfile` from a :class:`TaskAnalysis`."""
+    data = analysis.model_dump() if isinstance(analysis, TaskAnalysis) else dict(analysis)
+    recommended = str(data.get("recommended_mode", "SINGLE")).upper()
+    if recommended not in {"SINGLE", "SAME_MODEL_MULTI", "MULTI_MODEL_MULTI", "AUTO"}:
+        recommended = "SINGLE"
+    return TaskProfile(
+        intent=str(data.get("intent") or "task"),
+        primary_domain=str(data.get("primary_domain") or "general"),
+        secondary_domains=list(data.get("secondary_domains") or []),
+        complexity=int(data.get("complexity", 3)),
+        deliverable=str(data.get("expected_deliverable") or "a complete response"),
+        required_capabilities=list(data.get("required_capabilities") or []),
+        required_tools=list(data.get("required_tools") or []),
+        input_modalities=list(data.get("input_modalities") or ["text"]),
+        output_modality=str(data.get("output_modality") or "text"),
+        context_tokens_estimate=int(data.get("context_tokens_estimate", 0) or 0),
+        reasoning_requirement=float(data.get("reasoning_requirement", 0.5)),
+        accuracy_requirement=float(data.get("accuracy_requirement", 0.5)),
+        creativity_requirement=float(data.get("creativity_requirement", 0.2)),
+        freshness_required=bool(data.get("freshness_required", False)),
+        privacy_level=str(data.get("privacy_level") or "public"),
+        latency_sensitivity=str(data.get("latency_sensitivity") or "low"),
+        budget_sensitivity=str(data.get("budget_sensitivity") or "low"),
+        decomposable=bool(data.get("decomposable", False)),
+        needs_validation=bool(data.get("needs_validation", False)),
+        needs_clarification=bool(data.get("needs_clarification", False)),
+        risk_level=str(data.get("risk_level") or "low"),
+        recommended_strategy=recommended,
+        classification_source=str(data.get("classification_source") or "deterministic"),
+        classification_cost_usd=float(data.get("classification_cost_usd", 0.0) or 0.0),
+    )
+
+
 # --------------------------------------------------------------------------- #
 # Service
 # --------------------------------------------------------------------------- #
@@ -713,10 +1094,29 @@ class TaskAnalyzer:
         capabilities = detect_capabilities(text, category, context_tokens)
         tools = detect_tools(text)
         complexity = estimate_complexity(text, category)
+        if len(text) < 60 and len(verbs) <= 1:
+            # Simple tasks (short, single verb, known category) must stay
+            # at complexity <= 2 so the planner bypasses decomposition.
+            complexity = min(complexity, 2)
         intent = _clean_intent(text)
         needs_clarification = detect_clarification_need(text, verbs, ctx)
         domains = detected_domains(text)
         flags = detect_analysis_flags(text, category, complexity, capabilities, tools, verbs, domains)
+
+        domain_scores = _domain_scores(text)
+        top_domains = detect_top_domains(text, k=2)
+        primary_domain = top_domains[0]
+        secondary_domains = [d for d in top_domains[1:] if d != primary_domain][:1]
+        input_modalities, output_modality = detect_modalities(text)
+        freshness_required = detect_freshness(text)
+        privacy_level = detect_privacy(text)
+        latency_sensitivity = detect_latency_sensitivity(text)
+        budget_sensitivity = detect_budget_sensitivity(text)
+        needs_validation = detect_validation_need(text)
+        risk_level = detect_risk_level(text, privacy_level, needs_validation, complexity)
+        reasoning_requirement = estimate_reasoning_requirement(text, category, domain_scores)
+        accuracy_requirement = estimate_accuracy_requirement(text, category)
+        creativity_requirement = estimate_creativity_requirement(text, domain_scores)
 
         budget_raw = ctx.get("budget_usd", ctx.get("execution_budget_usd"))
         if isinstance(budget_raw, (int, float)) and not isinstance(budget_raw, bool):
@@ -767,6 +1167,31 @@ class TaskAnalyzer:
             classification_cost_usd=round(classification_cost, 6),
             classification_source=classification_source,
             source_prompt=text,
+            primary_domain=primary_domain,
+            secondary_domains=secondary_domains,
+            input_modalities=input_modalities,
+            output_modality=output_modality,
+            reasoning_requirement=reasoning_requirement,
+            accuracy_requirement=accuracy_requirement,
+            creativity_requirement=creativity_requirement,
+            freshness_required=freshness_required,
+            privacy_level=privacy_level,
+            latency_sensitivity=latency_sensitivity,
+            budget_sensitivity=budget_sensitivity,
+            needs_validation=needs_validation,
+            risk_level=risk_level,
+        )
+
+    @hybridmethod
+    def analyze_profile(
+        self,
+        prompt: str,
+        context: dict[str, Any] | None = None,
+        cheap_model_hook: Callable[[str, dict], Any] | None = None,
+    ) -> TaskProfile:
+        """Deterministic end-to-end profiling: analyze then build a TaskProfile."""
+        return task_profile_from_analysis(
+            self.analyze(prompt, context, cheap_model_hook=cheap_model_hook)
         )
 
 
@@ -885,11 +1310,15 @@ def _apply_hook(
 
 # Class-style and instance-style convenience aliases.
 analyze = TaskAnalyzer.analyze
+analyze_profile = TaskAnalyzer.analyze_profile
 
 __all__ = [
     "BENCHMARK_CATEGORIES",
     "TASK_CATEGORIES",
     "KNOWN_CAPABILITIES",
+    "DOMAIN_LEXICONS",
+    "DOMAIN_ORDER",
+    "ALL_DOMAIN_VALUES",
     "ExecutionMode",
     "OptimizationProfile",
     "EntitlementTier",
@@ -898,13 +1327,27 @@ __all__ = [
     "TaskAnalysis",
     "TaskAnalyzer",
     "analyze",
+    "analyze_profile",
+    "task_profile_from_analysis",
     "detect_category",
     "detected_domains",
     "detect_action_verbs",
     "detect_capabilities",
     "detect_tools",
+    "detect_top_domains",
+    "detect_primary_domain",
+    "detect_modalities",
+    "detect_freshness",
+    "detect_privacy",
+    "detect_latency_sensitivity",
+    "detect_budget_sensitivity",
+    "detect_validation_need",
+    "detect_risk_level",
     "estimate_complexity",
     "estimate_context_tokens",
+    "estimate_reasoning_requirement",
+    "estimate_accuracy_requirement",
+    "estimate_creativity_requirement",
     "detect_clarification_need",
     "detect_mode",
     "detect_analysis_flags",

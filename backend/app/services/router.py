@@ -58,6 +58,37 @@ except ImportError:  # direct-file import in unit tests
     from history import HistoryStore, Observation, ObservedStats  # type: ignore
     from policy import RoutingStrategy, coerce_strategy, resolve_strategy  # type: ignore
 
+# Team B intelligence modules are consumed defensively: when absent the router
+# falls back to its internal normalization/scoring without changing behavior.
+try:  # package import (normal application path)
+    from . import eligibility as _eligibility
+except Exception:  # pragma: no cover - absent module
+    _eligibility = None
+try:
+    from . import ranking as _ranking
+except Exception:  # pragma: no cover - absent module
+    _ranking = None
+try:
+    from . import model_profile as _model_profile
+except Exception:  # pragma: no cover - absent module
+    _model_profile = None
+
+# Team A modules (owned alongside this router).
+try:  # package import (normal application path)
+    from .receipt import ROUTER_VERSION, build_receipt
+    from .strategy import select_strategy
+    from .task_profile import CATEGORY_TO_DOMAIN
+except ImportError:  # direct-file import in unit tests
+    from receipt import ROUTER_VERSION, build_receipt  # type: ignore
+    from strategy import select_strategy  # type: ignore
+    from task_profile import CATEGORY_TO_DOMAIN  # type: ignore
+
+POLICY_WEIGHTS_VERSION = "3.0"
+
+#: Penalty applied to the fallback quality of candidates with no measured
+#: benchmark (assumed 0.70) when blending history on the strategy path.
+UNCERTAINTY_PENALTY = 0.05
+
 # --------------------------------------------------------------------------- #
 # Contracts
 # --------------------------------------------------------------------------- #
@@ -91,6 +122,11 @@ class RoutingDecision(StrictModel):
     rationale: str = ""
     score_breakdown: dict[str, dict[str, Any]] = Field(default_factory=dict)
     observed_history: dict[str, Any] = Field(default_factory=dict)
+    # Router-v3 additive fields: decision receipt, versions, execution strategy.
+    receipt: dict[str, Any] = Field(default_factory=dict)
+    router_version: str = ROUTER_VERSION
+    policy_weights_version: str = POLICY_WEIGHTS_VERSION
+    execution_strategy: str = "SINGLE"
 
     @field_validator("rejected", mode="before")
     @classmethod
@@ -460,6 +496,12 @@ def _normalize_candidate(obj: Any) -> dict[str, Any] | None:
 
     bench_raw_value = _first(data, _BENCH_KEYS, None)
     bench_assumed = bench_raw_value is None
+    # Truly no benchmark data at all (neither registry keys nor the common
+    # alias keys): the 0.70 fallback is a pure assumption and is penalized
+    # on the strategy path so measured peers rank higher.
+    bench_unmeasured = not any(
+        k in data for k in (*_BENCH_KEYS, "bench_score", "quality_score", "benchmark_score", "quality")
+    )
     is_assumption = bool(bench_assumed or success_assumed or latency_assumed)
     return {
         "model_id": str(model_id),
@@ -484,6 +526,7 @@ def _normalize_candidate(obj: Any) -> dict[str, Any] | None:
             "reliability": success_assumed,
             "latency": latency_assumed,
         },
+        "bench_unmeasured": bench_unmeasured,
         "is_assumption": is_assumption,
         "min_tier": tier.value,
         "allowed_tiers": allowed_tiers,
@@ -800,6 +843,162 @@ def _strategy_sort_key(
     return (-item.score, item.cost_estimate, item.model_id)
 
 
+def _task_profile_from_analysis(analysis: Any) -> dict[str, Any]:
+    """Best-effort routing profile dict from a :class:`TaskAnalysis`.
+
+    Carries every analyzer signal the strategy selector needs; unknown or
+    missing values fall back to neutral defaults (never invented metrics).
+    """
+    data = analysis.model_dump() if hasattr(analysis, "model_dump") else dict(analysis or {})
+    category = str(data.get("task_category") or "general").strip().lower()
+    primary = str(
+        data.get("primary_domain") or CATEGORY_TO_DOMAIN.get(category, "general")
+    ).strip().lower()
+    secondary = data.get("secondary_domains") or []
+    if isinstance(secondary, str):
+        secondary = [secondary]
+    recommended = str(
+        getattr(data.get("recommended_mode"), "value", data.get("recommended_mode", "SINGLE"))
+    ).strip().upper()
+    if recommended not in {"SINGLE", "SAME_MODEL_MULTI", "MULTI_MODEL_MULTI", "AUTO"}:
+        recommended = "SINGLE"
+    return {
+        "intent": str(data.get("intent") or "task"),
+        "primary_domain": primary,
+        "secondary_domains": [str(d) for d in list(secondary or [])],
+        "complexity": data.get("complexity", 3),
+        "deliverable": str(data.get("expected_deliverable") or "a complete response"),
+        "required_capabilities": list(data.get("required_capabilities") or []),
+        "required_tools": list(data.get("required_tools") or []),
+        "input_modalities": list(data.get("input_modalities") or ["text"]),
+        "output_modality": str(data.get("output_modality") or "text"),
+        "context_tokens_estimate": data.get("context_tokens_estimate", 0),
+        "reasoning_requirement": data.get("reasoning_requirement", 0.5),
+        "accuracy_requirement": data.get("accuracy_requirement", 0.5),
+        "creativity_requirement": data.get("creativity_requirement", 0.2),
+        "freshness_required": bool(data.get("freshness_required", False)),
+        "privacy_level": str(data.get("privacy_level") or "public"),
+        "latency_sensitivity": str(data.get("latency_sensitivity") or "low"),
+        "budget_sensitivity": str(data.get("budget_sensitivity") or "low"),
+        "decomposable": bool(data.get("decomposable", False)),
+        "needs_validation": bool(data.get("needs_validation", data.get("needs_research", False))),
+        "needs_clarification": bool(data.get("needs_clarification", False)),
+        "risk_level": str(data.get("risk_level") or "low"),
+        "recommended_strategy": recommended,
+        "classification_source": str(data.get("classification_source") or "deterministic"),
+        "classification_cost_usd": data.get("classification_cost_usd", 0.0),
+    }
+
+
+def _strategy_policy_token(effective_strategy: Any, profile: Any) -> str:
+    """Map the ranking strategy (or legacy profile) to a selection policy."""
+    if effective_strategy is None:
+        return str(getattr(profile, "value", profile))
+    try:
+        name = effective_strategy.value
+    except AttributeError:
+        name = str(effective_strategy)
+    return {
+        "AUTOMATIC": "AUTO",
+        "BALANCED": "BALANCED",
+        "MAX_QUALITY": "MAX_QUALITY",
+        "MAX_EFFICIENCY": "MAX_EFFICIENCY",
+        "FASTEST": "FASTEST",
+        "MANUAL": "MANUAL",
+    }.get(str(name).upper(), "AUTO")
+
+
+def _scored_summary(scored: Sequence[Any]) -> list[dict[str, Any]]:
+    """Rank-ordered candidate summaries for strategy selection."""
+    return [
+        {
+            "model_id": item.model_id,
+            "score": item.score,
+            "expected_cost": item.cost_estimate,
+            "expected_latency_ms": item.latency_estimate,
+            "bench_score": item.bench_score,
+            "reliability": item.reliability,
+        }
+        for item in scored
+    ]
+
+
+def _finalize_v3(
+    analysis: Any,
+    scored: Sequence[Any],
+    rejected: list[dict[str, Any]],
+    hard_ok: Sequence[dict[str, Any]],
+    budget_limit: float | None,
+    weights_override: Mapping[str, Any] | None,
+    effective_strategy: Any,
+    profile: Any,
+) -> tuple[Any, dict[str, Any]]:
+    """Run Team-A strategy selection and build the decision receipt.
+
+    Never raises: on any unexpected failure it degrades to a SINGLE strategy
+    with an explicit rationale and a minimal receipt.
+    """
+    task_profile = _task_profile_from_analysis(analysis)
+    summary = _scored_summary(scored)
+    policy_token = _strategy_policy_token(effective_strategy, profile)
+    policy_label = (
+        effective_strategy.value
+        if effective_strategy is not None and hasattr(effective_strategy, "value")
+        else str(getattr(profile, "value", profile))
+    )
+    # Strategy selection uses the documented utility defaults; only an
+    # explicit caller weight override is forwarded (routing blend weights
+    # rank models, they do not price orchestration).
+    strategy_weights = dict(weights_override) if weights_override else None
+    try:
+        choice = select_strategy(task_profile, summary, policy_token, budget_limit, strategy_weights)
+    except Exception as exc:  # defensive: strategy must never break routing
+        choice = {
+            "mode": "SINGLE",
+            "expected_quality": summary[0]["score"] if summary else 0.0,
+            "expected_cost": summary[0]["expected_cost"] if summary else 0.0,
+            "expected_latency_s": (summary[0]["expected_latency_ms"] / 1000.0) if summary else 0.0,
+            "rationale": f"strategy selection degraded to SINGLE: {type(exc).__name__}",
+            "alternatives": [],
+        }
+    snapshot = {
+        candidate["model_id"]: (
+            None if candidate.get("assumptions", {}).get("bench") else round(candidate.get("bench", 0.0), 6)
+        )
+        for candidate in hard_ok
+    }
+    try:
+        receipt = build_receipt(
+            task_profile, policy_label, choice, list(scored), list(rejected),
+            ROUTER_VERSION, snapshot,
+        )
+    except Exception:
+        receipt = {
+            "task_type": task_profile.get("primary_domain", "general"),
+            "complexity": task_profile.get("complexity", 3),
+            "capabilities": task_profile.get("required_capabilities", []),
+            "policy": str(policy_label),
+            "strategy": "SINGLE",
+            "selected": [],
+            "candidates": [],
+            "rejected": [],
+            "est_cost": 0.0,
+            "est_latency_s": 0.0,
+            "confidence": 0.05,
+            "tradeoffs": "routing completed; receipt degraded to minimal record.",
+            "router_version": ROUTER_VERSION,
+            "benchmark_snapshot": {},
+            "created_at": "",
+        }
+    return choice, receipt
+
+
+def _choice_mode(choice: Any) -> str:
+    if isinstance(choice, Mapping):
+        return str(choice.get("mode", "SINGLE")).upper()
+    return str(getattr(choice, "mode", "SINGLE")).upper()
+
+
 # --------------------------------------------------------------------------- #
 # Service
 # --------------------------------------------------------------------------- #
@@ -1040,21 +1239,26 @@ class ModelRouter:
                 f"validating hard filters. {len(candidates)} evaluated, {len(rejected)} rejected. "
                 f"{rationale}. Strategy resolution: {resolution_note}."
             )
+            manual_scored = [
+                CandidateScore(
+                    model_id=manual_id,
+                    score=round(score, 6),
+                    cost_estimate=chosen["cost_estimate"],
+                    latency_estimate=round(chosen["latency"], 3),
+                    rationale=rationale,
+                    bench_score=chosen["bench"],
+                    reliability=chosen["reliability"],
+                    history_status="manual passthrough",
+                )
+            ]
+            manual_choice, manual_receipt = _finalize_v3(
+                a, manual_scored, rejected, [chosen], budget_limit,
+                weights, RoutingStrategy.MANUAL, profile,
+            )
             return RoutingDecision(
                 selected_model_id=manual_id,
                 model_id=manual_id,
-                candidates=[
-                    CandidateScore(
-                        model_id=manual_id,
-                        score=round(score, 6),
-                        cost_estimate=chosen["cost_estimate"],
-                        latency_estimate=round(chosen["latency"], 3),
-                        rationale=rationale,
-                        bench_score=chosen["bench"],
-                        reliability=chosen["reliability"],
-                        history_status="manual passthrough",
-                    )
-                ],
+                candidates=manual_scored,
                 explanation_human_readable=explanation,
                 rationale=explanation,
                 estimated_cost=round(chosen["cost_estimate"] * task_count, 6),
@@ -1065,6 +1269,10 @@ class ModelRouter:
                 strategy_source=strategy_source,
                 eligible=[manual_id],
                 score_breakdown=breakdown,
+                receipt=manual_receipt,
+                router_version=ROUTER_VERSION,
+                policy_weights_version=POLICY_WEIGHTS_VERSION,
+                execution_strategy=_choice_mode(manual_choice),
             )
 
         # -- Stage 2: hard-filter survivors only ---------------------------- #
@@ -1123,6 +1331,14 @@ class ModelRouter:
                     # Measured rows exist but success was not recorded: bench-only.
                     observed_component = bench
                     history_status = "observed (success unmeasured; bench-only fallback)"
+                elif candidate.get("bench_unmeasured"):
+                    # No benchmark data at all and no history: penalize the
+                    # assumed fallback so measured peers rank higher.
+                    observed_component = max(0.0, bench - UNCERTAINTY_PENALTY)
+                    history_status = (
+                        (observation.reason + "; " if observation is not None and observation.reason else "")
+                        + "unmeasured benchmark penalized"
+                    )
                 else:
                     observed_component = bench
                     history_status = (
@@ -1265,6 +1481,11 @@ class ModelRouter:
                 f"Estimated total for {task_count} task(s): ${total_cost:.6f}."
             )
 
+        strategy_choice, receipt = _finalize_v3(
+            a, scored, rejected, hard_ok, budget_limit,
+            weights, effective_strategy, profile,
+        )
+
         return RoutingDecision(
             selected_model_id=selected.model_id,
             model_id=selected.model_id,
@@ -1282,6 +1503,10 @@ class ModelRouter:
             observed_history={
                 model_id: observation.to_dict() for model_id, observation in observations.items()
             },
+            receipt=receipt,
+            router_version=ROUTER_VERSION,
+            policy_weights_version=POLICY_WEIGHTS_VERSION,
+            execution_strategy=_choice_mode(strategy_choice),
         )
 
 
@@ -1297,6 +1522,8 @@ __all__ = [
     "PROFILE_THRESHOLDS",
     "PROFILE_WEIGHTS",
     "DEFAULT_ROUTING_WEIGHTS",
+    "POLICY_WEIGHTS_VERSION",
+    "UNCERTAINTY_PENALTY",
     "routing_weights",
     "route",
     "enum_value",

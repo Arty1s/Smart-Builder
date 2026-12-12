@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { api } from "@/lib/api";
 import Button from "@/components/ui/Button";
+import ModelIntelligence from "@/components/admin/ModelIntelligence";
 import Card from "@/components/ui/Card";
 import Input from "@/components/ui/Input";
 import EmptyState from "@/components/ui/EmptyState";
@@ -63,6 +64,7 @@ const TABS = [
   "Audit",
   "Flags",
   "Organizations",
+  "Intelligence",
 ] as const;
 
 type Tab = (typeof TABS)[number];
@@ -904,6 +906,12 @@ export default function AdminPage() {
                 </table>
               )}
             </Card>
+          </div>
+        )}
+
+        {activeTab === "Intelligence" && (
+          <div className="space-y-4">
+            <ModelIntelligence />
           </div>
         )}
       </div>
