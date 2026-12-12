@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import RoutingSelect from "@/components/chat/RoutingSelect";
-import { Loader2, Paperclip, Plus, Search, Send, Square, Wrench } from "lucide-react";
+import { Globe, Loader2, Paperclip, SendHorizontal, Square, Wrench } from "lucide-react";
 
 const MAX_FILES = 5;
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -167,45 +167,35 @@ export default function PromptBar({
           ))}
         </div>
       )}
-      <div className="rounded-3xl border border-[var(--border)] bg-[var(--composer)] px-5 py-4 shadow-sm">
+      <div className="group/composer rounded-2xl border border-[var(--border-strong)] bg-[var(--composer)] p-3 shadow-[var(--shadow-md)] transition-[border-color,box-shadow] focus-within:border-[var(--accent)] focus-within:shadow-[0_0_0_4px_var(--accent-subtle),var(--shadow-md)]">
+        <label htmlFor="skept-composer" className="sr-only">Message</label>
         <textarea
+          id="skept-composer"
           ref={textareaRef}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={onKeyDown}
           placeholder={placeholder || "Ask anything..."}
           disabled={disabled}
-          rows={4}
-          className="w-full resize-none bg-transparent border-0 outline-none text-[16px] text-[var(--text)] placeholder:text-[var(--muted)] min-h-[120px] max-h-[240px]"
+          rows={3}
+          className="block w-full resize-none border-0 bg-transparent px-2 pt-1 text-[16px] leading-relaxed text-[var(--text)] outline-none placeholder:text-[var(--muted)] min-h-[84px] max-h-[240px] focus-visible:outline-none"
         />
-        <div className="mt-3 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <ToggleChip
+              active={!!researchEnabled}
+              disabled={disabled}
               onClick={() => onResearchToggle?.(!researchEnabled)}
+              icon={<Globe size={15} />}
+              label="Research"
+            />
+            <ToggleChip
+              active={!!toolsEnabled}
               disabled={disabled}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm transition-colors ${
-                researchEnabled
-                  ? "bg-[var(--accent-subtle)] text-[var(--accent)]"
-                  : "text-[var(--text-secondary)] hover:bg-[var(--hover)]"
-              }`}
-            >
-              <Search size={16} />
-              <span className="hidden sm:inline">Research</span>
-            </button>
-            <button
-              type="button"
               onClick={() => onToolsToggle?.(!toolsEnabled)}
-              disabled={disabled}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm transition-colors ${
-                toolsEnabled
-                  ? "bg-[var(--accent-subtle)] text-[var(--accent)]"
-                  : "text-[var(--text-secondary)] hover:bg-[var(--hover)]"
-              }`}
-            >
-              <Wrench size={16} />
-              <span className="hidden sm:inline">Tools</span>
-            </button>
+              icon={<Wrench size={15} />}
+              label="Tools"
+            />
           </div>
           <div className="flex items-center gap-2">
             <RoutingSelect
@@ -220,9 +210,10 @@ export default function PromptBar({
                 type="button"
                 onClick={onStop}
                 disabled={!onStop}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-red-500/10 text-red-400 border border-red-500/30 hover:bg-red-500/20 transition-colors"
+                aria-label="Stop"
+                className="inline-flex h-10 items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-4 text-sm font-medium text-red-500 hover:bg-red-500/20"
               >
-                <Square size={16} />
+                <Square size={14} className="fill-current" />
                 Stop
               </button>
             ) : (
@@ -230,17 +221,53 @@ export default function PromptBar({
                 type="button"
                 onClick={onSubmit}
                 disabled={!canSend}
-                className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-white transition-colors ${
-                  canSend ? "bg-[var(--accent)] hover:bg-[var(--accent-hover)]" : "bg-[var(--muted)] opacity-60 cursor-not-allowed"
+                aria-label="Send"
+                title="Send (Enter)"
+                className={`inline-flex h-10 w-12 items-center justify-center rounded-xl text-white transition-all ${
+                  canSend
+                    ? "bg-[var(--accent)] shadow-[0_8px_20px_-8px_var(--accent-ring)] hover:bg-[var(--accent-hover)]"
+                    : "cursor-not-allowed bg-[var(--accent)] opacity-40"
                 }`}
               >
-                {disabled ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
-                Send
+                {disabled ? <Loader2 size={18} className="animate-spin" /> : <SendHorizontal size={18} />}
               </button>
             )}
           </div>
         </div>
       </div>
+      <p className="px-1 text-center text-[11.5px] text-[var(--muted)]">
+        <span className="kbd">Enter</span> to send · <span className="kbd">Shift</span> + <span className="kbd">Enter</span> for a new line · <span className="kbd">/</span> to focus
+      </p>
     </div>
+  );
+}
+function ToggleChip({
+  active,
+  disabled,
+  onClick,
+  icon,
+  label,
+}: {
+  active: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+  icon: React.ReactNode;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-pressed={active}
+      className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-[13px] font-medium transition-colors ${
+        active
+          ? "border-[var(--accent-ring)] bg-[var(--accent-subtle)] text-[var(--accent-text)]"
+          : "border-[var(--border)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
+      }`}
+    >
+      {icon}
+      <span className="hidden sm:inline">{label}</span>
+    </button>
   );
 }

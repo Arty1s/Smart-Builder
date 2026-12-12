@@ -1,5 +1,7 @@
 "use client";
 
+import PageHeader from "@/components/ui/PageHeader";
+import { FolderOpen } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
@@ -321,26 +323,24 @@ export default function ProjectsPage() {
   const isEmpty = !loadingData && projects.length === 0;
 
   return (
-    <div className="p-6 space-y-6">
-      {/* Header */}
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold text-[var(--text)]">Projects</h1>
-          <p className="text-sm text-[var(--muted)] mt-1">
-            Organize your work, keep context, and pick up where you left off.
-          </p>
-        </div>
-        <Button onClick={() => setCreateOpen(true)}>
-          <Plus size={16} /> New project
-        </Button>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="Projects"
+        description="Organize your work, keep context, and pick up where you left off."
+        icon={<FolderOpen size={20} />}
+        actions={
+          <Button onClick={() => setCreateOpen(true)}>
+            <Plus size={16} /> New project
+          </Button>
+        }
+      />
 
       {error && <ErrorBanner message={error} onDismiss={() => setError(null)} />}
 
       {/* Empty state */}
       {isEmpty ? (
         <div className="flex flex-col items-center justify-center py-20 text-center">
-          <div className="mb-4 opacity-80"><Mascot size={80} alt="" /></div>
+          <div className="mb-4"><Mascot size={140} alt="" /></div>
           <h2 className="text-lg font-semibold text-[var(--text)]">Your ideas deserve their own space.</h2>
           <p className="text-sm text-[var(--muted)] mt-2 max-w-md">
             Create a project to keep your conversations, files, instructions and work together.

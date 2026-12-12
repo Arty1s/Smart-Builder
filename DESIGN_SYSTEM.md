@@ -2,17 +2,20 @@
 
 ## Brand
 - Name: **Skept**. Tagline: "We challenge your blind loyalty towards AIs."
-- Accent: royal blue `#2f4bff` (hover `#1f3ae0`), used sparingly: primary buttons, active nav, links, focus rings.
-- Never: gradients, glows, purple tints, emoji nav, cards-in-cards, rounded-3xl everywhere (radius: 8px controls, 10px panels max).
+- Accent: electric blue `#2f6bff` dark / `#1f5bff` light (hover `#4b80ff` / `#1749d6`), used for primary buttons, active nav, links and focus rings.
+- Glow is allowed only behind the mascot and in hero/landing sections (`.hero-glow`, radial accent at low opacity). No purple tints, no emoji nav, no cards-in-cards.
+- Radius: 10px controls, 14px cards, 16px (rounded-2xl) for large interactive tiles and the composer.
 
 ## Theme
 - CSS variables on `:root` (dark default) + `:root.light`. Toggle via `document.documentElement.classList`, persisted in localStorage, `next-themes`-free (no new deps unless needed).
-- Dark: bg `#0b0d12` (zinc-950-ish), panel `#12151c`, border `#23262f`, text `#e8eaf0`, muted `#9aa0ae`.
-- Light: bg `#f7f8fa`, panel `#ffffff`, border `#e4e7ee`, text `#14161c`, muted `#5b6170`.
+- Tokens live in `frontend/app/globals.css` (single source of truth): `--bg`, `--sidebar`, `--panel`, `--panel-2`, `--border`, `--border-strong`, `--hover`, `--text`, `--text-secondary`, `--muted`, `--accent*`, status colors, shadows, and `--chart-1..5`.
+- Dark: deep navy, bg `#070b14`, panel `#0e1424`, border `#1c2438`, text `#eef2fb`.
+- Light: bg `#f6f8fc`, panel `#ffffff`, border `#e2e7f0`, text `#0b1220`.
+- Charts use `--chart-1..5` in fixed order (validated categorical palette with separate dark and light steps), with a legend and labels, never color alone.
 - Tailwind: keep utility classes but reference vars via arbitrary values (e.g. `bg-[var(--panel)]`); define `--panel` etc. in globals.css. Do not rewrite every file — new/edited UI uses vars; legacy gray-800 panels acceptable until touched.
 
 ## Typography
-- System stack: `-apple-system, Inter, Segoe UI, Roboto, sans-serif`. Base 14px app, 15-16px reading. Headings tight tracking, font-semibold max (no black weights in body).
+- Inter Variable (self-hosted via `@fontsource-variable/inter`), falling back to the system stack. Base 14px app, 15-16px reading. Headings tight tracking, font-semibold max (no black weights in body).
 - Mono for code/ids: `ui-monospace, SFMono-Regular, Menlo, monospace`.
 
 ## App shell
@@ -25,7 +28,10 @@
 - EvidenceBadge already exists — keep + light-mode safe.
 
 ## Mascot
-- New file `frontend/public/skept-owl.svg`: simple flat owl — white/graphite feathers, blue aviator goggles, dark hoodie with royal-blue trim, blue sneakers. Flat, minimal, works at 24px and 160px. Use in: landing hero (small), login, chat empty state, 404/empty states. Nowhere else.
+- Owner-supplied owl turnaround sheet, cut out to transparent WebP: `public/brand/owl-full.webp` (full-body front) and `public/brand/owl-head.webp` (head close-up). Favicon: `app/icon.png`.
+- `<Mascot size variant>` (`components/chat/Mascot.tsx`) and `<Logo>` (`components/brand/Logo.tsx`). Sizes up to 64px use the head and larger sizes use the full body.
+- Use in: logo/wordmark, landing hero, login panel, chat welcome, assistant avatar, empty states and 404/error pages.
+- Do not generate new mascot art with AI image tools; derive from the owner's sheet.
 
 ## Accessibility / motion
 - Contrast AA; focus-visible rings; keyboard: `/` focuses composer, Esc closes panels, Ctrl+Enter sends. Animations: 120ms ease opacity/translate only.

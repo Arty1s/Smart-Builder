@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { api } from "@/lib/api";
@@ -9,22 +9,25 @@ import type { Conversation, Project, User } from "@/lib/types";
 import Spinner from "@/components/ui/Spinner";
 import Dialog from "@/components/ui/Dialog";
 import Button from "@/components/ui/Button";
-import Mascot from "@/components/chat/Mascot";
 import ErrorBanner from "@/components/ui/ErrorBanner";
+import Logo from "@/components/brand/Logo";
 import {
   BarChart3,
-  ChevronLeft,
-  ChevronRight,
-  Cpu,
+  ChevronDown,
+  ChevronsUpDown,
   Folder,
+  Layers,
   LogOut,
-  MessageSquarePlus,
   LucideIcon,
-  MoreHorizontal,
+  MessageSquare,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pencil,
   Pin,
+  Plus,
   Search,
   Settings,
+  ShieldCheck,
   Trash2,
 } from "lucide-react";
 
@@ -79,7 +82,15 @@ export default function Sidebar() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [pendingDelete, setPendingDelete] = useState<Conversation | null>(null);
+  const [showAll, setShowAll] = useState(false);
+  const [isMac, setIsMac] = useState(false);
   const searchRef = useRef<HTMLInputElement | null>(null);
+  const searchParams = useSearchParams();
+  const activeConversationId = pathname.startsWith("/chat") ? Number(searchParams?.get("conversationId")) || null : null;
+
+  useEffect(() => {
+    setIsMac(typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || ""));
+  }, []);
 
   useEffect(() => {
     try {
@@ -125,10 +136,16 @@ export default function Sidebar() {
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        if (collapsed) setCollapsed(false);
+        setTimeout(() => searchRef.current?.focus(), 50);
+        return;
+      }
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName?.toLowerCase();
       if (tag === "input" || tag === "textarea" || target?.isContentEditable) return;
-      if (e.key === "/") {
+      if (e.key === "/" && !pathname.startsWith("/chat")) {
         e.preventDefault();
         if (collapsed) setCollapsed(false);
         setTimeout(() => searchRef.current?.focus(), 50);
@@ -136,7 +153,7 @@ export default function Sidebar() {
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [collapsed]);
+  }, [collapsed, pathname]);
 
   const togglePin = async (c: Conversation) => {
     try {
@@ -201,72 +218,82 @@ export default function Sidebar() {
 
   if (hide) return null;
 
-  if (authLoading) {
-    return <aside className="w-16 min-w-16 shrink-0 border-r border-[var(--border)] bg-[var(--sidebar)]" />;
+  if (authLoading || !user) {
+    return <aside className="h-full w-[68px] min-w-[68px] shrink-0 border-r border-[var(--border)] bg-[var(--sidebar)]" />;
   }
 
-  if (!user) {
-    return (
-      <aside className="w-16 min-w-16 shrink-0 border-r border-[var(--border)] bg-[var(--sidebar)] p-3">
-        <div className="text-sm font-semibold text-[var(--text)]">S</div>
-      </aside>
-    );
-  }
-
-  const width = collapsed ? "w-16 min-w-16" : "w-[272px] min-w-[272px]";
+  const width = collapsed ? "w-[68px] min-w-[68px]" : "w-[272px] min-w-[272px]";
 
   const navItem = (
     href: string,
     label: string,
-    IconComp: any,
-    opts?: { active?: boolean; subtle?: boolean }
+    IconComp: LucideIcon,
+    opts?: { active?: boolean; badge?: React.ReactNode }
   ) => {
     const active = opts?.active ?? isActive(href);
     return (
       <Link
         href={href}
         title={collapsed ? label : undefined}
-        className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
+        aria-current={active ? "page" : undefined}
+        className={`group relative flex items-center gap-3 rounded-[10px] px-3 py-2 text-[14px] font-medium transition-colors ${
           collapsed ? "justify-center" : ""
         } ${
-          opts?.subtle
-            ? "bg-[var(--accent-subtle)] text-[var(--accent)]"
-            : active
+          active
             ? "bg-[var(--hover)] text-[var(--text)]"
             : "text-[var(--text-secondary)] hover:text-[var(--text)] hover:bg-[var(--hover)]"
         }`}
       >
-        <IconComp size={18} />
-        {!collapsed && <span className="truncate">{label}</span>}
+        {active && !collapsed && (
+          <span className="absolute left-0 top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-r-full bg-[var(--accent)]" aria-hidden="true" />
+        )}
+        <IconComp size={18} className={active ? "text-[var(--accent-text)]" : ""} />
+        {!collapsed && <span className="flex-1 truncate">{label}</span>}
+        {!collapsed && opts?.badge}
       </Link>
     );
   };
 
+  const recent = [...filteredConversations.pinned, ...filteredConversations.rest];
+  const visibleRecent = showAll ? recent.slice(0, 50) : recent.slice(0, 8);
+
   return (
     <aside
-      className={`${width} shrink-0 border-r border-[var(--border)] bg-[var(--sidebar)] flex flex-col transition-[width] duration-200 ease-out overflow-hidden`}
+      className={`${width} h-full shrink-0 border-r border-[var(--border)] bg-[var(--sidebar)] flex flex-col transition-[width] duration-200 ease-out overflow-hidden`}
     >
       {/* Header */}
-      <div className="flex items-center justify-between px-3 py-3">
+      <div className={`flex items-center px-3 pt-4 pb-3 ${collapsed ? "justify-center" : "justify-between"}`}>
         {!collapsed && (
-          <div className="flex items-center gap-2 min-w-0">
-            <Mascot size={24} alt="" />
-            <span className="text-sm font-semibold text-[var(--text)] truncate">Skept</span>
-          </div>
+          <Link href="/chat" className="flex min-w-0 items-center rounded-lg pl-1" aria-label="Skept home">
+            <Logo size={32} />
+          </Link>
         )}
         <button
           onClick={() => setCollapsed((v) => !v)}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           title={collapsed ? "Expand" : "Collapse"}
-          className="text-[var(--muted)] hover:text-[var(--text)] p-1.5 rounded-lg hover:bg-[var(--hover)]"
+          className="rounded-lg p-1.5 text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
         >
-          {collapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
+          {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
         </button>
       </div>
 
+      {/* Primary action */}
+      <div className="px-3 pb-3">
+        <Link
+          href="/chat"
+          title={collapsed ? "New chat" : undefined}
+          className={`flex items-center gap-2.5 rounded-[10px] bg-[var(--accent)] text-[14px] font-semibold text-white shadow-[0_1px_0_rgba(255,255,255,0.15)_inset,0_8px_20px_-8px_var(--accent-ring)] hover:bg-[var(--accent-hover)] ${
+            collapsed ? "h-10 w-10 justify-center" : "px-3.5 py-2.5"
+          }`}
+        >
+          <Plus size={18} />
+          {!collapsed && <span>New chat</span>}
+        </Link>
+      </div>
+
       {/* Nav */}
-      <nav className="px-2 space-y-1">
-        {navItem("/chat", "New chat", MessageSquarePlus, { subtle: true })}
+      <nav className="space-y-0.5 px-3" aria-label="Main">
         <button
           type="button"
           onClick={() => {
@@ -274,41 +301,54 @@ export default function Sidebar() {
             setTimeout(() => searchRef.current?.focus(), 50);
           }}
           title={collapsed ? "Search" : undefined}
-          className={`w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-[var(--text-secondary)] hover:text-[var(--text)] hover:bg-[var(--hover)] transition-colors ${
+          className={`flex w-full items-center gap-3 rounded-[10px] px-3 py-2 text-[14px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--text)] ${
             collapsed ? "justify-center" : ""
           }`}
         >
           <Search size={18} />
-          {!collapsed && <span>Search</span>}
+          {!collapsed && (
+            <>
+              <span className="flex-1 text-left">Search</span>
+              <span className="kbd">{isMac ? "⌘" : "Ctrl"} K</span>
+            </>
+          )}
         </button>
         {navItem("/projects", "Projects", Folder)}
-        {navItem("/models", "Models", Cpu)}
+        {navItem("/models", "Explore models", Layers)}
         {navItem("/dashboard", "Usage", BarChart3)}
+        {user.is_admin ? navItem("/admin", "Admin", ShieldCheck) : null}
       </nav>
 
-      <div className="mx-3 my-3 h-px bg-[var(--border)]" />
+      <div className="mx-4 my-3 h-px bg-[var(--border)]" />
 
       {/* Search input */}
       {!collapsed && (
-        <div className="px-2 pb-2">
+        <div className="px-3 pb-2">
+          <label htmlFor="skept-sidebar-search" className="sr-only">Search conversations</label>
           <div className="relative">
-            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)]">
+            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)]">
               <Search size={14} />
             </span>
             <input
               ref={searchRef}
               id="skept-sidebar-search"
-              placeholder="Search conversations..."
+              placeholder="Filter conversations"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              className="w-full bg-[var(--panel)] border border-[var(--border)] rounded-md px-3 py-2 pl-9 text-sm text-[var(--text)] placeholder:text-[var(--muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  setQuery("");
+                  (e.target as HTMLInputElement).blur();
+                }
+              }}
+              className="w-full rounded-[10px] border border-[var(--border)] bg-[var(--panel)] px-3 py-2 pl-9 text-[13px] text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-none focus:ring-4 focus:ring-[var(--accent-subtle)]"
             />
           </div>
         </div>
       )}
 
       {/* Recent */}
-      <div className="flex-1 overflow-y-auto px-2 space-y-3 pb-4">
+      <div className="flex-1 space-y-3 overflow-y-auto px-3 pb-4">
         {loadingData && (
           <div className="flex justify-center py-4">
             <Spinner />
@@ -318,19 +358,18 @@ export default function Sidebar() {
 
         {!collapsed && (
           <div>
-            <div className="px-2 py-1 text-[11px] uppercase tracking-wider text-[var(--muted)] font-semibold">
-              Recent
-            </div>
-            {!loadingData &&
-              filteredConversations.pinned.length === 0 &&
-              filteredConversations.rest.length === 0 && (
-                <div className="px-2 py-3 text-sm text-[var(--muted)]">No conversations yet</div>
-              )}
+            <div className="eyebrow px-2 pb-1.5 pt-1">Recent</div>
+            {!loadingData && recent.length === 0 && (
+              <div className="px-2 py-3 text-[13px] text-[var(--muted)]">
+                {query ? "No matches" : "No conversations yet"}
+              </div>
+            )}
             <div className="space-y-0.5">
-              {[...filteredConversations.pinned, ...filteredConversations.rest].slice(0, 30).map((c) => (
+              {visibleRecent.map((c) => (
                 <ConvItem
                   key={c.id}
                   c={c}
+                  active={activeConversationId === c.id}
                   pinned={pins.has(c.id) || !!c.pinned}
                   collapsed={collapsed}
                   editing={editingId === c.id}
@@ -351,49 +390,62 @@ export default function Sidebar() {
                 />
               ))}
             </div>
+            {recent.length > 8 && (
+              <button
+                type="button"
+                onClick={() => setShowAll((v) => !v)}
+                className="mt-1 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-[13px] text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
+              >
+                <ChevronDown size={14} className={showAll ? "rotate-180 transition-transform" : "transition-transform"} />
+                {showAll ? "Show less" : `Show ${recent.length - 8} more`}
+              </button>
+            )}
           </div>
         )}
       </div>
 
       {/* Bottom */}
-      <div className="border-t border-[var(--border)] p-2 space-y-1">
+      <div className="space-y-1 border-t border-[var(--border)] p-3">
         {navItem("/settings", "Settings", Settings)}
         <div className="relative">
           <button
             type="button"
             onClick={() => setAccountOpen((v) => !v)}
-            className={`w-full flex items-center gap-2 rounded-xl px-2 py-2 hover:bg-[var(--hover)] transition-colors ${
-              collapsed ? "justify-center" : ""
+            aria-expanded={accountOpen}
+            aria-haspopup="menu"
+            className={`flex w-full items-center gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--panel)] px-2.5 py-2 transition-colors hover:border-[var(--border-strong)] ${
+              collapsed ? "justify-center border-transparent bg-transparent px-0" : ""
             }`}
             title={collapsed ? displayName(user) : undefined}
           >
-            <div className="h-8 w-8 rounded-full bg-[var(--accent)] text-white flex items-center justify-center text-xs font-semibold shrink-0">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[var(--accent)] to-[#6b8cff] text-xs font-semibold text-white">
               {initials(user)}
             </div>
             {!collapsed && (
               <>
                 <div className="min-w-0 flex-1 text-left">
-                  <div className="text-sm font-medium text-[var(--text)] truncate">
-                    {displayName(user)}
-                  </div>
-                  <div className="text-[11px] text-[var(--muted)] truncate">Skept Workspace</div>
+                  <div className="truncate text-[13px] font-semibold text-[var(--text)]">{displayName(user)}</div>
+                  <div className="truncate text-[11px] text-[var(--muted)]">Personal workspace</div>
                 </div>
-                <ChevronRight size={14} className="text-[var(--muted)]" />
+                <ChevronsUpDown size={14} className="text-[var(--muted)]" />
               </>
             )}
           </button>
           {accountOpen && !collapsed && (
-            <div className="absolute bottom-full left-0 right-0 mb-2 rounded-xl border border-[var(--border)] bg-[var(--panel)] shadow-lg p-1">
+            <div role="menu" className="absolute bottom-full left-0 right-0 mb-2 rounded-xl border border-[var(--border)] bg-[var(--panel)] p-1 shadow-[var(--shadow-lg)] animate-fade-up">
+              <div className="px-3 py-2 text-[12px] text-[var(--muted)] truncate">{user.email}</div>
               <Link
                 href="/settings"
-                className="flex items-center gap-2 px-3 py-2 text-sm text-[var(--text-secondary)] hover:text-[var(--text)] hover:bg-[var(--hover)] rounded-lg"
+                role="menuitem"
+                className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-[var(--text-secondary)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
                 onClick={() => setAccountOpen(false)}
               >
                 <Settings size={14} /> Settings
               </Link>
               <button
                 type="button"
-                className="w-full flex items-center gap-2 px-3 py-2 text-sm text-[var(--text-secondary)] hover:text-[var(--text)] hover:bg-[var(--hover)] rounded-lg"
+                role="menuitem"
+                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-[var(--text-secondary)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
                 onClick={() => {
                   setAccountOpen(false);
                   logout();
@@ -437,6 +489,7 @@ export default function Sidebar() {
 
 function ConvItem({
   c,
+  active,
   pinned,
   collapsed,
   editing,
@@ -450,6 +503,7 @@ function ConvItem({
   onDelete,
 }: {
   c: Conversation;
+  active?: boolean;
   pinned: boolean;
   collapsed: boolean;
   editing: boolean;
@@ -470,12 +524,17 @@ function ConvItem({
         title={c.title || `Conversation ${c.id}`}
         className="w-full flex justify-center py-2 text-[var(--text-secondary)] hover:text-[var(--text)] hover:bg-[var(--hover)] rounded-lg"
       >
-        <MessageSquarePlus size={16} />
+        <MessageSquare size={16} />
       </button>
     );
   }
   return (
-    <div className="group flex items-center gap-1 rounded-lg px-2 py-1.5 text-sm hover:bg-[var(--hover)]">
+    <div className={`group flex items-center gap-2 rounded-lg px-2 py-1.5 text-[13.5px] hover:bg-[var(--hover)] ${active ? "bg-[var(--hover)]" : ""}`}>
+      {pinned ? (
+        <Pin size={12} className="shrink-0 fill-[var(--accent)] text-[var(--accent)]" aria-label="Pinned" />
+      ) : (
+        <MessageSquare size={14} className="shrink-0 text-[var(--muted)]" />
+      )}
       {editing ? (
         <input
           autoFocus
@@ -489,11 +548,11 @@ function ConvItem({
           className="flex-1 bg-transparent border border-[var(--border)] rounded px-1 text-sm text-[var(--text)]"
         />
       ) : (
-        <button onClick={onOpen} className="flex-1 text-left truncate text-[var(--text-secondary)] hover:text-[var(--text)]">
+        <button onClick={onOpen} className={`min-w-0 flex-1 truncate text-left hover:text-[var(--text)] ${active ? "text-[var(--text)]" : "text-[var(--text-secondary)]"}`}>
           {c.title || `Conversation ${c.id}`}
         </button>
       )}
-      <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100">
+      <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
         <button onClick={onTogglePin} aria-label={pinned ? "Unpin" : "Pin"} title={pinned ? "Unpin" : "Pin"} className="p-1 text-[var(--muted)] hover:text-[var(--accent)]">
           <Pin size={12} className={pinned ? "fill-[var(--accent)] text-[var(--accent)]" : ""} />
         </button>

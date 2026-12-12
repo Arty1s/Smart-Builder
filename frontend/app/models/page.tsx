@@ -1,5 +1,7 @@
 ﻿"use client";
 
+import PageHeader from "@/components/ui/PageHeader";
+import { Layers } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
@@ -164,7 +166,11 @@ export default function ModelsPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-semibold">Model explorer</h1>
+      <PageHeader
+        title="Explore models"
+        description="Every model Skept can route to, with capabilities, context size and pricing. Compare up to three side by side."
+        icon={<Layers size={20} />}
+      />
       {error && <div className="text-sm text-red-600 dark:text-red-400">{error}</div>}
 
       <Card className="space-y-3">
@@ -188,7 +194,7 @@ export default function ModelsPage() {
             <option value="all">All capabilities</option>
             <option value="tools">Tools</option>
             <option value="vision">Vision</option>
-            <option value="longctx">Long context (â‰¥100k)</option>
+            <option value="longctx">Long context (≥100k)</option>
           </select>
         </div>
       </Card>
@@ -228,7 +234,7 @@ export default function ModelsPage() {
                     <div className="space-y-1 flex-1">
                       <div className="font-medium">{m.display_name || m.name}</div>
                       <div className="text-xs text-[var(--text-secondary)]">{providerName(m.provider_id)}</div>
-                      <div className="text-xs text-[var(--text)]">{capabilityDescriptions(m).join(" Â· ")}</div>
+                      <div className="text-xs text-[var(--text)]">{capabilityDescriptions(m).join(" · ")}</div>
                       <div className="text-xs text-[var(--text-secondary)]">Context: {formatContext(m.context_window)}</div>
                       <div className="text-xs text-[var(--text-secondary)]">Pricing: {formatPricing(m)}</div>
                       <div className="flex flex-wrap gap-1 mt-1">
@@ -352,10 +358,10 @@ export default function ModelsPage() {
               <EvidenceBadge evidence="DECLARED" />
             </div>
             {isMock(detailModel, detailProvider) && (
-              <div className="text-xs text-amber-600 dark:text-amber-400">Simulated â€” mock provider</div>
+              <div className="text-xs text-amber-600 dark:text-amber-400">Simulated — mock provider</div>
             )}
             {!hasVerificationDate(detailModel, detailProvider) && (
-              <div className="text-xs text-[var(--text-secondary)]">Unverified â€” no verification date</div>
+              <div className="text-xs text-[var(--text-secondary)]">Unverified — no verification date</div>
             )}
           </div>
         )}

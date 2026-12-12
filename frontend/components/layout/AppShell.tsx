@@ -1,11 +1,11 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useState } from "react";
 import { Menu, X } from "lucide-react";
 import Sidebar from "@/components/layout/Sidebar";
 import MainColumn from "@/components/layout/MainColumn";
-import Mascot from "@/components/chat/Mascot";
+import Logo from "@/components/brand/Logo";
 
 const PUBLIC_PREFIXES = ["/", "/pricing", "/faq", "/login"];
 
@@ -42,16 +42,18 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   if (publicRoute) {
     // Bare marketing shell: no Sidebar, no authed fetches, no MainColumn centering.
-    return <>{children}</>;
+    return <div className="w-full min-w-0">{children}</div>;
   }
 
   return (
     <div className="flex h-screen w-full overflow-hidden bg-[var(--bg)]">
-      <div className="hidden shrink-0 md:block">
-        <Sidebar />
+      <div className="hidden h-full shrink-0 md:flex">
+        <Suspense fallback={<aside className="h-full w-[68px] border-r border-[var(--border)] bg-[var(--sidebar)]" />}>
+          <Sidebar />
+        </Suspense>
       </div>
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex shrink-0 items-center gap-2 border-b border-[var(--border)] bg-[var(--sidebar)] px-3 py-2 md:hidden">
+        <div className="flex shrink-0 items-center gap-2 border-b border-[var(--border)] bg-[var(--sidebar)]/90 px-3 py-2 backdrop-blur md:hidden">
           <button
             type="button"
             onClick={() => setMobileOpen(true)}
@@ -60,16 +62,17 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           >
             <Menu size={20} />
           </button>
-          <Mascot size={22} />
-          <span className="text-sm font-semibold text-[var(--text)]">Skept</span>
+          <Logo size={26} />
         </div>
         <MainColumn>{children}</MainColumn>
       </div>
       {mobileOpen && (
         <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
-          <div className="absolute inset-0 bg-black/50" onClick={close} aria-hidden="true" />
+          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={close} aria-hidden="true" />
           <div className="absolute inset-y-0 left-0 flex max-w-[85vw] shadow-xl">
-            <Sidebar />
+            <Suspense fallback={null}>
+              <Sidebar />
+            </Suspense>
             <button
               ref={closeRef}
               type="button"

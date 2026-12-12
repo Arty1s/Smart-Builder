@@ -160,7 +160,7 @@ export default function EfficiencyReport({ executionId, routingExplanation }: Pr
                   <div className="text-[var(--text-secondary)]">Actual cost <EvidenceBadge evidence={isMockReport ? "SIMULATED" : "MEASURED"} /></div>
                   <div>{fmtUsd(report.actual_cost_usd)}</div>
                   {isMockReport && (
-                    <div className="text-xs text-amber-600 dark:text-amber-400">Simulated â€” mock execution, not real spend</div>
+                    <div className="text-xs text-amber-600 dark:text-amber-400">Simulated — mock execution, not real spend</div>
                   )}
                 </div>
                 <div className="space-y-1">

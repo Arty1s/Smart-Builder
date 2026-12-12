@@ -1,15 +1,20 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { api } from "@/lib/api";
 import { getMonthlyReport } from "@/lib/costApi";
+import Link from "next/link";
 import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
-import Input from "@/components/ui/Input";
 import EmptyState from "@/components/ui/EmptyState";
-import type { Entitlement, Execution } from "@/lib/types";
+import PageHeader from "@/components/ui/PageHeader";
+import Badge from "@/components/ui/Badge";
+import Spinner from "@/components/ui/Spinner";
+import { getModels } from "@/lib/modelCache";
+import type { Entitlement, Execution, Model } from "@/lib/types";
+import { Activity, ArrowUpRight, BarChart3, CheckCircle2, Coins, Gauge, RefreshCw, ShieldCheck, Wallet } from "lucide-react";
 
 type OrgUsage = {
   spend?: { total_cost_usd?: number; input_tokens?: number; output_tokens?: number; cached_tokens?: number; record_count?: number };
@@ -53,6 +58,7 @@ export default function DashboardPage() {
   const [executions, setExecutions] = useState<Execution[]>([]);
   const [orgUsage, setOrgUsage] = useState<OrgUsage | null>(null);
   const [loadingData, setLoadingData] = useState(false);
+  const [models, setModels] = useState<Model[]>([]);
 
   const [latencyAvg, setLatencyAvg] = useState<number | null>(null);
   const [verificationCount, setVerificationCount] = useState(0);
@@ -122,11 +128,14 @@ export default function DashboardPage() {
   };
 
   useEffect(() => {
-    if (user) load(month);
+    if (user) {
+      load(month);
+      getModels().then(setModels).catch(() => setModels([]));
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user]);
+  }, [user?.id]);
 
-  if (loading) return <p>Loading...</p>;
+  if (loading) return <div className="flex justify-center py-20"><Spinner /></div>;
   if (!user) return null;
 
   const spend = orgUsage?.spend;
@@ -140,193 +149,245 @@ export default function DashboardPage() {
     acc[key] = (acc[key] || 0) + 1;
     return acc;
   }, {});
+  const strategyEntries = Object.entries(strategies).sort((a, b) => b[1] - a[1]);
+  const strategyMax = Math.max(1, ...strategyEntries.map(([, v]) => v));
 
   const modelsUsed = Array.isArray(monthly?.models_used) ? monthly.models_used : [];
+  const modelName = (id: number) => {
+    const m = models.find((x) => x.id === id);
+    return m ? m.display_name || m.name : `Model #${id}`;
+  };
 
-  const spendSeries = groupSpendByDay(executions);
-  const spendMax = Math.max(...spendSeries.map((s: { day: string; value: number }) => s.value), 0);
+  // Daily spend for the selected month, every day present so gaps read as zero.
+  const spendSeries = monthDays(month).map((day) => ({ day, value: 0 }));
+  const byDay = new Map(groupSpendByDay(executions).map((d) => [d.day, d.value]));
+  for (const d of spendSeries) d.value = byDay.get(d.day) || 0;
+  const spendMax = Math.max(...spendSeries.map((s) => s.value), 0);
 
-  const modelMixItems = byModel.length
-    ? byModel.map((b: { model_id: number; cost_usd?: number; records?: number }) => ({ label: `model #${b.model_id}`, value: b.cost_usd ?? b.records ?? 0 }))
-    : modelsUsed.map((m: unknown) => ({ label: String(m), value: 1 }));
-  const modelTotal = modelMixItems.reduce((s: number, x: { label: string; value: number }) => s + (Number.isFinite(x.value) ? x.value : 0), 0);
+  const modelMixItems = (byModel.length
+    ? byModel.map((b: { model_id: number; cost_usd?: number; records?: number }) => ({ label: modelName(b.model_id), value: b.cost_usd ?? b.records ?? 0 }))
+    : modelsUsed.map((m: unknown) => ({ label: String(m), value: 1 }))
+  ).sort((a: { value: number }, b: { value: number }) => b.value - a.value);
+  // Fixed-order categorical slots; past five, fold into "Other".
+  const mix = modelMixItems.length > 5
+    ? [...modelMixItems.slice(0, 4), { label: "Other", value: modelMixItems.slice(4).reduce((s: number, x: { value: number }) => s + x.value, 0) }]
+    : modelMixItems;
+  const modelTotal = mix.reduce((s: number, x: { label: string; value: number }) => s + (Number.isFinite(x.value) ? x.value : 0), 0);
+  const mixByCost = byModel.length > 0 && byModel.some((b: { cost_usd?: number }) => (b.cost_usd ?? 0) > 0);
 
   const savings = monthly?.savings_vs_reference;
   const hasSavings = savings != null && (typeof savings !== "object" || Object.keys(savings as any).length > 0) && (!Array.isArray(savings) || savings.length > 0);
 
   const simulatedMonthly = Boolean(monthly?.is_demo);
+  const tasksCompleted = monthly?.tasks_completed ?? countCompleted(executions);
+  const budgetPct = budget && budget > 0 ? Math.min(100, Math.max(0, ((totalCost || 0) / budget) * 100)) : null;
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-semibold">Usage dashboard</h1>
+      <PageHeader
+        title="Usage"
+        description="What ran, which models did the work, and what it cost."
+        icon={<BarChart3 size={20} />}
+        actions={
+          <form
+            className="flex items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              load(month);
+            }}
+          >
+            <label htmlFor="usage-month" className="sr-only">Month</label>
+            <input
+              id="usage-month"
+              type="month"
+              value={month}
+              onChange={(e) => setMonth(e.target.value)}
+              className="h-9 rounded-[10px] border border-[var(--border)] bg-[var(--panel)] px-3 text-sm text-[var(--text)] hover:border-[var(--border-strong)] focus:border-[var(--accent)] focus:outline-none focus:ring-4 focus:ring-[var(--accent-subtle)]"
+            />
+            <Button type="submit" variant="secondary" disabled={loadingData} aria-label="Refresh">
+              <RefreshCw size={15} className={loadingData ? "animate-spin" : ""} />
+              <span className="hidden sm:inline">{loadingData ? "Loading" : "Refresh"}</span>
+            </Button>
+          </form>
+        }
+      />
 
-      <Card className="space-y-3">
-        <h2 className="font-semibold">Period</h2>
-        <div className="flex items-end gap-3">
-          <div className="flex-1">
-            <label className="text-sm text-[var(--text-secondary)]">Month (YYYY-MM)</label>
-            <Input value={month} onChange={(e) => setMonth(e.target.value)} />
-          </div>
-          <Button onClick={() => load(month)} disabled={loadingData}>
-            {loadingData ? "Loading..." : "Load"}
-          </Button>
+      {monthlyError && (
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--panel)] px-4 py-2.5 text-[13px] text-[var(--text-secondary)]">
+          No monthly report for {month} yet. Figures below come from your executions.
         </div>
-        {monthlyError && <div className="text-sm text-red-600 dark:text-red-400">{monthlyError}</div>}
-      </Card>
+      )}
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <Card>
-          <div className="text-xs text-[var(--text-secondary)]">Tasks completed</div>
-          <div className="text-xl font-semibold">{monthly?.tasks_completed ?? countCompleted(executions)}</div>
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <StatTile icon={<CheckCircle2 size={18} />} label="Tasks completed" value={String(tasksCompleted)} hint={`${executions.length} total runs`} />
+        <StatTile
+          icon={<Coins size={18} />}
+          label="Total spend"
+          value={formatUsd(totalCost)}
+          hint={simulatedMonthly ? "Simulated: mock execution, not real spend" : "USD, this period"}
+          warn={simulatedMonthly}
+        />
+        <StatTile
+          icon={<Activity size={18} />}
+          label="Tokens"
+          value={`${compact(spend?.input_tokens ?? 0)} / ${compact(spend?.output_tokens ?? 0)}`}
+          hint="Input / output"
+        />
+        <StatTile
+          icon={<Wallet size={18} />}
+          label="Budget remaining"
+          value={budgetRemaining !== null ? formatUsd(budgetRemaining) : "No limit"}
+          hint={budget !== null ? `of ${formatUsd(budget)}` : "No budget set for this workspace"}
+          progress={budgetPct}
+        />
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+        <Card className="xl:col-span-2">
+          <SectionTitle title="Spend over time" subtitle={`Daily, ${monthLabel(month)}`} />
+          {spendMax <= 0 ? (
+            <EmptyState title="No spend this month" description="Runs that cost money will show up here, one bar per day." />
+          ) : (
+            <SpendChart series={spendSeries} max={spendMax} />
+          )}
         </Card>
+
         <Card>
-          <div className="text-xs text-[var(--text-secondary)]">Total spend (USD)</div>
-          <div className="text-xl font-semibold">{Number(totalCost || 0).toFixed(4)}</div>
-          {simulatedMonthly && <div className="text-xs text-amber-600 dark:text-amber-400">Simulated â€” mock execution, not real spend</div>}
-        </Card>
-        <Card>
-          <div className="text-xs text-[var(--text-secondary)]">Tokens (in/out)</div>
-          <div className="text-xl font-semibold">{spend?.input_tokens ?? 0} / {spend?.output_tokens ?? 0}</div>
-        </Card>
-        <Card>
-          <div className="text-xs text-[var(--text-secondary)]">Budget remaining</div>
-          <div className="text-xl font-semibold">{budgetRemaining !== null ? budgetRemaining.toFixed(4) : "n/a"}</div>
+          <SectionTitle title="Model mix" subtitle={mixByCost ? "Share of spend" : "Share of runs"} />
+          {modelTotal <= 0 ? (
+            <EmptyState title="No model usage yet" description="Once tasks run, you’ll see which models did the work." />
+          ) : (
+            <div className="flex flex-col items-center gap-5 pt-2 sm:flex-row xl:flex-col">
+              <Donut items={mix} total={modelTotal} />
+              <ul className="w-full space-y-2 text-[13px]">
+                {mix.map((it: { label: string; value: number }, i: number) => (
+                  <li key={it.label} className="flex items-center gap-2.5">
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ backgroundColor: `var(--chart-${i + 1})` }} />
+                    <span className="min-w-0 flex-1 truncate text-[var(--text-secondary)]">{it.label}</span>
+                    <span className="font-medium tabular-nums text-[var(--text)]">{Math.round((it.value / modelTotal) * 100)}%</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </Card>
       </div>
 
-      <Card>
-        <h2 className="font-semibold mb-2">Spend over time</h2>
-        {spendSeries.length === 0 || spendMax <= 0 ? (
-          <EmptyState title="No spend data" description="Executions with cost will appear here." />
-        ) : (
-          <svg width="100%" height="160" viewBox={`0 0 ${Math.max(spendSeries.length * 24, 100)} 160`} className="w-full">
-            {spendSeries.map((s: { day: string; value: number }, i: number) => {
-              const h = spendMax > 0 ? (s.value / spendMax) * 120 : 0;
-              return (
-                <g key={s.day}>
-                  <rect x={i * 24 + 4} y={140 - h} width={16} height={h} fill="#2f4bff" />
-                  <text x={i * 24 + 12} y={155} textAnchor="middle" className="fill-gray-400 text-[8px]">{s.day.slice(5)}</text>
-                </g>
-              );
-            })}
-          </svg>
-        )}
-      </Card>
-
-      <Card>
-        <h2 className="font-semibold mb-2">Model distribution</h2>
-        {modelTotal <= 0 ? (
-          <EmptyState title="No model usage data" />
-        ) : (
-          <div className="flex items-center gap-4">
-            <svg width="140" height="140" viewBox="0 0 140 140" className="shrink-0">
-              <circle cx="70" cy="70" r="52" fill="none" stroke="#1f2937" strokeWidth="18" />
-              {(() => {
-                const circ = 2 * Math.PI * 52;
-                let off = 0;
-                return modelMixItems.map((it: { label: string; value: number }, i: number) => {
-                  const v = Number.isFinite(it.value) ? it.value : 0;
-                  const frac = modelTotal > 0 ? v / modelTotal : 0;
-                  const dash = frac * circ;
-                  const el = (
-                    <circle
-                      key={i}
-                      cx="70"
-                      cy="70"
-                      r="52"
-                      fill="none"
-                      stroke={["#6366f1", "#22c55e", "#f59e0b", "#ec4899", "#06b6d4"][i % 5]}
-                      strokeWidth="18"
-                      strokeDasharray={`${dash} ${circ - dash}`}
-                      strokeDashoffset={-off}
-                      transform="rotate(-90 70 70)"
-                    />
-                  );
-                  off += dash;
-                  return el;
-                });
-              })()}
-            </svg>
-            <ul className="text-xs space-y-1">
-              {modelMixItems.map((it: { label: string; value: number }, i: number) => (
-                <li key={i} className="flex items-center gap-2">
-                  <span className="inline-block w-3 h-3 rounded-sm" style={{ backgroundColor: ["#6366f1", "#22c55e", "#f59e0b", "#ec4899", "#06b6d4"][i % 5] }} />
-                  <span>{it.label} ({it.value})</span>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <Card>
+          <SectionTitle title="Execution modes" subtitle="How tasks were run" />
+          {strategyEntries.length === 0 ? (
+            <EmptyState title="No executions yet" />
+          ) : (
+            <ul className="space-y-3">
+              {strategyEntries.map(([k, v]) => (
+                <li key={k}>
+                  <div className="mb-1 flex justify-between text-[13px]">
+                    <span className="text-[var(--text-secondary)]">{k}</span>
+                    <span className="font-medium tabular-nums">{v}</span>
+                  </div>
+                  <div className="h-2 rounded-full bg-[var(--panel-2)]">
+                    <div className="h-2 rounded-full bg-[var(--chart-1)]" style={{ width: `${(v / strategyMax) * 100}%` }} />
+                  </div>
                 </li>
               ))}
             </ul>
+          )}
+        </Card>
+
+        <Card>
+          <SectionTitle title="Latency & checks" subtitle={latencyFetched ? `Sample of ${latencySampleSize} recent runs` : "Computed on demand"} />
+          <div className="grid grid-cols-3 gap-3">
+            <MiniStat icon={<Gauge size={15} />} label="Latency" value={latencyAvg !== null ? `${Math.round(latencyAvg)} ms` : "–"} />
+            <MiniStat icon={<ShieldCheck size={15} />} label="Verifications" value={latencyFetched ? String(verificationCount) : "–"} />
+            <MiniStat icon={<ArrowUpRight size={15} />} label="Escalations" value={latencyFetched ? String(escalationCount) : "–"} />
           </div>
-        )}
-      </Card>
-
-      <Card>
-        <h2 className="font-semibold mb-2">Strategies / modes</h2>
-        {Object.keys(strategies).length === 0 ? (
-          <EmptyState title="No executions yet" />
-        ) : (
-          <ul className="text-sm space-y-1">
-            {Object.entries(strategies).map(([k, v]) => <li key={k}>{k}: {v}</li>)}
-          </ul>
-        )}
-      </Card>
-
-      <Card>
-        <h2 className="font-semibold mb-2">Latency &amp; verification/escalation</h2>
-        <div className="text-sm space-y-1">
-          <div>Avg latency (ms, from events): {latencyAvg !== null ? latencyAvg.toFixed(1) : "n/a"} {latencyFetched && <span className="text-xs text-[var(--muted)]">(sample {latencySampleSize})</span>}</div>
-          <div>Verification events: {verificationCount}</div>
-          <div>Escalation events: {escalationCount}</div>
-          {latencyAvg !== null && (
-            <svg width="100%" height="24" viewBox="0 0 200 24" className="w-full">
-              <rect x="0" y="8" width={Math.min(200, latencyAvg / 5)} height="8" fill="#2f4bff" />
-            </svg>
-          )}
-          {latencyAvg === null && !latencyFetched && (
-            <p className="text-xs text-[var(--muted)]">Computed from a bounded sample of recent executions; not loaded by default.</p>
-          )}
-          <Button variant="secondary" onClick={loadLatencyStats} disabled={latencyLoading || executions.length === 0}>
+          <Button className="mt-4 w-full" variant="secondary" onClick={loadLatencyStats} disabled={latencyLoading || executions.length === 0}>
             {latencyLoading ? "Loading..." : latencyFetched ? "Recompute stats" : "Load latency & verification stats"}
           </Button>
+        </Card>
+
+        <Card>
+          <SectionTitle title="Savings" subtitle="Against the reference model" />
+          {hasSavings ? (
+            <div className="space-y-2 text-sm">
+              {typeof savings === "number" ? (
+                <div className="text-2xl font-semibold tabular-nums">{formatUsd(Number(savings))}</div>
+              ) : Array.isArray(savings) ? (
+                <ul className="space-y-1.5">
+                  {savings.map((item: any, idx: number) => (
+                    <li key={idx} className="flex justify-between gap-2">
+                      {typeof item === "object" ? (
+                        <>
+                          <span className="text-[var(--text-secondary)]">{String(item.competitor ?? idx)}</span>
+                          <span className="tabular-nums">{String(item.amount ?? item.value ?? "")}</span>
+                        </>
+                      ) : (
+                        String(item)
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <ul className="space-y-1.5">
+                  {Object.entries(savings as Record<string, unknown>).map(([k, val]) => (
+                    <li key={k} className="flex justify-between gap-2">
+                      <span className="text-[var(--text-secondary)]">{k}</span>
+                      <span className="tabular-nums">{typeof val === "number" ? Number(val).toFixed(4) : String(val)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {monthly?.is_demo ? <Badge variant="warning">Illustrative demo data</Badge> : null}
+            </div>
+          ) : (
+            <p className="text-[13px] leading-relaxed text-[var(--muted)]">
+              No baseline defined yet, so savings aren&apos;t computed. We don&apos;t show illustrative figures.
+            </p>
+          )}
+          <Link href="/reports/monthly" className="mt-4 inline-flex items-center gap-1 text-[13px] font-medium text-[var(--accent-text)] hover:underline">
+            Monthly report <ArrowUpRight size={14} />
+          </Link>
+        </Card>
+      </div>
+
+      <Card className="!p-0 overflow-hidden">
+        <div className="px-5 pt-5">
+          <SectionTitle title="Task history" subtitle="Most recent 30 runs" />
         </div>
-      </Card>
-
-      <Card>
-        <h2 className="font-semibold mb-2">Savings</h2>
-        {hasSavings ? (
-          <div className="text-sm space-y-1">
-            {typeof savings === "number" ? (
-              <div>{Number(savings).toFixed(4)}</div>
-            ) : Array.isArray(savings) ? (
-              <ul className="space-y-1">
-                {savings.map((item: any, idx: number) => (
-                  <li key={idx}>{typeof item === "object" ? `${item.competitor ?? idx}: ${item.amount ?? item.value ?? ""}` : String(item)}</li>
-                ))}
-              </ul>
-            ) : (
-              <ul className="space-y-1">
-                {Object.entries(savings as Record<string, unknown>).map(([k, val]) => (
-                  <li key={k}>{k}: {typeof val === "number" ? Number(val).toFixed(4) : String(val)}</li>
-                ))}
-              </ul>
-            )}
-            {monthly?.is_demo ? <div className="text-xs text-amber-400">Illustrative/demo data tagged by backend.</div> : null}
-          </div>
-        ) : (
-          <p className="text-sm text-[var(--muted)]">No defined baseline; savings not computed (no illustrative figures shown).</p>
-        )}
-      </Card>
-
-      <Card>
-        <h2 className="font-semibold mb-2">Task history</h2>
         {executions.length === 0 ? (
-          <EmptyState title="No tasks yet" mascot />
+          <EmptyState title="No tasks yet" description="Start a chat and your runs will be listed here." mascot />
         ) : (
-          <div className="space-y-2">
-            {executions.slice(0, 30).map((e) => (
-              <div key={e.id} className="border-b border-[var(--border)] py-2 text-sm">
-                #{e.id} {e.status} {modeLabel(e.mode)} {e.profile} cost={e.total_cost ?? "n/a"} {e.created_at ? new Date(e.created_at).toLocaleString() : ""}
-              </div>
-            ))}
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-[13px]">
+              <thead>
+                <tr className="border-y border-[var(--border)] text-[11px] uppercase tracking-wider text-[var(--muted)]">
+                  <th className="px-5 py-2.5 font-semibold">Run</th>
+                  <th className="px-3 py-2.5 font-semibold">Status</th>
+                  <th className="px-3 py-2.5 font-semibold">Mode</th>
+                  <th className="px-3 py-2.5 font-semibold">Profile</th>
+                  <th className="px-3 py-2.5 text-right font-semibold">Cost</th>
+                  <th className="px-5 py-2.5 text-right font-semibold">When</th>
+                </tr>
+              </thead>
+              <tbody>
+                {executions.slice(0, 30).map((e) => (
+                  <tr key={e.id} className="border-b border-[var(--border)] last:border-0 hover:bg-[var(--hover)]">
+                    <td className="max-w-[320px] px-5 py-3">
+                      <Link href={`/executions/${e.id}`} className="block truncate font-medium text-[var(--text)] hover:text-[var(--accent-text)]">
+                        {e.prompt ? e.prompt : `Execution #${e.id}`}
+                      </Link>
+                      <span className="text-[11px] text-[var(--muted)]">#{e.id}</span>
+                    </td>
+                    <td className="px-3 py-3"><StatusBadge status={e.status} /></td>
+                    <td className="px-3 py-3 text-[var(--text-secondary)]">{modeLabel(e.mode)}</td>
+                    <td className="px-3 py-3 text-[var(--text-secondary)]">{e.profile ? titleCase(e.profile) : "–"}</td>
+                    <td className="px-3 py-3 text-right tabular-nums">{typeof e.total_cost === "number" ? formatUsd(e.total_cost) : "–"}</td>
+                    <td className="whitespace-nowrap px-5 py-3 text-right text-[var(--muted)]">{e.created_at ? new Date(e.created_at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : ""}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
       </Card>
@@ -334,4 +395,165 @@ export default function DashboardPage() {
   );
 }
 
+function formatUsd(v: number | null | undefined): string {
+  const n = Number(v || 0);
+  if (n === 0) return "$0.00";
+  if (Math.abs(n) < 0.01) return `$${n.toFixed(4)}`;
+  return n.toLocaleString(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 2 });
+}
 
+function compact(n: number): string {
+  return Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 }).format(n || 0);
+}
+
+function titleCase(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
+}
+
+function monthDays(month: string): string[] {
+  const [y, m] = month.split("-").map(Number);
+  if (!y || !m) return [];
+  const n = new Date(y, m, 0).getDate();
+  return Array.from({ length: n }, (_, i) => `${month}-${String(i + 1).padStart(2, "0")}`);
+}
+
+function monthLabel(month: string): string {
+  const [y, m] = month.split("-").map(Number);
+  if (!y || !m) return month;
+  return new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+}
+
+function SectionTitle({ title, subtitle }: { title: string; subtitle?: string }) {
+  return (
+    <div className="mb-4">
+      <h2 className="text-[15px] font-semibold text-[var(--text)]">{title}</h2>
+      {subtitle ? <p className="text-[12.5px] text-[var(--muted)]">{subtitle}</p> : null}
+    </div>
+  );
+}
+
+function StatTile({
+  icon,
+  label,
+  value,
+  hint,
+  warn,
+  progress,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  value: string;
+  hint?: string;
+  warn?: boolean;
+  progress?: number | null;
+}) {
+  return (
+    <div className="surface min-w-0 p-4 sm:p-5">
+      <div className="flex items-center justify-between">
+        <span className="truncate text-[12.5px] font-medium text-[var(--text-secondary)] sm:text-[13px]">{label}</span>
+        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--accent-subtle)] text-[var(--accent-text)]">{icon}</span>
+      </div>
+      <div className="mt-2 truncate text-[22px] sm:text-[28px] font-semibold leading-none tracking-tight tabular-nums text-[var(--text)]">{value}</div>
+      {typeof progress === "number" ? (
+        <div className="mt-3 h-1.5 rounded-full bg-[var(--panel-2)]" role="progressbar" aria-valuenow={Math.round(progress)} aria-valuemin={0} aria-valuemax={100} aria-label="Budget used">
+          <div className={`h-1.5 rounded-full ${progress > 85 ? "bg-[var(--danger)]" : "bg-[var(--accent)]"}`} style={{ width: `${progress}%` }} />
+        </div>
+      ) : null}
+      {hint ? <div className={`mt-2 text-[12px] ${warn ? "text-[var(--warning)]" : "text-[var(--muted)]"}`}>{hint}</div> : null}
+    </div>
+  );
+}
+
+function MiniStat({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
+  return (
+    <div className="rounded-xl border border-[var(--border)] bg-[var(--panel-2)] p-3">
+      <div className="flex items-center gap-1.5 whitespace-nowrap text-[11px] text-[var(--muted)]">{icon}{label}</div>
+      <div className="mt-1 text-lg font-semibold tabular-nums">{value}</div>
+    </div>
+  );
+}
+
+function StatusBadge({ status }: { status: string }) {
+  const s = String(status || "").toUpperCase();
+  const variant = s === "COMPLETED" ? "success" : s === "FAILED" ? "danger" : s === "CANCELLED" || s === "CANCELED" ? "muted" : "accent";
+  return <Badge variant={variant as any}>{titleCase(s.replace(/_/g, " "))}</Badge>;
+}
+
+function SpendChart({ series, max }: { series: Array<{ day: string; value: number }>; max: number }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const W = 720, H = 220, padL = 44, padB = 24, padT = 12;
+  const plotW = W - padL - 8, plotH = H - padB - padT;
+  const step = plotW / Math.max(series.length, 1);
+  const barW = Math.max(4, Math.min(18, step - 2));
+  const ticks = [0, 0.5, 1].map((f) => f * max);
+  const h = hover !== null ? series[hover] : null;
+  return (
+    <div className="relative">
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-[220px] w-full" role="img" aria-label="Daily spend bar chart" onMouseLeave={() => setHover(null)}>
+        {ticks.map((t, i) => {
+          const y = padT + plotH - (t / max) * plotH;
+          return (
+            <g key={i}>
+              <line x1={padL} x2={W - 8} y1={y} y2={y} stroke="var(--border)" strokeDasharray={i === 0 ? undefined : "3 4"} />
+              <text x={padL - 8} y={y + 4} textAnchor="end" fontSize="10" fill="var(--muted)">{formatUsd(t)}</text>
+            </g>
+          );
+        })}
+        {series.map((s, i) => {
+          const bh = max > 0 ? (s.value / max) * plotH : 0;
+          const x = padL + i * step + (step - barW) / 2;
+          return (
+            <g key={s.day} onMouseEnter={() => setHover(i)}>
+              <rect x={padL + i * step} y={padT} width={step} height={plotH} fill="transparent" />
+              {bh > 0 && (
+                <path
+                  d={roundedTopBar(x, padT + plotH - bh, barW, bh, Math.min(4, bh))}
+                  fill="var(--chart-1)"
+                  opacity={hover === null || hover === i ? 1 : 0.45}
+                />
+              )}
+              {(i === 0 || (i + 1) % 5 === 0) && (
+                <text x={padL + i * step + step / 2} y={H - 6} textAnchor="middle" fontSize="10" fill="var(--muted)">{Number(s.day.slice(8))}</text>
+              )}
+            </g>
+          );
+        })}
+      </svg>
+      {h && (
+        <div className="pointer-events-none absolute top-0 rounded-lg border border-[var(--border)] bg-[var(--panel)] px-2.5 py-1.5 text-[12px] shadow-[var(--shadow-md)]"
+          style={{ left: `${((padL + (hover! + 0.5) * step) / W) * 100}%`, transform: "translateX(-50%)" }}>
+          <div className="text-[var(--muted)]">{new Date(h.day + "T00:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" })}</div>
+          <div className="font-semibold tabular-nums">{formatUsd(h.value)}</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function roundedTopBar(x: number, y: number, w: number, h: number, r: number): string {
+  return `M${x},${y + h} V${y + r} Q${x},${y} ${x + r},${y} H${x + w - r} Q${x + w},${y} ${x + w},${y + r} V${y + h} Z`;
+}
+
+function Donut({ items, total }: { items: Array<{ label: string; value: number }>; total: number }) {
+  const r = 52, circ = 2 * Math.PI * r, gap = items.length > 1 ? 2 : 0;
+  let off = 0;
+  return (
+    <svg width="148" height="148" viewBox="0 0 140 140" className="shrink-0" role="img" aria-label="Model mix">
+      <circle cx="70" cy="70" r={r} fill="none" stroke="var(--panel-2)" strokeWidth="16" />
+      {items.map((it, i) => {
+        const frac = total > 0 ? it.value / total : 0;
+        const dash = Math.max(0, frac * circ - gap);
+        const el = (
+          <circle key={it.label} cx="70" cy="70" r={r} fill="none" stroke={`var(--chart-${i + 1})`} strokeWidth="16"
+            strokeDasharray={`${dash} ${circ - dash}`} strokeDashoffset={-off} transform="rotate(-90 70 70)">
+            <title>{`${it.label}: ${Math.round(frac * 100)}%`}</title>
+          </circle>
+        );
+        off += frac * circ;
+        return el;
+      })}
+      <text x="70" y="66" textAnchor="middle" fontSize="11" fill="var(--muted)">models</text>
+      <text x="70" y="84" textAnchor="middle" fontSize="20" fontWeight="600" fill="var(--text)">{items.length}</text>
+    </svg>
+  );
+}

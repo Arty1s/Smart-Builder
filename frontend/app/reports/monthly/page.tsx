@@ -1,5 +1,6 @@
 "use client";
 
+import PageHeader from "@/components/ui/PageHeader";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
@@ -44,18 +45,18 @@ export default function MonthlyReportPage() {
   useEffect(() => {
     if (user) load(month);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user]);
+  }, [user?.id]);
 
   if (loading) return <p>Loading...</p>;
   if (!user) return null;
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-semibold">Monthly report</h1>
+      <PageHeader title="Monthly report" description="What you ran this month, what it cost, and how it compares." />
       <Card className="space-y-3">
         <div className="flex items-end gap-3">
           <div className="flex-1">
-            <label className="text-sm text-gray-400">Month (YYYY-MM)</label>
+            <label className="text-sm text-[var(--text-secondary)]">Month (YYYY-MM)</label>
             <Input value={month} onChange={(e) => setMonth(e.target.value)} />
           </div>
           <Button onClick={() => load(month)} disabled={fetching}>

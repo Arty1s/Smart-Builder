@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/auth";
+import { takePendingPrompt } from "@/lib/pendingPrompt";
 import { api } from "@/lib/api";
 import { streamSSE, isDuplicateSSE, markSeenSSE, sseEventKey } from "@/lib/sse";
 import type { ChatMessage } from "@/components/chat/MessageList";
@@ -10,10 +11,9 @@ import MessageList from "@/components/chat/MessageList";
 import PromptBar from "@/components/chat/PromptBar";
 import WelcomeState from "@/components/chat/WelcomeState";
 import TopBar from "@/components/chat/TopBar";
-import SuggestionChips from "@/components/chat/SuggestionChips";
+import SuggestionChips, { ExampleCards } from "@/components/chat/SuggestionChips";
 import { CATEGORIES } from "@/components/chat/CategoryCards";
 import Button from "@/components/ui/Button";
-import Card from "@/components/ui/Card";
 import type { Conversation, Execution, Message } from "@/lib/types";
 
 const STAGE_ORDER = ["Understanding", "Selecting model", "Working", "Collaborating", "Verifying"];
@@ -33,6 +33,7 @@ function ChatPage() {
   const [routingPolicy, setRoutingPolicy] = useState("auto");
   const [manualModel, setManualModel] = useState("");
   const [conversationId, setConversationId] = useState<number | null>(null);
+  const [conversationTitle, setConversationTitle] = useState<string | null>(null);
   const [execution, setExecution] = useState<Execution | null>(null);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -59,13 +60,33 @@ function ChatPage() {
 
   useEffect(() => {
     if (!user) return;
-    const cidParam = searchParams?.get("conversationId");
-    if (!cidParam) return;
+    const pending = takePendingPrompt();
+    if (pending) setPrompt(pending);
+  }, [user]);
+
+  const cidParam = searchParams?.get("conversationId") ?? null;
+  useEffect(() => {
+    if (!user) return;
+    if (!cidParam) {
+      // "New chat" lands on bare /chat: start fresh unless a run is in flight.
+      if (!abortRef.current) {
+        setConversationId(null);
+        setConversationTitle(null);
+        setMessages([]);
+        setExecution(null);
+      }
+      return;
+    }
     const cid = Number(cidParam);
     if (!Number.isFinite(cid)) return;
     setConversationId(cid);
     loadMessages(cid);
-  }, [user, searchParams]);
+    api
+      .get<Conversation>(`/conversations/${cid}`)
+      .then((c) => setConversationTitle(c?.title || null))
+      .catch(() => setConversationTitle(null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, cidParam]);
 
   const loadMessages = async (id: number) => {
     try {
@@ -157,18 +178,26 @@ function ChatPage() {
           const nextStage = stageForEvent(msg.event);
           advanceStage(nextStage, agentCount);
 
-          let content = plainForEvent(msg.event);
+          let content: string | null = null;
           if (payload && typeof payload === "object") {
             if (typeof payload.output === "string") content = payload.output;
             else if (typeof payload.content === "string") content = payload.content;
             else if (typeof payload.result === "string") content = payload.result;
           }
+          // Progress-only events drive the stage indicator instead of
+          // filling the transcript with "Working…" lines.
+          if (content === null) {
+            const t = (msg.event || "").toUpperCase();
+            if (!(t.includes("FAIL") || t.includes("ERROR"))) continue;
+            content = plainForEvent(msg.event);
+          }
+          const text = content;
           setMessages((prev) => [
             ...prev,
             {
               id: `${id}-${seq ?? Date.now()}-${Math.random()}`,
               role: "assistant",
-              content,
+              content: text,
             },
           ]);
         }
@@ -205,6 +234,7 @@ function ChatPage() {
         const conv = await api.post<Conversation>("/conversations", { title: text.slice(0, 40) });
         convId = conv.id;
         setConversationId(conv.id);
+        setConversationTitle(conv.title || text.slice(0, 40));
       } catch (e) {
         setError(e instanceof Error ? e.message : "Failed to create conversation");
         lastFailureAtRef.current = Date.now();
@@ -266,94 +296,106 @@ function ChatPage() {
 
   const isEmpty = messages.length === 0 && !running;
 
+  const firstName = (user.full_name || "").trim().split(/\s+/)[0] || null;
+  const composer = (
+    <PromptBar
+      value={prompt}
+      onChange={(v) => { setPrompt(v); lastInputAtRef.current = Date.now(); }}
+      onSubmit={send}
+      disabled={running}
+      running={running}
+      onStop={cancel}
+      attachments={attachments}
+      onAttachmentsChange={setAttachments}
+      attachmentErrors={attachmentErrors}
+      onAttachmentErrors={setAttachmentErrors}
+      researchEnabled={researchEnabled}
+      onResearchToggle={setResearchEnabled}
+      toolsEnabled={toolsEnabled}
+      onToolsToggle={setToolsEnabled}
+      placeholder={composerPlaceholder}
+      routingPolicy={routingPolicy}
+      manualModel={manualModel}
+      onRoutingPolicy={setRoutingPolicy}
+      onManualModel={setManualModel}
+    />
+  );
+  const errorBanner = error ? (
+    <div role="alert" className="flex items-center justify-between gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-500">
+      <span>{error}</span>
+      {!running && lastUserPromptRef.current && (
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => {
+            if (lastInputAtRef.current <= lastFailureAtRef.current) {
+              setPrompt(lastUserPromptRef.current);
+              lastInputAtRef.current = Date.now();
+            }
+          }}
+        >
+          Retry
+        </Button>
+      )}
+    </div>
+  ) : null;
+
   return (
-    <div className="flex flex-col h-full min-h-0">
+    <div className="relative flex h-full min-h-0 flex-col">
+      {isEmpty && <div className="pointer-events-none absolute inset-0 hero-glow" aria-hidden="true" />}
       <TopBar
+        title={!isEmpty ? (conversationTitle || "Conversation") : null}
         routingPolicy={routingPolicy}
         manualModel={manualModel}
         onRoutingPolicy={setRoutingPolicy}
         onManualModel={setManualModel}
       />
-      <div className="flex-1 overflow-auto">
-        <div className="mx-auto w-full max-w-[1120px] px-6 py-8 flex flex-col gap-6">
-          {error && (
-            <div className="text-sm text-red-400 bg-red-950/40 border border-red-900 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
-              <span>{error}</span>
-              {!running && lastUserPromptRef.current && (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => {
-                    if (lastInputAtRef.current <= lastFailureAtRef.current) {
-                      setPrompt(lastUserPromptRef.current);
-                      lastInputAtRef.current = Date.now();
-                    }
-                  }}
-                >
-                  Retry
-                </Button>
-              )}
+      {isEmpty ? (
+        <div className="relative flex-1 overflow-auto">
+          <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-5 px-5 pb-12 pt-4 sm:px-8 lg:pt-8">
+            {errorBanner}
+            <WelcomeState name={firstName} selectedCategory={selectedCategory} onCategorySelect={handleCategory} />
+            {composer}
+            <SuggestionChips onPick={(t) => setPrompt(t)} />
+            <div className="mt-4">
+              <ExampleCards onPick={(t) => setPrompt(t)} />
             </div>
-          )}
-          {isEmpty ? (
-            <>
-              <WelcomeState selectedCategory={selectedCategory} onCategorySelect={handleCategory} />
-              <PromptBar
-                value={prompt}
-                onChange={(v) => { setPrompt(v); lastInputAtRef.current = Date.now(); }}
-                onSubmit={send}
-                disabled={running}
-                running={running}
-                onStop={cancel}
-                attachments={attachments}
-                onAttachmentsChange={setAttachments}
-                attachmentErrors={attachmentErrors}
-                onAttachmentErrors={setAttachmentErrors}
-                researchEnabled={researchEnabled}
-                onResearchToggle={setResearchEnabled}
-                toolsEnabled={toolsEnabled}
-                onToolsToggle={setToolsEnabled}
-                placeholder={composerPlaceholder}
-                routingPolicy={routingPolicy}
-                manualModel={manualModel}
-                onRoutingPolicy={setRoutingPolicy}
-                onManualModel={setManualModel}
-              />
-              <SuggestionChips onPick={(t) => setPrompt(t)} />
-            </>
-          ) : (
-            <>
-              <Card className="flex-1 flex flex-col overflow-hidden p-0 min-h-0">
-                <MessageList messages={messages} />
-                <div className="min-h-[1.5rem] px-4 text-xs text-[var(--muted)]">
-                  {running && stage ? `Stage: ${stage}` : ""}
-                </div>
-              </Card>
-              <PromptBar
-                value={prompt}
-                onChange={(v) => { setPrompt(v); lastInputAtRef.current = Date.now(); }}
-                onSubmit={send}
-                disabled={running}
-                running={running}
-                onStop={cancel}
-                attachments={attachments}
-                onAttachmentsChange={setAttachments}
-                attachmentErrors={attachmentErrors}
-                onAttachmentErrors={setAttachmentErrors}
-                researchEnabled={researchEnabled}
-                onResearchToggle={setResearchEnabled}
-                toolsEnabled={toolsEnabled}
-                onToolsToggle={setToolsEnabled}
-                placeholder={composerPlaceholder}
-                routingPolicy={routingPolicy}
-                manualModel={manualModel}
-                onRoutingPolicy={setRoutingPolicy}
-                onManualModel={setManualModel}
-              />
-            </>
-          )}
+          </div>
         </div>
-      </div>
+      ) : (
+        <>
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <MessageList messages={messages} pending={running ? stage || "Working" : null} />
+          </div>
+          <div className="shrink-0 border-t border-[var(--border)] bg-[var(--bg)]/80 backdrop-blur">
+            <div className="mx-auto flex w-full max-w-[880px] flex-col gap-2 px-4 pb-4 pt-3">
+              {errorBanner}
+              {running && stage ? (
+                <StageIndicator stage={stage} />
+              ) : null}
+              {composer}
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function StageIndicator({ stage }: { stage: string }) {
+  const idx = STAGE_ORDER.indexOf(stage);
+  return (
+    <div className="flex items-center gap-2 px-1 text-xs text-[var(--text-secondary)]" aria-live="polite">
+      <span className="relative flex h-2 w-2">
+        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--accent)] opacity-60" />
+        <span className="relative inline-flex h-2 w-2 rounded-full bg-[var(--accent)]" />
+      </span>
+      <span className="font-medium text-[var(--text)]">{stage}</span>
+      <span className="hidden items-center gap-1 sm:flex">
+        {STAGE_ORDER.map((s, i) => (
+          <span key={s} className={`h-1 w-6 rounded-full ${i <= idx ? "bg-[var(--accent)]" : "bg-[var(--border-strong)]"}`} />
+        ))}
+      </span>
     </div>
   );
 }

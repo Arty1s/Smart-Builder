@@ -1,70 +1,55 @@
 import Link from "next/link";
-import Mascot from "@/components/chat/Mascot";
+import Logo from "@/components/brand/Logo";
+
+const cols = [
+  {
+    title: "Product",
+    links: [
+      { href: "/#how-it-works", label: "How it works" },
+      { href: "/#receipts", label: "Receipts" },
+      { href: "/pricing", label: "Pricing" },
+      { href: "/faq", label: "FAQ" },
+    ],
+  },
+  {
+    title: "Account",
+    links: [
+      { href: "/login", label: "Log in" },
+      { href: "/login?mode=register", label: "Create an account" },
+      { href: "/chat", label: "Open workspace" },
+    ],
+  },
+];
 
 export default function SiteFooter() {
   return (
-    <footer className="border-t border-[var(--border)] bg-[var(--panel)]">
-      <div className="mx-auto max-w-6xl px-4 py-10">
-        <div className="grid gap-8 md:grid-cols-3">
+    <footer className="border-t border-[var(--border)] bg-[var(--sidebar)]">
+      <div className="mx-auto max-w-6xl px-5 py-12">
+        <div className="grid gap-10 md:grid-cols-[1.4fr_1fr_1fr]">
           <div>
-            <div className="flex items-center gap-2 font-semibold text-[var(--text)]">
-              <Mascot size={24} alt="" />
-              <span>Skept</span>
-            </div>
-            <p className="mt-2 text-sm text-[var(--muted)]">
-              We challenge your blind loyalty towards AIs.
+            <Logo size={30} />
+            <p className="mt-3 max-w-xs text-sm text-[var(--text-secondary)]">
+              We challenge your blind loyalty towards AIs. The right model for every task, with a receipt for every run.
             </p>
           </div>
-          <div>
-            <div className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
-              Explore
+          {cols.map((c) => (
+            <div key={c.title}>
+              <div className="eyebrow">{c.title}</div>
+              <ul className="mt-3 space-y-2 text-sm">
+                {c.links.map((l) => (
+                  <li key={l.href}>
+                    <Link href={l.href} className="text-[var(--text-secondary)] hover:text-[var(--text)]">
+                      {l.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
             </div>
-            <ul className="mt-3 space-y-2 text-sm">
-              <li>
-                <Link href="/chat" className="text-[var(--muted)] hover:text-[var(--text)]">
-                  Product
-                </Link>
-              </li>
-              <li>
-                <Link href="/models" className="text-[var(--muted)] hover:text-[var(--text)]">
-                  Models
-                </Link>
-              </li>
-              <li>
-                <Link href="/pricing" className="text-[var(--muted)] hover:text-[var(--text)]">
-                  Pricing
-                </Link>
-              </li>
-              <li>
-                <Link href="/faq" className="text-[var(--muted)] hover:text-[var(--text)]">
-                  FAQ
-                </Link>
-              </li>
-            </ul>
-          </div>
-          <div>
-            <div className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
-              Account
-            </div>
-            <ul className="mt-3 space-y-2 text-sm">
-              <li>
-                <Link href="/login" className="text-[var(--muted)] hover:text-[var(--text)]">
-                  Sign in
-                </Link>
-              </li>
-              <li>
-                <Link href="/login" className="text-[var(--muted)] hover:text-[var(--text)]">
-                  Get started
-                </Link>
-              </li>
-            </ul>
-            <p className="mt-4 text-xs text-[var(--muted)]">
-              Pricing and performance figures are provisional or illustrative unless labeled otherwise.
-            </p>
-          </div>
+          ))}
         </div>
-        <div className="mt-8 border-t border-[var(--border)] pt-4 text-xs text-[var(--muted)]">
-          &copy; Skept. All rights reserved.
+        <div className="mt-10 flex flex-col gap-2 border-t border-[var(--border)] pt-5 text-xs text-[var(--muted)] sm:flex-row sm:justify-between">
+          <span>&copy; {new Date().getFullYear()} Skept. All rights reserved.</span>
+          <span>Pricing and performance figures are provisional or illustrative unless labeled otherwise.</span>
         </div>
       </div>
     </footer>
