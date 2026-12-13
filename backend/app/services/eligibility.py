@@ -172,6 +172,28 @@ def filter_eligible(
                     f"budget {_fmt_usd(float(budget))} < estimated minimum {_fmt_usd(estimate)}"
                 )
 
+        # Real-time load (only when a snapshot was attached by
+        # system_load.enrich_profiles): explicit exhaustion signals and
+        # saturation are hard rejections with specific reasons.  Without a
+        # snapshot this block is inert and legacy behaviour is preserved.
+        load_snap = profile.extra.get("system_load") if isinstance(profile.extra, dict) else None
+        if isinstance(load_snap, dict):
+            quota = load_snap.get("quota_remaining")
+            if load_snap.get("rate_limited") is True or (
+                isinstance(quota, (int, float)) and not isinstance(quota, bool) and quota <= 0
+            ):
+                reasons.append("rate limited / quota exhausted (real-time load)")
+            circuit = str(load_snap.get("circuit_state") or "").strip().lower()
+            if circuit == "open":
+                reasons.append("provider circuit open (real-time load)")
+            if load_snap.get("saturated") is True:
+                reasons.append(
+                    "model saturated (real-time load): "
+                    f"{load_snap.get('in_flight')} in flight, "
+                    f"{load_snap.get('provider_in_flight')} provider-wide, "
+                    f"{load_snap.get('recent_rpm')} recent rpm"
+                )
+
         if reasons:
             rejected.append(
                 Rejection(model_id=profile.model_id, name=profile.name, reasons=reasons)

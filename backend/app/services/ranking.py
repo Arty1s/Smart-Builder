@@ -291,12 +291,45 @@ def reliability_unit(history: Mapping[str, Any]) -> tuple[float | None, list[str
     return None, []
 
 
+def _profile_load(profile: ModelProfile) -> tuple[float | None, Mapping[str, Any] | None]:
+    """Real-time load snapshot attached by ``system_load.enrich_profiles``.
+
+    Returns ``(load_score, snapshot)``; both are ``None`` when no load
+    evidence was attached, in which case scoring is exactly the legacy path.
+    """
+    extra = getattr(profile, "extra", None)
+    if not isinstance(extra, Mapping):
+        return None, None
+    snap = extra.get("system_load")
+    if not isinstance(snap, Mapping):
+        return None, None
+    raw = snap.get("load_score")
+    score = _to_float(raw)
+    if score is None:
+        return None, snap
+    return _clamp01(score), snap
+
+
+def load_latency_inflation(load_score: float | None) -> float:
+    """Queueing latency multiplier: 1x idle .. 3x saturated (see system_load)."""
+    if load_score is None:
+        return 1.0
+    return 1.0 + 2.0 * (1.0 - _clamp01(load_score))
+
+
 def availability_unit(profile: ModelProfile) -> float:
-    """Health + enabled flags discounted by lifecycle status."""
+    """Health + enabled flags discounted by lifecycle status and live load."""
     status_factor = _STATUS_AVAILABILITY.get(str(profile.status).lower(), 0.5)
     enabled_factor = 1.0 if profile.enabled else 0.0
     healthy_factor = 1.0 if profile.healthy else 0.0
-    return _clamp01(status_factor * (0.4 * enabled_factor + 0.6 * healthy_factor))
+    base = status_factor * (0.4 * enabled_factor + 0.6 * healthy_factor)
+    load_score, _snap = _profile_load(profile)
+    if load_score is not None:
+        # A saturated model is available in name only; discount it, but never
+        # to zero here -- hard exclusion lives in eligibility, and MANUAL
+        # selection must remain possible.
+        base *= 0.3 + 0.7 * load_score
+    return _clamp01(base)
 
 
 def confidence_value(history: Mapping[str, Any]) -> float:
@@ -543,6 +576,17 @@ def rank(
                     "FASTEST uses expected_end_to_end_latency_s from model history"
                 )
 
+        # Real-time load (only when a snapshot was attached): queueing inflates
+        # effective latency, and the final score is discounted below.  Without
+        # a snapshot both adjustments are exact no-ops.
+        load_score, load_snap = _profile_load(profile)
+        inflation = load_latency_inflation(load_score)
+        if load_score is not None and latency is not None and inflation > 1.0:
+            latency = latency * inflation
+            assumptions.append(
+                f"real-time load {load_score:.3f}: latency inflated x{inflation:.2f} for queueing"
+            )
+
         per_model.append(
             {
                 "profile": profile,
@@ -559,6 +603,9 @@ def rank(
                     "availability": availability_unit(profile),
                 },
                 "confidence": confidence_value(observed),
+                "load_score": load_score,
+                "load_snap": load_snap,
+                "load_inflation": inflation,
             }
         )
 
@@ -590,6 +637,16 @@ def rank(
             denominator += weight
         base = weighted / denominator if denominator > 0 else 0.0
         item["score"] = _clamp01(base + penalty)
+        if item.get("load_score") is not None:
+            # Load discount: idle keeps the score, fully saturated keeps 60%
+            # (enough to divert AUTO traffic to a peer, never enough to make a
+            # MANUAL/only-choice model unselectable here -- ranking never
+            # excludes, eligibility does).
+            multiplier = 0.6 + 0.4 * float(item["load_score"])
+            item["score"] = _clamp01(item["score"] * multiplier)
+            item["assumptions"].append(
+                f"real-time load score {float(item['load_score']):.3f} applied (x{multiplier:.3f})"
+            )
         item["missing_ratio"] = missing_ratio
         item["penalty"] = penalty
         item["base"] = base
@@ -617,6 +674,13 @@ def rank(
                     for name in FACTORS
                 },
                 "dedupe_adjusted": bool(item["dedupe_adjusted"]),
+                # Real-time load evidence (None = no snapshot attached).
+                "load_score": item.get("load_score"),
+                "load_in_flight": (item.get("load_snap") or {}).get("in_flight"),
+                "load_queued": (item.get("load_snap") or {}).get("queued"),
+                "load_recent_rpm": (item.get("load_snap") or {}).get("recent_rpm"),
+                "load_saturated": (item.get("load_snap") or {}).get("saturated"),
+                "load_latency_inflation": item.get("load_inflation", 1.0),
                 "missing_component_ratio": item["missing_ratio"],
                 "uncertainty_penalty": item["penalty"],
                 "penalty": item["penalty"],

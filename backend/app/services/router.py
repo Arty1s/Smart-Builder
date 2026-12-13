@@ -72,6 +72,10 @@ try:
     from . import model_profile as _model_profile
 except Exception:  # pragma: no cover - absent module
     _model_profile = None
+try:
+    from . import system_load as _system_load
+except Exception:  # pragma: no cover - absent module
+    _system_load = None
 
 # Team A modules (owned alongside this router).
 try:  # package import (normal application path)
@@ -490,6 +494,22 @@ def _normalize_candidate(obj: Any) -> dict[str, Any] | None:
     if isinstance(remaining, (int, float)) and remaining <= 0:
         rate_limited = True
 
+    # Real-time load snapshot (attached by executions dispatch or computed
+    # from the DB session in route()).  Explicit exhaustion signals inside
+    # the snapshot merge into the existing hard-filter fields; counts alone
+    # never hard-reject here -- they discount score/latency in Stage 2 so a
+    # saturated model that is the only option can still be selected.
+    system_load = data.get("system_load")
+    if not isinstance(system_load, Mapping):
+        system_load = None
+    else:
+        system_load = dict(system_load)
+        snap_quota = system_load.get("quota_remaining")
+        if system_load.get("rate_limited") is True or (
+            isinstance(snap_quota, (int, float)) and snap_quota <= 0
+        ):
+            rate_limited = True
+
     tier = enum_value(_first(data, _MIN_TIER_KEYS, "BASIC"), EntitlementTier, EntitlementTier.BASIC)
     allowed_raw = _first(data, ("allowed_tiers", "allowed_entitlements"), None)
     allowed_tiers = {enum_value(t, EntitlementTier, EntitlementTier.ULTRA).value for t in _string_list(allowed_raw)} if allowed_raw else set()
@@ -510,7 +530,8 @@ def _normalize_candidate(obj: Any) -> dict[str, Any] | None:
         "provider_enabled": provider_enabled,
         "provider_healthy": _health_flag(
             _first(provider, ("healthy", "is_healthy", "health", "status"), True)
-        ),
+        )
+        and str((system_load or {}).get("circuit_state") or "").strip().lower() != "open",
         "capabilities": capabilities,
         "capabilities_declared": caps_data is not None,
         "context_window": context_window,
@@ -531,6 +552,7 @@ def _normalize_candidate(obj: Any) -> dict[str, Any] | None:
         "min_tier": tier.value,
         "allowed_tiers": allowed_tiers,
         "rate_limited": rate_limited,
+        "system_load": system_load,
         "raw": data,
     }
 
@@ -808,6 +830,65 @@ def _resolve_observed(
     return result
 
 
+def _candidate_load(candidate: Mapping[str, Any]) -> tuple[float | None, Mapping[str, Any] | None, float]:
+    """``(load_score, snapshot, latency_inflation)`` for a normalized candidate.
+
+    ``load_score`` is ``None`` when no snapshot evidence exists; inflation is
+    then exactly 1.0 and every downstream adjustment is a no-op.
+    """
+    snap = candidate.get("system_load")
+    if not isinstance(snap, Mapping):
+        snap = None
+    score: float | None = None
+    if _system_load is not None:
+        try:
+            score = _system_load.candidate_load_score(candidate)
+        except Exception:
+            score = None
+    if score is None and snap is not None:
+        raw = snap.get("load_score")
+        if isinstance(raw, (int, float)) and not isinstance(raw, bool) and math.isfinite(float(raw)):
+            score = max(0.0, min(1.0, float(raw)))
+    inflation = 1.0 + 2.0 * (1.0 - score) if score is not None else 1.0
+    return score, snap, inflation
+
+
+def _load_multiplier(load_score: float | None) -> float:
+    """Score multiplier from load: 1.0 idle/absent .. 0.6 fully saturated."""
+    if load_score is None:
+        return 1.0
+    return 0.6 + 0.4 * max(0.0, min(1.0, float(load_score)))
+
+
+def _attach_load_from_session(candidates: list[dict[str, Any]], session: Any) -> None:
+    """Populate missing ``system_load`` snapshots from the live DB (fail-soft)."""
+    if _system_load is None or session is None:
+        return
+    if all(isinstance(c.get("system_load"), Mapping) for c in candidates):
+        return
+    try:
+        ids: list[Any] = []
+        for cand in candidates:
+            raw_id = (cand.get("raw") or {}).get("id") if isinstance(cand.get("raw"), Mapping) else None
+            if raw_id is not None:
+                ids.append(raw_id)
+        snaps = _system_load.snapshot_from_db(session, ids or None)
+    except Exception:
+        return
+    if not snaps:
+        return
+    for cand in candidates:
+        if isinstance(cand.get("system_load"), Mapping):
+            continue
+        raw = cand.get("raw") if isinstance(cand.get("raw"), Mapping) else {}
+        try:
+            snap = snaps.get(int(raw.get("id")))  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            snap = None
+        if snap is not None:
+            cand["system_load"] = snap
+
+
 def _composite_parts(
     bench: float,
     observed_component: float,
@@ -830,17 +911,26 @@ def _strategy_sort_key(
     item: CandidateScore,
     breakdown: Mapping[str, Any],
 ) -> tuple[Any, ...]:
+    # Real-time load tiebreak: among otherwise-equal candidates the less
+    # loaded model wins.  Absent evidence defaults to idle (1.0) so legacy
+    # orderings are unchanged.
+    raw_load = breakdown.get("load_score")
+    load_score = (
+        max(0.0, min(1.0, float(raw_load)))
+        if isinstance(raw_load, (int, float)) and not isinstance(raw_load, bool)
+        else 1.0
+    )
     if strategy == RoutingStrategy.MAX_QUALITY:
         quality = float(breakdown.get("quality_combined", item.bench_score))
-        return (-quality, -item.reliability, item.cost_estimate, item.model_id)
+        return (-quality, -item.reliability, item.cost_estimate, -load_score, item.model_id)
     if strategy == RoutingStrategy.MAX_EFFICIENCY:
         quality = float(breakdown.get("quality_combined", item.bench_score))
-        return (item.cost_estimate, -quality, item.latency_estimate, item.model_id)
+        return (item.cost_estimate, -quality, -load_score, item.latency_estimate, item.model_id)
     if strategy == RoutingStrategy.FASTEST:
-        return (item.latency_estimate, item.cost_estimate, item.model_id)
+        return (item.latency_estimate, -load_score, item.cost_estimate, item.model_id)
     if strategy == RoutingStrategy.MANUAL:
         return (0.0, item.model_id)
-    return (-item.score, item.cost_estimate, item.model_id)
+    return (-item.score, -load_score, item.cost_estimate, item.model_id)
 
 
 def _task_profile_from_analysis(analysis: Any) -> dict[str, Any]:
@@ -1126,6 +1216,12 @@ class ModelRouter:
             effective_strategy, strategy_source, resolution_note = None, "profile", ""
 
         candidates = _resolve_candidates(source_candidate)
+        # Real-time load: fill missing snapshots from the live DB when a
+        # session is available.  Dispatch passes plain candidate lists (with
+        # snapshots already attached in executions._routing_candidates), so
+        # this is a no-op there; direct session callers get load awareness
+        # without changing their call signature.
+        _attach_load_from_session(candidates, session_for_lookup)
         filter_ctx = {
             "needed_tokens": needed_tokens,
             "output_tokens": output_tokens,
@@ -1213,6 +1309,13 @@ class ModelRouter:
                     "quality_combined": chosen["bench"],
                     "cost_estimate": chosen["cost_estimate"],
                     "latency_ms_used": chosen["latency"],
+                    # Load is annotated for MANUAL but never penalizes or
+                    # substitutes the user's explicit choice.
+                    "load_score": _candidate_load(chosen)[0],
+                    "load_in_flight": (chosen.get("system_load") or {}).get("in_flight") if isinstance(chosen.get("system_load"), Mapping) else None,
+                    "load_queued": (chosen.get("system_load") or {}).get("queued") if isinstance(chosen.get("system_load"), Mapping) else None,
+                    "load_recent_rpm": (chosen.get("system_load") or {}).get("recent_rpm") if isinstance(chosen.get("system_load"), Mapping) else None,
+                    "load_saturated": (chosen.get("system_load") or {}).get("saturated") if isinstance(chosen.get("system_load"), Mapping) else None,
                     **{k: round(v, 6) for k, v in parts.items()},
                     "total": round(score, 6),
                     "eligible": True,
@@ -1305,22 +1408,27 @@ class ModelRouter:
 
         scored: list[CandidateScore] = []
         breakdown: dict[str, dict[str, Any]] = {}
+        load_map: dict[str, float] = {}
         for candidate in eligible:
             bench = candidate["bench"]
+            load_score, load_snap, load_inflation = _candidate_load(candidate)
+            load_map[candidate["model_id"]] = load_score if load_score is not None else 1.0
+            eff_candidate_latency = candidate["latency"] * load_inflation
             observation = observations.get(candidate["model_id"])
             stats = observation.stats if observation is not None else None
             if effective_strategy is None:
                 observed_component = bench
                 history_status = ""
-                used_latency = candidate["latency"]
+                used_latency = eff_candidate_latency
                 used_cost = candidate["cost_estimate"]
                 profile_weights = PROFILE_WEIGHTS[profile.value]
                 score = (
                     profile_weights["quality"] * bench
                     + profile_weights["reliability"] * candidate["reliability"]
                     - profile_weights["cost"] * _cost_norm(candidate["cost_estimate"], scale)
-                    - profile_weights["latency"] * min(1.0, candidate["latency"] / 3000.0)
+                    - profile_weights["latency"] * min(1.0, eff_candidate_latency / 3000.0)
                 )
+                score *= _load_multiplier(load_score)
                 parts: dict[str, float] = {}
                 quality_combined = bench
             else:
@@ -1348,7 +1456,7 @@ class ModelRouter:
                     stats.avg_latency_ms
                     if stats is not None and stats.avg_latency_ms is not None
                     else candidate["latency"]
-                )
+                ) * load_inflation
                 used_cost = (
                     stats.avg_cost_usd
                     if stats is not None and stats.avg_cost_usd is not None
@@ -1357,6 +1465,7 @@ class ModelRouter:
                 score, parts = _composite_parts(
                     bench, observed_component, used_cost, used_latency, scale, composite_weights
                 )
+                score *= _load_multiplier(load_score)
                 quality_combined = (
                     composite_weights["bench"] * bench
                     + composite_weights["observed"] * observed_component
@@ -1377,6 +1486,13 @@ class ModelRouter:
                     "cost_estimate": candidate["cost_estimate"],
                     "cost_usd_used": used_cost,
                     "latency_ms_used": used_latency,
+                    "load_score": load_score,
+                    "load_in_flight": load_snap.get("in_flight") if isinstance(load_snap, Mapping) else None,
+                    "load_queued": load_snap.get("queued") if isinstance(load_snap, Mapping) else None,
+                    "load_recent_rpm": load_snap.get("recent_rpm") if isinstance(load_snap, Mapping) else None,
+                    "load_provider_in_flight": load_snap.get("provider_in_flight") if isinstance(load_snap, Mapping) else None,
+                    "load_saturated": load_snap.get("saturated") if isinstance(load_snap, Mapping) else None,
+                    "load_latency_inflation": round(load_inflation, 6),
                     **{k: round(v, 6) for k, v in parts.items()},
                     "total": round(score, 6),
                     "eligible": True,
@@ -1386,8 +1502,14 @@ class ModelRouter:
                 f"enabled, provider healthy; capabilities satisfied; context "
                 f"{candidate['context_window'] or 'unknown'}>={needed_tokens}; "
                 f"bench {bench:.3f}>={quality_threshold:.3f}; "
-                f"cost ${candidate['cost_estimate']:.6f}; latency {candidate['latency']:.0f}ms"
+                f"cost ${candidate['cost_estimate']:.6f}; latency {eff_candidate_latency:.0f}ms"
             )
+            if load_snap is not None and load_score is not None:
+                rationale += (
+                    f"; real-time load score {load_score:.3f} "
+                    f"({load_snap.get('in_flight')} in flight, {load_snap.get('queued')} queued, "
+                    f"{load_snap.get('recent_rpm')} recent rpm)"
+                )
             if effective_strategy is not None:
                 rationale += f"; history: {history_status}; composite score {score:.6f}"
             scored.append(
@@ -1395,7 +1517,7 @@ class ModelRouter:
                     model_id=candidate["model_id"],
                     score=round(score, 6),
                     cost_estimate=candidate["cost_estimate"],
-                    latency_estimate=round(candidate["latency"], 3),
+                    latency_estimate=round(eff_candidate_latency, 3),
                     rationale=rationale,
                     bench_score=bench,
                     reliability=candidate["reliability"],
@@ -1425,13 +1547,14 @@ class ModelRouter:
         else:
             def sort_key(item: CandidateScore) -> tuple[Any, ...]:
                 bench = item.bench_score
+                load_val = load_map.get(item.model_id, 1.0)
                 if profile == OptimizationProfile.ECONOMY:
-                    return (item.cost_estimate, -bench, item.latency_estimate, item.model_id)
+                    return (item.cost_estimate, -bench, -load_val, item.latency_estimate, item.model_id)
                 if profile == OptimizationProfile.QUALITY:
-                    return (-bench, -item.reliability, item.cost_estimate, item.model_id)
+                    return (-bench, -item.reliability, -load_val, item.cost_estimate, item.model_id)
                 if profile == OptimizationProfile.SPEED:
-                    return (item.latency_estimate, item.cost_estimate, item.model_id)
-                return (-item.score, item.cost_estimate, item.model_id)
+                    return (item.latency_estimate, -load_val, item.cost_estimate, item.model_id)
+                return (-item.score, -load_val, item.cost_estimate, item.model_id)
 
             scored.sort(key=sort_key)
         selected = scored[0]

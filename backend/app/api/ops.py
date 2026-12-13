@@ -235,6 +235,61 @@ def _readyz_payload(db: Session) -> tuple[int, dict]:
     return status_code, payload
 
 
+@router.get("/system-load")
+def system_load(db: Session = Depends(get_db)) -> dict:
+    """Live per-model/per-provider load snapshot used by routing.
+
+    Counts only -- no tenant, user, prompt, or credential data is exposed.
+    """
+    try:
+        from app.services.system_load import global_counts, load_config, snapshot_from_db
+
+        cfg = load_config()
+        snaps = snapshot_from_db(db)
+        providers: dict[Any, dict[str, Any]] = {}
+        for snap in snaps.values():
+            pid = snap.get("provider_id")
+            entry = providers.setdefault(
+                pid,
+                {
+                    "provider_id": pid,
+                    "in_flight": 0,
+                    "queued": 0,
+                    "recent_rpm": 0,
+                    "models": 0,
+                },
+            )
+            entry["in_flight"] = max(entry["in_flight"], int(snap.get("provider_in_flight") or 0))
+            entry["queued"] += int(snap.get("queued") or 0)
+            entry["recent_rpm"] += int(snap.get("recent_rpm") or 0)
+            entry["models"] += 1
+        return {
+            "enabled": bool(cfg.get("enabled", True)),
+            "config": {
+                "max_inflight_per_model": cfg.get("max_inflight_per_model"),
+                "max_inflight_per_provider": cfg.get("max_inflight_per_provider"),
+                "max_rpm_per_model": cfg.get("max_rpm_per_model"),
+                "window_s": cfg.get("window_s"),
+            },
+            **global_counts(db),
+            "models": sorted(snaps.values(), key=lambda s: (s.get("load_score") is None, s.get("load_score") or 0.0)),
+            "providers": sorted(
+                providers.values(), key=lambda p: (p.get("provider_id") is None, p.get("provider_id"))
+            ),
+        }
+    except Exception as exc:
+        logger.exception("system-load snapshot failed: %s", exc)
+        return {
+            "enabled": False,
+            "models": [],
+            "providers": [],
+            "pending_executions": 0,
+            "running_executions": 0,
+            "queued_tasks": 0,
+            "in_flight_tasks": 0,
+        }
+
+
 @router.get("/readyz")
 def readyz(db: Session = Depends(get_db)):
     status_code, payload = _readyz_payload(db)

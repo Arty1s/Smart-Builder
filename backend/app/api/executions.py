@@ -446,6 +446,17 @@ def _routing_candidates(db: Session) -> list[dict]:
         ).mappings().all()
     except Exception:
         return []
+    # Real-time load snapshots (in-flight/queued tasks per model, provider
+    # totals, recent throughput) computed once from live DB state.  Fail-soft:
+    # on any error candidates simply carry no snapshot and routing behaves
+    # exactly as before load awareness existed.
+    load_snaps: dict = {}
+    try:
+        from app.services.system_load import snapshot_from_db
+
+        load_snaps = snapshot_from_db(db, [r["id"] for r in rows])
+    except Exception:
+        load_snaps = {}
     out: list[dict] = []
     for row in rows:
         data = dict(row)
@@ -478,6 +489,8 @@ def _routing_candidates(db: Session) -> list[dict]:
                 "capabilities": list(caps),
                 "context_window": data.get("context_window") or 0,
                 "supports_tools": bool(data.get("supports_tools")),
+                "_model_db_id": data.get("id"),
+                "system_load": load_snaps.get(data.get("id")),
                 "bench_score": float((extra or {}).get("bench_score") or 0.7),
                 "latency_ms": float((extra or {}).get("latency_ms") or 500.0),
                 "is_mock": bool(data.get("is_mock")),

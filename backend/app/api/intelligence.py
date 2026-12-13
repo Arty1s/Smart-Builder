@@ -433,6 +433,14 @@ def get_intelligence_rankings(
         profiles = build_profiles(db, organization_id=org_id)
     except TypeError:
         profiles = build_profiles(db)
+    # Attach real-time load snapshots so rankings reflect current queueing,
+    # not just static health flags (fail-soft: no snapshot = legacy ranking).
+    try:
+        from app.services.system_load import enrich_profiles
+
+        profiles = enrich_profiles(profiles, db)
+    except Exception:
+        pass
     try:
         ranked = rank(profiles, task_domain=domain, policy=policy)
     except Exception as exc:
