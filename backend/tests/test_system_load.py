@@ -355,9 +355,16 @@ def test_router_load_via_candidate_rate_limited_signal():
 # --------------------------------------------------------------------------- #
 
 
-def test_ops_system_load_endpoint(client, db_session):
+def test_ops_system_load_endpoint(client, db_session, admin_token):
     _seeded(db_session)
-    resp = client.get("/system-load")
+    # V4-008: operational load data requires an authenticated admin.
+    # (admin_token fixture logged in via this shared client — clear cookies
+    # to simulate an unauthenticated call.)
+    client.cookies.clear()
+    assert client.get("/system-load").status_code in (401, 403)
+    resp = client.get(
+        "/system-load", headers={"Authorization": f"Bearer {admin_token}"}
+    )
     assert resp.status_code == 200, resp.text
     body = resp.json()
     assert body["enabled"] is True

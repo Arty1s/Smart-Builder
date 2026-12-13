@@ -8,6 +8,7 @@ import { useAuth } from "@/lib/auth";
 import { api } from "@/lib/api";
 import Button from "@/components/ui/Button";
 import ModelIntelligence from "@/components/admin/ModelIntelligence";
+import ModelOnboarding from "@/components/admin/ModelOnboarding";
 import Card from "@/components/ui/Card";
 import Input from "@/components/ui/Input";
 import EmptyState from "@/components/ui/EmptyState";
@@ -915,6 +916,7 @@ export default function AdminPage() {
 
         {activeTab === "Intelligence" && (
           <div className="space-y-4">
+            <ModelOnboarding />
             <ModelIntelligence />
           </div>
         )}

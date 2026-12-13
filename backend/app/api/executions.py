@@ -477,29 +477,50 @@ def _routing_candidates(db: Session) -> list[dict]:
             ),
             {"id": data["id"]},
         ).first()
-        out.append(
-            {
-                "model_id": data["name"],
-                "id": data["name"],
-                "enabled": bool(data["is_enabled"]),
-                "provider": {
-                    "enabled": bool(data["provider_enabled"]),
-                    "healthy": bool(data["provider_healthy"]),
-                },
-                "capabilities": list(caps),
-                "context_window": data.get("context_window") or 0,
-                "supports_tools": bool(data.get("supports_tools")),
-                "_model_db_id": data.get("id"),
-                "system_load": load_snaps.get(data.get("id")),
-                "bench_score": float((extra or {}).get("bench_score") or 0.7),
-                "latency_ms": float((extra or {}).get("latency_ms") or 500.0),
-                "is_mock": bool(data.get("is_mock")),
-                # Pricing evidence for estimation-driven strategy selection;
-                # absent prices stay None and are never converted to zero.
-                "input_price": float(pricing[0]) if pricing and pricing[0] is not None else None,
-                "output_price": float(pricing[1]) if pricing and pricing[1] is not None else None,
-            }
-        )
+        # RU-19: never fabricate bench/latency via `or` defaults (that also
+        # overwrote a genuine 0.0).  Absent evidence stays ABSENT so the
+        # router records it as an assumption instead of laundering it into a
+        # measured-looking value.
+        cand: dict[str, Any] = {
+            "model_id": data["name"],
+            "id": data["name"],
+            "enabled": bool(data["is_enabled"]),
+            "provider": {
+                "enabled": bool(data["provider_enabled"]),
+                "healthy": bool(data["provider_healthy"]),
+            },
+            "capabilities": list(caps),
+            "context_window": data.get("context_window") or 0,
+            "supports_tools": bool(data.get("supports_tools")),
+            "_model_db_id": data.get("id"),
+            "system_load": load_snaps.get(data.get("id")),
+            "is_mock": bool(data.get("is_mock")),
+        }
+        _bench = (extra or {}).get("bench_score")
+        if _bench is not None:
+            try:
+                cand["bench_score"] = float(_bench)
+            except (TypeError, ValueError):
+                pass
+        _lat = (extra or {}).get("latency_ms")
+        if _lat is not None:
+            try:
+                cand["latency_ms"] = float(_lat)
+            except (TypeError, ValueError):
+                pass
+        # Pricing evidence.  RU-21: prices are USD per 1M tokens.  Emit BOTH
+        # explicit per-1M keys (router divides correctly; estimation reads
+        # input_price as per-1M) and explicit per-1K keys so no consumer can
+        # misread units again.  Absent prices stay None, never zero.
+        if pricing and pricing[0] is not None:
+            cand["input_price"] = float(pricing[0])
+            cand["input_cost_per_1m"] = float(pricing[0])
+            cand["input_cost_per_1k_tokens"] = float(pricing[0]) / 1000.0
+        if pricing and pricing[1] is not None:
+            cand["output_price"] = float(pricing[1])
+            cand["output_cost_per_1m"] = float(pricing[1])
+            cand["output_cost_per_1k_tokens"] = float(pricing[1]) / 1000.0
+        out.append(cand)
     return out
 
 
@@ -524,8 +545,74 @@ def _route(
         # in-memory sqlite pool and invalidate this request's transaction.
         candidates = _routing_candidates(db)
         route_kwargs: dict[str, Any] = {}
-        if strategy:
-            route_kwargs["strategy"] = strategy
+        # RU-18: resolve the effective strategy (user > org policy > default)
+        # and actually APPLY it.  Previously the resolve_strategy() result was
+        # discarded, so org routing policies could never affect dispatch, and
+        # no session/org/observed evidence reached the router.
+        _org_id = None
+        try:
+            from sqlalchemy import text as _text
+
+            _row = db.execute(
+                _text("SELECT organization_id FROM executions WHERE id=:id"),
+                {"id": execution_id},
+            ).first()
+            _org_id = _row[0] if _row else None
+        except Exception:
+            _org_id = None
+        # ND-3: correct kwarg is user_preference (was preference= → always
+        # TypeError, swallowed).  ND-4: only engage the strategy pipeline
+        # when the user expressed a preference or an org policy actually
+        # exists (resolution.source != "default"); otherwise legacy profile
+        # dispatch is preserved untouched instead of silently flipping
+        # everyone to AUTOMATIC composite scoring.
+        _engage_strategy_pipeline = bool(strategy or manual_model)
+        try:
+            from app.services.policy import resolve_strategy
+
+            _resolution = resolve_strategy(
+                user_preference=strategy, db_session=db, organization_id=_org_id
+            )
+            _src = getattr(_resolution, "source", None)
+            if _src in ("user", "organization"):
+                _engage_strategy_pipeline = True
+            if _engage_strategy_pipeline:
+                _resolved = getattr(_resolution, "strategy", None)
+                if _resolved is not None:
+                    route_kwargs["strategy"] = getattr(_resolved, "value", str(_resolved))
+        except HTTPException:
+            raise
+        except Exception:
+            if strategy:
+                route_kwargs["strategy"] = strategy
+                _engage_strategy_pipeline = True
+        if _engage_strategy_pipeline:
+            if _org_id is not None:
+                route_kwargs["organization_id"] = _org_id
+            route_kwargs["db_session"] = db
+        if manual_model:
+            route_kwargs["strategy"] = "MANUAL"
+            route_kwargs["db_session"] = db
+            if _org_id is not None:
+                route_kwargs["organization_id"] = _org_id
+        # ND-5: budget set but NO candidate has any known pricing → fail
+        # loudly instead of rejecting everything downstream into the
+        # generic mock-echo substitution.
+        if budget is not None and candidates:
+            _price_keys = (
+                "input_cost_per_1k_tokens", "input_cost_per_1m", "input_price",
+                "output_cost_per_1k_tokens", "output_cost_per_1m", "output_price",
+                "cost_per_task", "cost_estimate",
+            )
+            _any_priced = any(
+                any(isinstance(c, dict) and c.get(k) is not None for k in _price_keys)
+                for c in candidates
+            )
+            if not _any_priced:
+                raise HTTPException(
+                    status_code=402,
+                    detail="budget set but no registered model has known pricing; refusing to route at assumed $0 cost",
+                )
         if manual_model:
             route_kwargs["manual_model_id"] = manual_model
             known = {
@@ -541,15 +628,6 @@ def _route(
                         "never falls back to another model silently."
                     ),
                 )
-        try:
-            from app.services.policy import resolve_strategy
-
-            if strategy:
-                resolve_strategy(preference=strategy, db_session=db)
-        except HTTPException:
-            raise
-        except Exception:
-            pass
         try:
             raw = ModelRouter().route(analysis, tasks, profile, budget, candidates, **route_kwargs)
         except Exception as exc:

@@ -16,6 +16,7 @@ import ProjectTypeChip from "@/components/projects/ProjectTypeChip";
 import ProjectChat from "@/components/projects/ProjectChat";
 import type { Conversation, MemoryDocument, Project, Workspace } from "@/lib/types";
 import MemoryTab from "@/components/projects/MemoryTab";
+import ProjectFiles from "@/components/projects/ProjectFiles";
 import { fetchProjectThumbnail, fetchArtifactBlob, isFavorite, isArchived, setLocalFlag, relativeTime, isImageContentType } from "@/lib/projects";
 import {
   Star,
@@ -605,6 +606,7 @@ export default function ProjectWorkspacePage() {
 
         {tab === "files" && (
           <div className="space-y-4 max-w-3xl">
+            <ProjectFiles projectId={project.id} />
             <Card>
               <h3 className="font-semibold mb-3">Workspaces</h3>
               <form onSubmit={handleCreateWorkspace} className="flex gap-2 mb-3">

@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.core.deps import get_db
+from app.core.deps import get_db, require_admin
 
 logger = logging.getLogger("app.api.ops")
 
@@ -236,10 +236,11 @@ def _readyz_payload(db: Session) -> tuple[int, dict]:
 
 
 @router.get("/system-load")
-def system_load(db: Session = Depends(get_db)) -> dict:
+def system_load(db: Session = Depends(get_db), admin=Depends(require_admin)) -> dict:
     """Live per-model/per-provider load snapshot used by routing.
 
     Counts only -- no tenant, user, prompt, or credential data is exposed.
+    V4-008: operational data requires an authenticated admin.
     """
     try:
         from app.services.system_load import global_counts, load_config, snapshot_from_db
@@ -287,6 +288,7 @@ def system_load(db: Session = Depends(get_db)) -> dict:
             "running_executions": 0,
             "queued_tasks": 0,
             "in_flight_tasks": 0,
+            "workers_alive": 0,
         }
 
 

@@ -1,0 +1,3648 @@
+{
+  "version": "1.0.0",
+  "split": "heldout",
+  "cases": [
+    {
+      "id": "creative-extra-1",
+      "prompt": "Tell a story about a dragon knight.",
+      "template_family": "creative-extra",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-extra-2",
+      "prompt": "Tell a story about a space explorer.",
+      "template_family": "creative-extra",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-extra-3",
+      "prompt": "Tell a story about a detective in noir city.",
+      "template_family": "creative-extra",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-extra-4",
+      "prompt": "Tell a story about a young wizard.",
+      "template_family": "creative-extra",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-extra-5",
+      "prompt": "Tell a story about a time traveler.",
+      "template_family": "creative-extra",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-extra-6",
+      "prompt": "Tell a story about a dragon knight.",
+      "template_family": "creative-extra",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-extra-7",
+      "prompt": "Tell a story about a space explorer.",
+      "template_family": "creative-extra",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-extra-8",
+      "prompt": "Tell a story about a detective in noir city.",
+      "template_family": "creative-extra",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-extra-9",
+      "prompt": "Tell a story about a young wizard.",
+      "template_family": "creative-extra",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-extra-10",
+      "prompt": "Tell a story about a time traveler.",
+      "template_family": "creative-extra",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-extra-11",
+      "prompt": "Tell a story about a dragon knight.",
+      "template_family": "creative-extra",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-extra-12",
+      "prompt": "Tell a story about a space explorer.",
+      "template_family": "creative-extra",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-extra-13",
+      "prompt": "Tell a story about a detective in noir city.",
+      "template_family": "creative-extra",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-extra-14",
+      "prompt": "Tell a story about a young wizard.",
+      "template_family": "creative-extra",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-extra-15",
+      "prompt": "Tell a story about a time traveler.",
+      "template_family": "creative-extra",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-extra-16",
+      "prompt": "Tell a story about a dragon knight.",
+      "template_family": "creative-extra",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-extra-17",
+      "prompt": "Tell a story about a space explorer.",
+      "template_family": "creative-extra",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-extra-18",
+      "prompt": "Tell a story about a detective in noir city.",
+      "template_family": "creative-extra",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-extra-19",
+      "prompt": "Tell a story about a young wizard.",
+      "template_family": "creative-extra",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-extra-20",
+      "prompt": "Tell a story about a time traveler.",
+      "template_family": "creative-extra",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-extra-21",
+      "prompt": "Tell a story about a dragon knight.",
+      "template_family": "creative-extra",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-extra-22",
+      "prompt": "Tell a story about a space explorer.",
+      "template_family": "creative-extra",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-extra-23",
+      "prompt": "Tell a story about a detective in noir city.",
+      "template_family": "creative-extra",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-extra-24",
+      "prompt": "Tell a story about a young wizard.",
+      "template_family": "creative-extra",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-extra-25",
+      "prompt": "Tell a story about a time traveler.",
+      "template_family": "creative-extra",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-extra-26",
+      "prompt": "Tell a story about a dragon knight.",
+      "template_family": "creative-extra",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-extra-27",
+      "prompt": "Tell a story about a space explorer.",
+      "template_family": "creative-extra",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-extra-28",
+      "prompt": "Tell a story about a detective in noir city.",
+      "template_family": "creative-extra",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-extra-29",
+      "prompt": "Tell a story about a young wizard.",
+      "template_family": "creative-extra",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-extra-30",
+      "prompt": "Tell a story about a time traveler.",
+      "template_family": "creative-extra",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-extra-31",
+      "prompt": "Tell a story about a dragon knight.",
+      "template_family": "creative-extra",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-extra-32",
+      "prompt": "Tell a story about a space explorer.",
+      "template_family": "creative-extra",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-extra-33",
+      "prompt": "Tell a story about a detective in noir city.",
+      "template_family": "creative-extra",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-extra-34",
+      "prompt": "Tell a story about a young wizard.",
+      "template_family": "creative-extra",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-extra-35",
+      "prompt": "Tell a story about a time traveler.",
+      "template_family": "creative-extra",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-extra-36",
+      "prompt": "Tell a story about a dragon knight.",
+      "template_family": "creative-extra",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-extra-37",
+      "prompt": "Tell a story about a space explorer.",
+      "template_family": "creative-extra",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-extra-38",
+      "prompt": "Tell a story about a detective in noir city.",
+      "template_family": "creative-extra",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-extra-39",
+      "prompt": "Tell a story about a young wizard.",
+      "template_family": "creative-extra",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-extra-40",
+      "prompt": "Tell a story about a time traveler.",
+      "template_family": "creative-extra",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "math-extra-1",
+      "prompt": "Compute 0 + 1.",
+      "template_family": "math-extra",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-extra-2",
+      "prompt": "Compute 1 + 2.",
+      "template_family": "math-extra",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-extra-3",
+      "prompt": "Compute 2 + 3.",
+      "template_family": "math-extra",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-extra-4",
+      "prompt": "Compute 3 + 4.",
+      "template_family": "math-extra",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-extra-5",
+      "prompt": "Compute 4 + 5.",
+      "template_family": "math-extra",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-extra-6",
+      "prompt": "Compute 5 + 6.",
+      "template_family": "math-extra",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-extra-7",
+      "prompt": "Compute 6 + 7.",
+      "template_family": "math-extra",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-extra-8",
+      "prompt": "Compute 7 + 8.",
+      "template_family": "math-extra",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-extra-9",
+      "prompt": "Compute 8 + 9.",
+      "template_family": "math-extra",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-extra-10",
+      "prompt": "Compute 9 + 10.",
+      "template_family": "math-extra",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-extra-11",
+      "prompt": "Compute 10 + 11.",
+      "template_family": "math-extra",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-extra-12",
+      "prompt": "Compute 11 + 12.",
+      "template_family": "math-extra",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-extra-13",
+      "prompt": "Compute 12 + 13.",
+      "template_family": "math-extra",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-extra-14",
+      "prompt": "Compute 13 + 14.",
+      "template_family": "math-extra",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-extra-15",
+      "prompt": "Compute 14 + 15.",
+      "template_family": "math-extra",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-extra-16",
+      "prompt": "Compute 15 + 16.",
+      "template_family": "math-extra",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-extra-17",
+      "prompt": "Compute 16 + 17.",
+      "template_family": "math-extra",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-extra-18",
+      "prompt": "Compute 17 + 18.",
+      "template_family": "math-extra",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-extra-19",
+      "prompt": "Compute 18 + 19.",
+      "template_family": "math-extra",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-extra-20",
+      "prompt": "Compute 19 + 20.",
+      "template_family": "math-extra",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-extra-21",
+      "prompt": "Compute 20 + 21.",
+      "template_family": "math-extra",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-extra-22",
+      "prompt": "Compute 21 + 22.",
+      "template_family": "math-extra",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-extra-23",
+      "prompt": "Compute 22 + 23.",
+      "template_family": "math-extra",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-extra-24",
+      "prompt": "Compute 23 + 24.",
+      "template_family": "math-extra",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-extra-25",
+      "prompt": "Compute 24 + 25.",
+      "template_family": "math-extra",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-extra-26",
+      "prompt": "Compute 25 + 26.",
+      "template_family": "math-extra",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-extra-27",
+      "prompt": "Compute 26 + 27.",
+      "template_family": "math-extra",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-extra-28",
+      "prompt": "Compute 27 + 28.",
+      "template_family": "math-extra",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-extra-29",
+      "prompt": "Compute 28 + 29.",
+      "template_family": "math-extra",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-extra-30",
+      "prompt": "Compute 29 + 30.",
+      "template_family": "math-extra",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "biz-plan-1",
+      "prompt": "Create a business plan and roadmap for a SaaS startup.",
+      "template_family": "biz-plan",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-plan-2",
+      "prompt": "Create a business plan and roadmap for a bakery.",
+      "template_family": "biz-plan",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-plan-3",
+      "prompt": "Create a business plan and roadmap for a fintech app.",
+      "template_family": "biz-plan",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-plan-4",
+      "prompt": "Create a business plan and roadmap for an e-commerce store.",
+      "template_family": "biz-plan",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-plan-5",
+      "prompt": "Create a business plan and roadmap for a healthcare clinic.",
+      "template_family": "biz-plan",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-plan-6",
+      "prompt": "Create a business plan and roadmap for an education platform.",
+      "template_family": "biz-plan",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "doc-extra-1",
+      "prompt": "Write a report about the project.",
+      "template_family": "doc-extra",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extra-2",
+      "prompt": "Write a memo about the project.",
+      "template_family": "doc-extra",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extra-3",
+      "prompt": "Write a contract summary about the project.",
+      "template_family": "doc-extra",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extra-4",
+      "prompt": "Write a whitepaper about the project.",
+      "template_family": "doc-extra",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extra-5",
+      "prompt": "Write an invoice about the project.",
+      "template_family": "doc-extra",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extra-6",
+      "prompt": "Write a transcript about the project.",
+      "template_family": "doc-extra",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extra-7",
+      "prompt": "Write a report about the project.",
+      "template_family": "doc-extra",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extra-8",
+      "prompt": "Write a memo about the project.",
+      "template_family": "doc-extra",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extra-9",
+      "prompt": "Write a contract summary about the project.",
+      "template_family": "doc-extra",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extra-10",
+      "prompt": "Write a whitepaper about the project.",
+      "template_family": "doc-extra",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extra-11",
+      "prompt": "Write an invoice about the project.",
+      "template_family": "doc-extra",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extra-12",
+      "prompt": "Write a transcript about the project.",
+      "template_family": "doc-extra",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extra-13",
+      "prompt": "Write a report about the project.",
+      "template_family": "doc-extra",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extra-14",
+      "prompt": "Write a memo about the project.",
+      "template_family": "doc-extra",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extra-15",
+      "prompt": "Write a contract summary about the project.",
+      "template_family": "doc-extra",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extra-16",
+      "prompt": "Write a whitepaper about the project.",
+      "template_family": "doc-extra",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extra-17",
+      "prompt": "Write an invoice about the project.",
+      "template_family": "doc-extra",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extra-18",
+      "prompt": "Write a transcript about the project.",
+      "template_family": "doc-extra",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extra-19",
+      "prompt": "Write a report about the project.",
+      "template_family": "doc-extra",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extra-20",
+      "prompt": "Write a memo about the project.",
+      "template_family": "doc-extra",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extra-21",
+      "prompt": "Write a contract summary about the project.",
+      "template_family": "doc-extra",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extra-22",
+      "prompt": "Write a whitepaper about the project.",
+      "template_family": "doc-extra",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extra-23",
+      "prompt": "Write an invoice about the project.",
+      "template_family": "doc-extra",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extra-24",
+      "prompt": "Write a transcript about the project.",
+      "template_family": "doc-extra",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extra-25",
+      "prompt": "Write a report about the project.",
+      "template_family": "doc-extra",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extra-26",
+      "prompt": "Write a memo about the project.",
+      "template_family": "doc-extra",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extra-27",
+      "prompt": "Write a contract summary about the project.",
+      "template_family": "doc-extra",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extra-28",
+      "prompt": "Write a whitepaper about the project.",
+      "template_family": "doc-extra",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extra-29",
+      "prompt": "Write an invoice about the project.",
+      "template_family": "doc-extra",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extra-30",
+      "prompt": "Write a transcript about the project.",
+      "template_family": "doc-extra",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extra-31",
+      "prompt": "Write a report about the project.",
+      "template_family": "doc-extra",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extra-32",
+      "prompt": "Write a memo about the project.",
+      "template_family": "doc-extra",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extra-33",
+      "prompt": "Write a contract summary about the project.",
+      "template_family": "doc-extra",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extra-34",
+      "prompt": "Write a whitepaper about the project.",
+      "template_family": "doc-extra",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extra-35",
+      "prompt": "Write an invoice about the project.",
+      "template_family": "doc-extra",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extra-36",
+      "prompt": "Write a transcript about the project.",
+      "template_family": "doc-extra",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extra-37",
+      "prompt": "Write a report about the project.",
+      "template_family": "doc-extra",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extra-38",
+      "prompt": "Write a memo about the project.",
+      "template_family": "doc-extra",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extra-39",
+      "prompt": "Write a contract summary about the project.",
+      "template_family": "doc-extra",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extra-40",
+      "prompt": "Write a whitepaper about the project.",
+      "template_family": "doc-extra",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "data-analyze-1",
+      "prompt": "Analyze the sales dataset and find key trends and metrics.",
+      "template_family": "data-analyze",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-analyze-2",
+      "prompt": "Analyze the customer churn dataset and find key trends and metrics.",
+      "template_family": "data-analyze",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-analyze-3",
+      "prompt": "Analyze the website traffic dataset and find key trends and metrics.",
+      "template_family": "data-analyze",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-analyze-4",
+      "prompt": "Analyze the inventory dataset and find key trends and metrics.",
+      "template_family": "data-analyze",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-analyze-5",
+      "prompt": "Analyze the revenue dataset and find key trends and metrics.",
+      "template_family": "data-analyze",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-analyze-6",
+      "prompt": "Analyze the signups dataset and find key trends and metrics.",
+      "template_family": "data-analyze",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "ambig-extra-1",
+      "prompt": "Do something with this.",
+      "template_family": "ambig-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-extra-2",
+      "prompt": "Handle it etc.",
+      "template_family": "ambig-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-extra-3",
+      "prompt": "Take care of that.",
+      "template_family": "ambig-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-extra-4",
+      "prompt": "Deal with this.",
+      "template_family": "ambig-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-extra-5",
+      "prompt": "Look into it.",
+      "template_family": "ambig-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-extra-6",
+      "prompt": "Improve it somehow.",
+      "template_family": "ambig-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-extra-7",
+      "prompt": "Check this thing.",
+      "template_family": "ambig-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-extra-8",
+      "prompt": "Work on that stuff.",
+      "template_family": "ambig-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-extra-9",
+      "prompt": "Do something with this.",
+      "template_family": "ambig-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-extra-10",
+      "prompt": "Handle it etc.",
+      "template_family": "ambig-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-extra-11",
+      "prompt": "Take care of that.",
+      "template_family": "ambig-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-extra-12",
+      "prompt": "Deal with this.",
+      "template_family": "ambig-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-extra-13",
+      "prompt": "Look into it.",
+      "template_family": "ambig-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-extra-14",
+      "prompt": "Improve it somehow.",
+      "template_family": "ambig-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-extra-15",
+      "prompt": "Check this thing.",
+      "template_family": "ambig-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-extra-16",
+      "prompt": "Work on that stuff.",
+      "template_family": "ambig-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-extra-17",
+      "prompt": "Do something with this.",
+      "template_family": "ambig-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-extra-18",
+      "prompt": "Handle it etc.",
+      "template_family": "ambig-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-extra-19",
+      "prompt": "Take care of that.",
+      "template_family": "ambig-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-extra-20",
+      "prompt": "Deal with this.",
+      "template_family": "ambig-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-extra-21",
+      "prompt": "Look into it.",
+      "template_family": "ambig-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-extra-22",
+      "prompt": "Improve it somehow.",
+      "template_family": "ambig-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-extra-23",
+      "prompt": "Check this thing.",
+      "template_family": "ambig-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-extra-24",
+      "prompt": "Work on that stuff.",
+      "template_family": "ambig-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-extra-25",
+      "prompt": "Do something with this.",
+      "template_family": "ambig-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-extra-26",
+      "prompt": "Handle it etc.",
+      "template_family": "ambig-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-extra-27",
+      "prompt": "Take care of that.",
+      "template_family": "ambig-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-extra-28",
+      "prompt": "Deal with this.",
+      "template_family": "ambig-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-extra-29",
+      "prompt": "Look into it.",
+      "template_family": "ambig-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-extra-30",
+      "prompt": "Improve it somehow.",
+      "template_family": "ambig-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mm-all-1",
+      "prompt": "describe this image in detail.",
+      "template_family": "mm-all",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "mm-all-2",
+      "prompt": "generate alt text for the photo in detail.",
+      "template_family": "mm-all",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision"
+        ]
+      }
+    },
+    {
+      "id": "mm-all-3",
+      "prompt": "OCR the attached image in detail.",
+      "template_family": "mm-all",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision"
+        ]
+      }
+    },
+    {
+      "id": "mm-all-4",
+      "prompt": "transcribe the audio podcast in detail.",
+      "template_family": "mm-all",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mm-all-5",
+      "prompt": "describe the diagram and chart in detail.",
+      "template_family": "mm-all",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "mm-all-6",
+      "prompt": "render the screenshot in detail.",
+      "template_family": "mm-all",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision"
+        ]
+      }
+    },
+    {
+      "id": "mm-all-7",
+      "prompt": "depict the picture in detail.",
+      "template_family": "mm-all",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision"
+        ]
+      }
+    },
+    {
+      "id": "mm-all-8",
+      "prompt": "attached image file in detail.",
+      "template_family": "mm-all",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "mkt-campaign-1",
+      "prompt": "Write a marketing campaign and tagline for our new coffee.",
+      "template_family": "mkt-campaign",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mkt-campaign-2",
+      "prompt": "Write a marketing campaign and tagline for a fitness app.",
+      "template_family": "mkt-campaign",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mkt-campaign-3",
+      "prompt": "Write a marketing campaign and tagline for an eco-friendly bottle.",
+      "template_family": "mkt-campaign",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mkt-campaign-4",
+      "prompt": "Write a marketing campaign and tagline for a meal delivery service.",
+      "template_family": "mkt-campaign",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mkt-campaign-5",
+      "prompt": "Write a marketing campaign and tagline for a budgeting tool.",
+      "template_family": "mkt-campaign",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "res-extra-1",
+      "prompt": "Explain research on photosynthesis with sources and citations with examples.",
+      "template_family": "res-extra",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "res-extra-2",
+      "prompt": "Explain research on quantum entanglement with sources and citations with examples.",
+      "template_family": "res-extra",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "res-extra-3",
+      "prompt": "Explain research on the French Revolution with sources and citations with examples.",
+      "template_family": "res-extra",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "res-extra-4",
+      "prompt": "Explain research on black holes with sources and citations with examples.",
+      "template_family": "res-extra",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "res-extra-5",
+      "prompt": "Explain research on machine learning with sources and citations with examples.",
+      "template_family": "res-extra",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "res-extra-6",
+      "prompt": "Explain research on climate change with sources and citations with examples.",
+      "template_family": "res-extra",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "res-extra-7",
+      "prompt": "Explain research on photosynthesis with sources and citations with examples.",
+      "template_family": "res-extra",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "res-extra-8",
+      "prompt": "Explain research on quantum entanglement with sources and citations with examples.",
+      "template_family": "res-extra",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "res-extra-9",
+      "prompt": "Explain research on the French Revolution with sources and citations with examples.",
+      "template_family": "res-extra",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "res-extra-10",
+      "prompt": "Explain research on black holes with sources and citations with examples.",
+      "template_family": "res-extra",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "res-extra-11",
+      "prompt": "Explain research on machine learning with sources and citations with examples.",
+      "template_family": "res-extra",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "res-extra-12",
+      "prompt": "Explain research on climate change with sources and citations with examples.",
+      "template_family": "res-extra",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "res-extra-13",
+      "prompt": "Explain research on photosynthesis with sources and citations with examples.",
+      "template_family": "res-extra",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "res-extra-14",
+      "prompt": "Explain research on quantum entanglement with sources and citations with examples.",
+      "template_family": "res-extra",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "res-extra-15",
+      "prompt": "Explain research on the French Revolution with sources and citations with examples.",
+      "template_family": "res-extra",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "res-extra-16",
+      "prompt": "Explain research on black holes with sources and citations with examples.",
+      "template_family": "res-extra",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "res-extra-17",
+      "prompt": "Explain research on machine learning with sources and citations with examples.",
+      "template_family": "res-extra",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "res-extra-18",
+      "prompt": "Explain research on climate change with sources and citations with examples.",
+      "template_family": "res-extra",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "res-extra-19",
+      "prompt": "Explain research on photosynthesis with sources and citations with examples.",
+      "template_family": "res-extra",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "res-extra-20",
+      "prompt": "Explain research on quantum entanglement with sources and citations with examples.",
+      "template_family": "res-extra",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "res-extra-21",
+      "prompt": "Explain research on the French Revolution with sources and citations with examples.",
+      "template_family": "res-extra",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "res-extra-22",
+      "prompt": "Explain research on black holes with sources and citations with examples.",
+      "template_family": "res-extra",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "res-extra-23",
+      "prompt": "Explain research on machine learning with sources and citations with examples.",
+      "template_family": "res-extra",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "res-extra-24",
+      "prompt": "Explain research on climate change with sources and citations with examples.",
+      "template_family": "res-extra",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "res-extra-25",
+      "prompt": "Explain research on photosynthesis with sources and citations with examples.",
+      "template_family": "res-extra",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "res-extra-26",
+      "prompt": "Explain research on quantum entanglement with sources and citations with examples.",
+      "template_family": "res-extra",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "res-extra-27",
+      "prompt": "Explain research on the French Revolution with sources and citations with examples.",
+      "template_family": "res-extra",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "res-extra-28",
+      "prompt": "Explain research on black holes with sources and citations with examples.",
+      "template_family": "res-extra",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "res-extra-29",
+      "prompt": "Explain research on machine learning with sources and citations with examples.",
+      "template_family": "res-extra",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "res-extra-30",
+      "prompt": "Explain research on climate change with sources and citations with examples.",
+      "template_family": "res-extra",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "res-extra-31",
+      "prompt": "Explain research on photosynthesis with sources and citations with examples.",
+      "template_family": "res-extra",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "res-extra-32",
+      "prompt": "Explain research on quantum entanglement with sources and citations with examples.",
+      "template_family": "res-extra",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "res-extra-33",
+      "prompt": "Explain research on the French Revolution with sources and citations with examples.",
+      "template_family": "res-extra",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "res-extra-34",
+      "prompt": "Explain research on black holes with sources and citations with examples.",
+      "template_family": "res-extra",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "res-extra-35",
+      "prompt": "Explain research on machine learning with sources and citations with examples.",
+      "template_family": "res-extra",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "res-extra-36",
+      "prompt": "Explain research on climate change with sources and citations with examples.",
+      "template_family": "res-extra",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "res-extra-37",
+      "prompt": "Explain research on photosynthesis with sources and citations with examples.",
+      "template_family": "res-extra",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "res-extra-38",
+      "prompt": "Explain research on quantum entanglement with sources and citations with examples.",
+      "template_family": "res-extra",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "res-extra-39",
+      "prompt": "Explain research on the French Revolution with sources and citations with examples.",
+      "template_family": "res-extra",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "res-extra-40",
+      "prompt": "Explain research on black holes with sources and citations with examples.",
+      "template_family": "res-extra",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "sw-extra-1",
+      "prompt": "Please write a Python program to sort a list of numbers.",
+      "template_family": "sw-extra",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-extra-2",
+      "prompt": "Please write a JavaScript program to compute the fibonacci sequence.",
+      "template_family": "sw-extra",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-extra-3",
+      "prompt": "Please write a TypeScript program to parse a JSON string into a dict.",
+      "template_family": "sw-extra",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "structured_output"
+        ]
+      }
+    },
+    {
+      "id": "sw-extra-4",
+      "prompt": "Please write a Java program to reverse a linked list.",
+      "template_family": "sw-extra",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-extra-5",
+      "prompt": "Please write a Go program to validate an email address.",
+      "template_family": "sw-extra",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-extra-6",
+      "prompt": "Please write a Rust program to merge two sorted arrays.",
+      "template_family": "sw-extra",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-extra-7",
+      "prompt": "Please write a Python program to sort a list of numbers.",
+      "template_family": "sw-extra",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-extra-8",
+      "prompt": "Please write a JavaScript program to compute the fibonacci sequence.",
+      "template_family": "sw-extra",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-extra-9",
+      "prompt": "Please write a TypeScript program to parse a JSON string into a dict.",
+      "template_family": "sw-extra",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "structured_output"
+        ]
+      }
+    },
+    {
+      "id": "sw-extra-10",
+      "prompt": "Please write a Java program to reverse a linked list.",
+      "template_family": "sw-extra",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-extra-11",
+      "prompt": "Please write a Go program to validate an email address.",
+      "template_family": "sw-extra",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-extra-12",
+      "prompt": "Please write a Rust program to merge two sorted arrays.",
+      "template_family": "sw-extra",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-extra-13",
+      "prompt": "Please write a Python program to sort a list of numbers.",
+      "template_family": "sw-extra",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-extra-14",
+      "prompt": "Please write a JavaScript program to compute the fibonacci sequence.",
+      "template_family": "sw-extra",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-extra-15",
+      "prompt": "Please write a TypeScript program to parse a JSON string into a dict.",
+      "template_family": "sw-extra",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "structured_output"
+        ]
+      }
+    },
+    {
+      "id": "sw-extra-16",
+      "prompt": "Please write a Java program to reverse a linked list.",
+      "template_family": "sw-extra",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-extra-17",
+      "prompt": "Please write a Go program to validate an email address.",
+      "template_family": "sw-extra",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-extra-18",
+      "prompt": "Please write a Rust program to merge two sorted arrays.",
+      "template_family": "sw-extra",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-extra-19",
+      "prompt": "Please write a Python program to sort a list of numbers.",
+      "template_family": "sw-extra",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-extra-20",
+      "prompt": "Please write a JavaScript program to compute the fibonacci sequence.",
+      "template_family": "sw-extra",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-extra-21",
+      "prompt": "Please write a TypeScript program to parse a JSON string into a dict.",
+      "template_family": "sw-extra",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "structured_output"
+        ]
+      }
+    },
+    {
+      "id": "sw-extra-22",
+      "prompt": "Please write a Java program to reverse a linked list.",
+      "template_family": "sw-extra",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-extra-23",
+      "prompt": "Please write a Go program to validate an email address.",
+      "template_family": "sw-extra",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-extra-24",
+      "prompt": "Please write a Rust program to merge two sorted arrays.",
+      "template_family": "sw-extra",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-extra-25",
+      "prompt": "Please write a Python program to sort a list of numbers.",
+      "template_family": "sw-extra",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-extra-26",
+      "prompt": "Please write a JavaScript program to compute the fibonacci sequence.",
+      "template_family": "sw-extra",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-extra-27",
+      "prompt": "Please write a TypeScript program to parse a JSON string into a dict.",
+      "template_family": "sw-extra",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "structured_output"
+        ]
+      }
+    },
+    {
+      "id": "sw-extra-28",
+      "prompt": "Please write a Java program to reverse a linked list.",
+      "template_family": "sw-extra",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-extra-29",
+      "prompt": "Please write a Go program to validate an email address.",
+      "template_family": "sw-extra",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-extra-30",
+      "prompt": "Please write a Rust program to merge two sorted arrays.",
+      "template_family": "sw-extra",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-extra-31",
+      "prompt": "Please write a Python program to sort a list of numbers.",
+      "template_family": "sw-extra",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-extra-32",
+      "prompt": "Please write a JavaScript program to compute the fibonacci sequence.",
+      "template_family": "sw-extra",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-extra-33",
+      "prompt": "Please write a TypeScript program to parse a JSON string into a dict.",
+      "template_family": "sw-extra",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "structured_output"
+        ]
+      }
+    },
+    {
+      "id": "sw-extra-34",
+      "prompt": "Please write a Java program to reverse a linked list.",
+      "template_family": "sw-extra",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-extra-35",
+      "prompt": "Please write a Go program to validate an email address.",
+      "template_family": "sw-extra",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-extra-36",
+      "prompt": "Please write a Rust program to merge two sorted arrays.",
+      "template_family": "sw-extra",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-extra-37",
+      "prompt": "Please write a Python program to sort a list of numbers.",
+      "template_family": "sw-extra",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-extra-38",
+      "prompt": "Please write a JavaScript program to compute the fibonacci sequence.",
+      "template_family": "sw-extra",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-extra-39",
+      "prompt": "Please write a TypeScript program to parse a JSON string into a dict.",
+      "template_family": "sw-extra",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "structured_output"
+        ]
+      }
+    },
+    {
+      "id": "sw-extra-40",
+      "prompt": "Please write a Java program to reverse a linked list.",
+      "template_family": "sw-extra",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "dbg-error-1",
+      "prompt": "Fix the TypeError thrown by the parser when processing input.",
+      "template_family": "dbg-error",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "dbg-error-2",
+      "prompt": "Fix the TypeError thrown by the database layer when processing input.",
+      "template_family": "dbg-error",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "dbg-error-3",
+      "prompt": "Fix the TypeError thrown by the serializer when processing input.",
+      "template_family": "dbg-error",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "dbg-error-4",
+      "prompt": "Fix the TypeError thrown by the worker when processing input.",
+      "template_family": "dbg-error",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "dbg-error-5",
+      "prompt": "Fix the TypeError thrown by the module when processing input.",
+      "template_family": "dbg-error",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "dbg-error-6",
+      "prompt": "Fix the ValueError thrown by the parser when processing input.",
+      "template_family": "dbg-error",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "dbg-error-7",
+      "prompt": "Fix the ValueError thrown by the database layer when processing input.",
+      "template_family": "dbg-error",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "dbg-error-8",
+      "prompt": "Fix the ValueError thrown by the serializer when processing input.",
+      "template_family": "dbg-error",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "dbg-error-9",
+      "prompt": "Fix the ValueError thrown by the worker when processing input.",
+      "template_family": "dbg-error",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "dbg-error-10",
+      "prompt": "Fix the ValueError thrown by the module when processing input.",
+      "template_family": "dbg-error",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "dbg-error-11",
+      "prompt": "Fix the NullPointer thrown by the parser when processing input.",
+      "template_family": "dbg-error",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "dbg-error-12",
+      "prompt": "Fix the NullPointer thrown by the database layer when processing input.",
+      "template_family": "dbg-error",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "dbg-error-13",
+      "prompt": "Fix the NullPointer thrown by the serializer when processing input.",
+      "template_family": "dbg-error",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "dbg-error-14",
+      "prompt": "Fix the NullPointer thrown by the worker when processing input.",
+      "template_family": "dbg-error",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "dbg-error-15",
+      "prompt": "Fix the NullPointer thrown by the module when processing input.",
+      "template_family": "dbg-error",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "dbg-error-16",
+      "prompt": "Fix the segfault thrown by the parser when processing input.",
+      "template_family": "dbg-error",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "dbg-error-17",
+      "prompt": "Fix the segfault thrown by the database layer when processing input.",
+      "template_family": "dbg-error",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "dbg-error-18",
+      "prompt": "Fix the segfault thrown by the serializer when processing input.",
+      "template_family": "dbg-error",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "dbg-error-19",
+      "prompt": "Fix the segfault thrown by the worker when processing input.",
+      "template_family": "dbg-error",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "dbg-error-20",
+      "prompt": "Fix the segfault thrown by the module when processing input.",
+      "template_family": "dbg-error",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "dbg-error-21",
+      "prompt": "Fix the crash thrown by the parser when processing input.",
+      "template_family": "dbg-error",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "dbg-error-22",
+      "prompt": "Fix the crash thrown by the database layer when processing input.",
+      "template_family": "dbg-error",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "dbg-error-23",
+      "prompt": "Fix the crash thrown by the serializer when processing input.",
+      "template_family": "dbg-error",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "dbg-error-24",
+      "prompt": "Fix the crash thrown by the worker when processing input.",
+      "template_family": "dbg-error",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "dbg-error-25",
+      "prompt": "Fix the crash thrown by the module when processing input.",
+      "template_family": "dbg-error",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "dbg-error-26",
+      "prompt": "Fix the exception thrown by the parser when processing input.",
+      "template_family": "dbg-error",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "dbg-error-27",
+      "prompt": "Fix the exception thrown by the database layer when processing input.",
+      "template_family": "dbg-error",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "dbg-error-28",
+      "prompt": "Fix the exception thrown by the serializer when processing input.",
+      "template_family": "dbg-error",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "dbg-error-29",
+      "prompt": "Fix the exception thrown by the worker when processing input.",
+      "template_family": "dbg-error",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "dbg-error-30",
+      "prompt": "Fix the exception thrown by the module when processing input.",
+      "template_family": "dbg-error",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "multi-extra-1",
+      "prompt": "Implement Python code to analyze the sales dataset and generate a report.",
+      "template_family": "multi-extra",
+      "expected": {
+        "primary_domain": "multi",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "multi-extra-2",
+      "prompt": "Develop a Python script to analyze the dataset and create a visualization dashboard.",
+      "template_family": "multi-extra",
+      "expected": {
+        "primary_domain": "multi",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "multi-extra-3",
+      "prompt": "Write Python code to analyze sales data and produce a report with charts.",
+      "template_family": "multi-extra",
+      "expected": {
+        "primary_domain": "multi",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "multi-extra-4",
+      "prompt": "Implement Python code to process images and analyze the resulting data.",
+      "template_family": "multi-extra",
+      "expected": {
+        "primary_domain": "multi",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "vision"
+        ]
+      }
+    },
+    {
+      "id": "multi-extra-5",
+      "prompt": "Implement Python code to analyze the sales dataset and generate a report.",
+      "template_family": "multi-extra",
+      "expected": {
+        "primary_domain": "multi",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "multi-extra-6",
+      "prompt": "Develop a Python script to analyze the dataset and create a visualization dashboard.",
+      "template_family": "multi-extra",
+      "expected": {
+        "primary_domain": "multi",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "multi-extra-7",
+      "prompt": "Write Python code to analyze sales data and produce a report with charts.",
+      "template_family": "multi-extra",
+      "expected": {
+        "primary_domain": "multi",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "multi-extra-8",
+      "prompt": "Implement Python code to process images and analyze the resulting data.",
+      "template_family": "multi-extra",
+      "expected": {
+        "primary_domain": "multi",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "vision"
+        ]
+      }
+    },
+    {
+      "id": "multi-extra-9",
+      "prompt": "Implement Python code to analyze the sales dataset and generate a report.",
+      "template_family": "multi-extra",
+      "expected": {
+        "primary_domain": "multi",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "multi-extra-10",
+      "prompt": "Develop a Python script to analyze the dataset and create a visualization dashboard.",
+      "template_family": "multi-extra",
+      "expected": {
+        "primary_domain": "multi",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "multi-extra-11",
+      "prompt": "Write Python code to analyze sales data and produce a report with charts.",
+      "template_family": "multi-extra",
+      "expected": {
+        "primary_domain": "multi",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "multi-extra-12",
+      "prompt": "Implement Python code to process images and analyze the resulting data.",
+      "template_family": "multi-extra",
+      "expected": {
+        "primary_domain": "multi",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "vision"
+        ]
+      }
+    },
+    {
+      "id": "multi-extra-13",
+      "prompt": "Implement Python code to analyze the sales dataset and generate a report.",
+      "template_family": "multi-extra",
+      "expected": {
+        "primary_domain": "multi",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "multi-extra-14",
+      "prompt": "Develop a Python script to analyze the dataset and create a visualization dashboard.",
+      "template_family": "multi-extra",
+      "expected": {
+        "primary_domain": "multi",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "multi-extra-15",
+      "prompt": "Write Python code to analyze sales data and produce a report with charts.",
+      "template_family": "multi-extra",
+      "expected": {
+        "primary_domain": "multi",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "multi-extra-16",
+      "prompt": "Implement Python code to process images and analyze the resulting data.",
+      "template_family": "multi-extra",
+      "expected": {
+        "primary_domain": "multi",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "vision"
+        ]
+      }
+    },
+    {
+      "id": "multi-extra-17",
+      "prompt": "Implement Python code to analyze the sales dataset and generate a report.",
+      "template_family": "multi-extra",
+      "expected": {
+        "primary_domain": "multi",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "multi-extra-18",
+      "prompt": "Develop a Python script to analyze the dataset and create a visualization dashboard.",
+      "template_family": "multi-extra",
+      "expected": {
+        "primary_domain": "multi",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "multi-extra-19",
+      "prompt": "Write Python code to analyze sales data and produce a report with charts.",
+      "template_family": "multi-extra",
+      "expected": {
+        "primary_domain": "multi",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "multi-extra-20",
+      "prompt": "Implement Python code to process images and analyze the resulting data.",
+      "template_family": "multi-extra",
+      "expected": {
+        "primary_domain": "multi",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "vision"
+        ]
+      }
+    }
+  ]
+}

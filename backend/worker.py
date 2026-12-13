@@ -64,8 +64,24 @@ def main() -> int:
     if hasattr(signal, "SIGTERM"):
         signal.signal(signal.SIGTERM, _handle_signal)
 
-    logger.info("worker started (batch=%d, poll=%.1fs)", args.batch_size, args.poll_interval)
+    import os
+    import socket
+
+    _worker_id = f"{socket.gethostname()}:{os.getpid()}"
+    logger.info("worker started (batch=%d, poll=%.1fs, id=%s)", args.batch_size, args.poll_interval, _worker_id)
     while not _stop:
+        try:
+            # Shared-DB heartbeat so routing load snapshots can report real
+            # worker availability across processes (system_load.workers_alive).
+            from app.services.system_load import record_heartbeat
+
+            _hb = SessionLocal()
+            try:
+                record_heartbeat(_hb, _worker_id)
+            finally:
+                _hb.close()
+        except Exception:
+            pass  # heartbeat must never break the work loop
         try:
             claimed = worker.run_once()
             if claimed:

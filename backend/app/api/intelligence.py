@@ -415,6 +415,7 @@ def list_intelligence_decisions(
 def get_intelligence_rankings(
     domain: str = Query(default="coding"),
     policy: str = Query(default="BALANCED"),
+    model_id: int | None = Query(default=None),
     user=Depends(require_admin),
     db: Session = Depends(get_db),
 ):
@@ -445,11 +446,80 @@ def get_intelligence_rankings(
         ranked = rank(profiles, task_domain=domain, policy=policy)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"ranking failed: {exc}")
+    # RU unification: the simulation above is NOT dispatch.  Run the actual
+    # production router (dry-run, same profiles + load snapshots + session)
+    # and label its pick authoritatively so the UI can never silently present
+    # a simulation winner as the dispatch winner.
+    router_pick: str | None = None
+    router_note: str | None = None
+    _pol = str(policy or "BALANCED").strip().upper()
+    if _pol == "MANUAL" and model_id is None:
+        router_note = "MANUAL requires ?model_id= — no fake top-1 is produced"
+    else:
+        try:
+            from app.services.router import ModelRouter
+
+            _cands = []
+            for p in profiles or []:
+                _bench_map = getattr(p, "benchmark", {}) or {}
+                _bench_val = None
+                for _k in (domain, "overall", "general", "quality"):
+                    if isinstance(_bench_map, dict) and _bench_map.get(_k) is not None:
+                        _bench_val = float(_bench_map[_k])
+                        break
+                if _bench_val is None and isinstance(_bench_map, dict) and _bench_map:
+                    _vals = [float(v) for v in _bench_map.values() if isinstance(v, (int, float))]
+                    _bench_val = sum(_vals) / len(_vals) if _vals else None
+                _cand: dict = {
+                    "model_id": str(getattr(p, "model_id", "")),
+                    "id": getattr(p, "model_id", None),
+                    "enabled": bool(getattr(p, "enabled", True)),
+                    "provider": {"id": getattr(p, "provider_id", None), "healthy": bool(getattr(p, "healthy", False))},
+                    "capabilities": sorted(getattr(p, "capabilities", []) or []),
+                    "context_window": getattr(p, "context_window", None) or 0,
+                    "supports_tools": bool(getattr(p, "supports_tools", False)),
+                    "status": str(getattr(p, "status", "") or "").upper(),
+                    "system_load": (getattr(p, "extra", {}) or {}).get("system_load"),
+                }
+                if _bench_val is not None:
+                    _cand["bench_score"] = _bench_val
+                if getattr(p, "input_cost", None) is not None:
+                    _cand["input_cost_per_1m"] = float(p.input_cost)
+                if getattr(p, "output_cost", None) is not None:
+                    _cand["output_cost_per_1m"] = float(p.output_cost)
+                _cands.append(_cand)
+            _route_kwargs: dict = {"strategy": _pol, "db_session": db}
+            if org_id is not None:
+                _route_kwargs["organization_id"] = org_id
+            if _pol == "MANUAL":
+                _route_kwargs["manual_model_id"] = str(model_id)
+            _decision = ModelRouter().route(
+                {
+                    "intent": "ranking simulation",
+                    "task_category": "general",
+                    "required_capabilities": [],
+                    "context_tokens_estimate": 10,
+                    "complexity": 2,
+                    "expected_deliverable": "simulation",
+                    # ND-1: required TaskAnalysis field — omitting it made the
+                    # dry-run raise ValidationError for every policy.
+                    "execution_budget_usd": 1.0,
+                },
+                [],
+                "BALANCED",
+                None,
+                _cands,
+                **_route_kwargs,
+            )
+            router_pick = str(_decision.selected_model_id)
+        except Exception as _exc:  # noqa: BLE001 - surfaced as note, simulation still returned
+            router_note = f"dispatch router dry-run unavailable: {type(_exc).__name__}"
     out = []
-    for c in ranked or []:
+    for idx, c in enumerate(ranked or []):
+        _mid = getattr(c, "model_id", None)
         out.append(
             {
-                "model_id": getattr(c, "model_id", None),
+                "model_id": _mid,
                 "name": getattr(c, "name", None),
                 "score": getattr(c, "score", None),
                 "components": getattr(c, "components", None),
@@ -457,6 +527,11 @@ def get_intelligence_rankings(
                 "expected_latency_ms": getattr(c, "expected_latency_ms", None),
                 "confidence": getattr(c, "confidence", None),
                 "assumptions": getattr(c, "assumptions", None),
+                # ND-8: MANUAL without a model_id has no legitimate top-1.
+                "is_ranking_pick": idx == 0 and router_note is None,
+                "is_router_pick": router_pick is not None and str(_mid) == router_pick,
+                "router_pick_model_id": router_pick,
+                "router_note": router_note,
             }
         )
     return out

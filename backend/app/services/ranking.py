@@ -698,6 +698,58 @@ def rank(
     ]
     scored.sort(key=lambda candidate: (-candidate.score, candidate.model_id))
 
+    # RU-03/RU-05: policy NAMES must mean what they say.  A weighted blend
+    # can crown a lower-quality model under MAX_QUALITY or a slower model
+    # under FASTEST; the dispatch router sorts those strategies
+    # lexicographically.  Mirror that here so simulation and dispatch agree:
+    # scores stay exposed for transparency, ordering follows the named
+    # criterion first.
+    if canonical_policy == "MAX_QUALITY":
+        # ND-7/RU-03: mirror the router's quality_combined (bench + observed
+        # success blend, weights renormalized 0.571/0.429) instead of
+        # bench-only lexicographic, which diverged MORE from dispatch.
+        def _mq_key(c):
+            q = c.components.get("quality")
+            r = c.components.get("reliability")
+            qv = float(q) if isinstance(q, (int, float)) else 0.0
+            rv = float(r) if isinstance(r, (int, float)) else qv
+            return (
+                -(0.571 * qv + 0.429 * rv),
+                -(r if isinstance(r, (int, float)) else 0.0),
+                c.expected_cost if c.expected_cost is not None else float("inf"),
+                c.model_id,
+            )
+
+        scored.sort(key=_mq_key)
+        for candidate in scored:
+            candidate.assumptions.append(
+                "MAX_QUALITY ordering: bench+observed quality_combined first (mirrors dispatch router)"
+            )
+        return scored
+    if canonical_policy == "FASTEST" and any(
+        c.expected_latency_ms is not None for c in scored
+    ):
+        scored.sort(
+            key=lambda c: (
+                c.expected_latency_ms if c.expected_latency_ms is not None else float("inf"),
+                -(c.components.get("load_score") if isinstance(c.components.get("load_score"), (int, float)) else 1.0),
+                c.expected_cost if c.expected_cost is not None else float("inf"),
+                c.model_id,
+            )
+        )
+        for candidate in scored:
+            candidate.assumptions.append(
+                "FASTEST ordering: effective latency first (lexicographic, mirrors dispatch router)"
+            )
+        return scored
+    if canonical_policy == "FASTEST":
+        # ND-7: no latency evidence at all — lexicographic ordering would
+        # degenerate to cheapest-by-tiebreak.  Keep score order and say so.
+        for candidate in scored:
+            candidate.assumptions.append(
+                "FASTEST: latency unmeasured for all candidates — ordering by score, not speed"
+            )
+
     if canonical_policy == "MAX_EFFICIENCY":
         # Applied after weight normalization / calibration, never before.
         threshold = efficiency_quality_threshold()

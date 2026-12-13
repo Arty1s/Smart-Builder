@@ -1230,7 +1230,7 @@ class TaskAnalyzer:
                     merge_semantic_override,
                     semantic_cost_of,
                 )
-            merged = merge_semantic_override(profile, override)
+            merged = merge_semantic_override(profile, override, prompt=prompt)
         except Exception:
             return profile
         extra_cost = 0.0

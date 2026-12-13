@@ -55,6 +55,12 @@ export interface IntelligenceRanking {
   expected_latency_ms: number | null;
   confidence: number | null;
   assumptions: string[] | null;
+  // RU unification labels: simulation pick vs authoritative dispatch-router
+  // pick (dry-run). Row 0 is NOT necessarily what dispatch would execute.
+  is_ranking_pick?: boolean | null;
+  is_router_pick?: boolean | null;
+  router_pick_model_id?: string | null;
+  router_note?: string | null;
 }
 
 export interface IntelligencePolicy {

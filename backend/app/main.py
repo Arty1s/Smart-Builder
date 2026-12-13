@@ -113,6 +113,7 @@ for _mod, _name in (
     ("app.api.ws", "ws_router"),
     ("app.api.intelligence", "intelligence_router"),
     ("app.api.onboarding", "onboarding_router"),
+    ("app.api.feedback", "feedback_router"),
 ):
     try:
         _module = __import__(_mod, fromlist=["router"])

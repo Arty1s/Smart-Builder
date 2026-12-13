@@ -43,7 +43,9 @@ except ImportError:  # pragma: no cover - direct-file import in unit tests
 __all__ = [
     "model_outcomes",
     "record_outcome",
+    "record_quality_feedback",
     "model_stats",
+    "satisfaction_stats",
     "recompute_aggregates",
     "parse_domain",
     "wilson_interval",
@@ -82,6 +84,11 @@ model_outcomes = Table(
     Column("latency_ms", Integer, nullable=True),
     Column("retries", Integer, nullable=False, default=0),
     Column("provider_error", Boolean, nullable=False, default=False),
+    Column("outcome_kind", String(32), nullable=True),
+    Column("user_rating", Integer, nullable=True),
+    Column("accepted", Boolean, nullable=True),
+    Column("regenerated", Boolean, nullable=False, default=False),
+    Column("corrected", Boolean, nullable=False, default=False),
     Column("created_at", DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)),
     Index("ix_model_outcomes_model_id", "model_id"),
     Index("ix_model_outcomes_domain", "domain"),
@@ -217,6 +224,108 @@ def record_outcome(
     db.commit()
 
 
+def record_quality_feedback(
+    db: Any,
+    *,
+    execution_id: Any,
+    model_id: int,
+    domain: Any = None,
+    outcome_kind: str,
+    success: bool,
+    user_rating: int | None = None,
+    accepted: bool | None = None,
+    regenerated: bool = False,
+    corrected: bool = False,
+    cost: float | None = None,
+    latency_ms: int | None = None,
+) -> None:
+    """Append one quality/user-feedback outcome row (never updates prior rows)."""
+    _ensure_table(db)
+    stored_domain = str(domain) if domain is not None else None
+    kind = str(outcome_kind).strip().lower() if outcome_kind is not None else None
+    db.execute(
+        model_outcomes.insert().values(
+            model_id=_to_int(model_id),
+            execution_id=_to_int(execution_id),
+            domain=stored_domain,
+            success=bool(success),
+            validation_status=None,
+            cost=_to_float(cost),
+            latency_ms=_to_int(latency_ms),
+            retries=0,
+            provider_error=False,
+            outcome_kind=kind,
+            user_rating=_to_int(user_rating),
+            accepted=None if accepted is None else bool(accepted),
+            regenerated=bool(regenerated),
+            corrected=bool(corrected),
+            created_at=datetime.now(timezone.utc),
+        )
+    )
+    db.commit()
+
+
+def satisfaction_stats(
+    db: Any, model_id: int, organization_id: Any = None
+) -> dict[str, Any]:
+    """Aggregate user-satisfaction signals independently of routing reliability.
+
+    ``organization_id`` (V4-005): when given, only outcomes whose execution
+    belongs to that organization are counted — cross-tenant aggregates are
+    never leaked through this endpoint.
+    """
+    _ensure_table(db)
+    statement = select(model_outcomes).where(model_outcomes.c.model_id == _to_int(model_id))
+    rows = [dict(row) for row in db.execute(statement).mappings().all()]
+    if organization_id is not None:
+        org_exec_ids: set[int] = set()
+        try:
+            from sqlalchemy import text as _sa_text
+
+            for _r in db.execute(
+                _sa_text("SELECT id FROM executions WHERE organization_id=:org"),
+                {"org": organization_id},
+            ).all():
+                try:
+                    org_exec_ids.add(int(_r[0]))
+                except Exception:
+                    pass
+        except Exception:
+            org_exec_ids = set()
+        rows = [row for row in rows if row.get("execution_id") in org_exec_ids]
+
+    rating_rows = [
+        row for row in rows if row.get("outcome_kind") == "user" and row.get("user_rating") is not None
+    ]
+    n_ratings = len(rating_rows)
+    mean_rating = (
+        sum(int(row["user_rating"]) for row in rating_rows) / n_ratings
+        if n_ratings
+        else None
+    )
+
+    acceptance_rows = [row for row in rows if row.get("outcome_kind") == "acceptance"]
+    accepted_count = sum(1 for row in acceptance_rows if row.get("accepted") is True)
+    rejected_count = sum(1 for row in acceptance_rows if row.get("accepted") is False)
+    acceptance_denom = accepted_count + rejected_count
+    acceptance_rate = accepted_count / acceptance_denom if acceptance_denom > 0 else None
+
+    total = len(rows)
+    regeneration_count = sum(1 for row in rows if bool(row.get("regenerated")))
+    correction_count = sum(1 for row in rows if bool(row.get("corrected")))
+    regeneration_rate = regeneration_count / total if total > 0 else None
+    correction_rate = correction_count / total if total > 0 else None
+
+    return {
+        "n_ratings": n_ratings,
+        "mean_rating": mean_rating,
+        "acceptance_rate": acceptance_rate,
+        "regeneration_rate": regeneration_rate,
+        "correction_rate": correction_rate,
+        "n_outcomes": total,
+    }
+
+
 def model_stats(
     db: Any,
     model_id: int,
@@ -248,7 +357,12 @@ def model_stats(
     n_total = len(rows)
 
     provider_errors = sum(1 for row in rows if bool(row.get("provider_error")))
-    quality_rows = [row for row in rows if not bool(row.get("provider_error"))]
+    quality_rows = [
+        row
+        for row in rows
+        if not bool(row.get("provider_error"))
+        and row.get("outcome_kind") not in ("user", "acceptance")
+    ]
     successes = sum(1 for row in quality_rows if bool(row.get("success")))
 
     success_rate = successes / len(quality_rows) if quality_rows else None
@@ -316,6 +430,11 @@ def _ordered_quality_rows(
         model_outcomes.c.provider_error == False,  # noqa: E712 - SQL comparison
     )
     rows = [dict(row) for row in db.execute(statement).mappings().all()]
+    rows = [
+        row
+        for row in rows
+        if row.get("outcome_kind") not in ("user", "acceptance")
+    ]
     earliest = datetime.min.replace(tzinfo=timezone.utc)
     rows.sort(key=lambda row: (_aware(row.get("created_at")) or earliest, _to_int(row.get("id")) or 0))
     if domain is not None:

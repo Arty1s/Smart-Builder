@@ -404,7 +404,10 @@ def _capability_satisfied(required: str, available: set[str]) -> bool:
 
 def _price_per_1k(value: Any, key: str) -> float:
     price = _to_float(value, 0.0)
-    if "million" in key or "1m" in key:
+    # RU-21: bare input_price/output_price are per-1M everywhere else in the
+    # platform (estimation._prices, executions candidates).  Treating them as
+    # per-1k inflated dispatch cost estimates exactly 1000x.
+    if "million" in key or "1m" in key or key in ("input_price", "output_price"):
         return price / 1000.0
     if "per_token" in key:
         return price * 1000.0
@@ -478,11 +481,24 @@ def _normalize_candidate(obj: Any) -> dict[str, Any] | None:
         success /= 100.0
     success = max(0.0, min(1.0, success))
 
-    input_key = next((k for k in _INPUT_COST_KEYS if k in data), "input_cost_per_1k_tokens")
-    output_key = next((k for k in _OUTPUT_COST_KEYS if k in data), "output_cost_per_1k_tokens")
+    # ND-6: select pricing keys by non-None VALUE, not mere presence — a
+    # present-but-None per-1k key must not shadow a valid per-1M price.
+    input_key = next((k for k in _INPUT_COST_KEYS if data.get(k) is not None), "input_cost_per_1k_tokens")
+    output_key = next((k for k in _OUTPUT_COST_KEYS if data.get(k) is not None), "output_cost_per_1k_tokens")
     input_per_1k = _price_per_1k(_first(data, _INPUT_COST_KEYS, 0.0), input_key)
     output_per_1k = _price_per_1k(_first(data, _OUTPUT_COST_KEYS, 0.0), output_key)
+    # RU-16: known-pricing evidence.  A price key present but None, or absent,
+    # means the cost is UNKNOWN — it must never silently become $0.
+    _raw_in_price = _first(data, _INPUT_COST_KEYS, None)
+    _raw_out_price = _first(data, _OUTPUT_COST_KEYS, None)
+    pricing_known = (
+        _raw_in_price is not None
+        and _raw_out_price is not None
+        and not (isinstance(_raw_in_price, bool) or isinstance(_raw_out_price, bool))
+    )
     cost_per_task_raw = _first(data, _COST_TASK_KEYS, None)
+    if cost_per_task_raw is not None:
+        pricing_known = True
 
     status = str(_first(data, ("status", "verification_status", "state"), "") or "").upper()
     enabled = _bool(_first(data, ("enabled", "is_enabled", "active", "is_active"), True), True)
@@ -538,6 +554,7 @@ def _normalize_candidate(obj: Any) -> dict[str, Any] | None:
         "supports_tools": supports_tools,
         "input_per_1k": input_per_1k,
         "output_per_1k": output_per_1k,
+        "pricing_known": pricing_known,
         "cost_per_task": _to_float(cost_per_task_raw, 0.0) if cost_per_task_raw is not None else None,
         "latency_ms": max(0.0, latency),
         "success_rate": success,
@@ -750,7 +767,12 @@ def _hard_filter_reasons(candidate: dict[str, Any], ctx: Mapping[str, Any]) -> l
             reasons.append(f"tier {user_tier.value} not in allowed_tiers")
     cost = _estimate_cost(candidate, needed_tokens, ctx["output_tokens"])
     budget_limit = ctx["budget_limit"]
-    if budget_limit is not None and cost > budget_limit:
+    # RU-16: unknown pricing must never read as $0.00 under a budget.  With no
+    # budget limit the candidate stays selectable (assumption recorded in the
+    # breakdown); with one, it is excluded — mirroring eligibility hard mode.
+    if budget_limit is not None and not candidate.get("pricing_known", True):
+        reasons.append("unknown pricing with budget limit")
+    elif budget_limit is not None and cost > budget_limit:
         reasons.append(f"cost ${cost:.6f} exceeds budget ${budget_limit:.6f}")
     if candidate["rate_limited"]:
         reasons.append("rate limited / quota exhausted")
@@ -927,7 +949,11 @@ def _strategy_sort_key(
         quality = float(breakdown.get("quality_combined", item.bench_score))
         return (item.cost_estimate, -quality, -load_score, item.latency_estimate, item.model_id)
     if strategy == RoutingStrategy.FASTEST:
-        return (item.latency_estimate, -load_score, item.cost_estimate, item.model_id)
+        # RU-07: use the latency actually used in scoring (observed average
+        # when available), not the raw candidate latency estimate.
+        _used = breakdown.get("latency_ms_used")
+        _lat = float(_used) if isinstance(_used, (int, float)) and not isinstance(_used, bool) else item.latency_estimate
+        return (_lat, -load_score, item.cost_estimate, item.model_id)
     if strategy == RoutingStrategy.MANUAL:
         return (0.0, item.model_id)
     return (-item.score, -load_score, item.cost_estimate, item.model_id)
@@ -1485,6 +1511,7 @@ class ModelRouter:
                     "quality_combined": round(quality_combined, 6),
                     "cost_estimate": candidate["cost_estimate"],
                     "cost_usd_used": used_cost,
+                    "pricing_known": bool(candidate.get("pricing_known", True)),
                     "latency_ms_used": used_latency,
                     "load_score": load_score,
                     "load_in_flight": load_snap.get("in_flight") if isinstance(load_snap, Mapping) else None,

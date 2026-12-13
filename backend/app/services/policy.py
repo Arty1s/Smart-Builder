@@ -149,6 +149,11 @@ def _load_org_policy_row(session: Any, organization_id: Any) -> tuple[dict[str, 
     """SELECT one active policy row; no writes, no migrations."""
     if session is None:
         return None, "no database session"
+    if organization_id is None:
+        # ND-9: without an org id there is NO org policy to apply — returning
+        # another tenant's row would leak its routing policy into this
+        # dispatch.  Global (NULL-org) rows are only for explicit org calls.
+        return None, "no organization id: org policy not applicable"
     try:
         from sqlalchemy import MetaData, Table, and_, desc, inspect, or_, select
 

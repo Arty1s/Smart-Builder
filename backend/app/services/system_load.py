@@ -166,6 +166,106 @@ def _status_text(value: Any) -> str:
     return str(getattr(value, "value", value) or "").strip().upper()
 
 
+# --------------------------------------------------------------------------- #
+# Worker heartbeats (shared DB state — multi-process correctness)
+# --------------------------------------------------------------------------- #
+try:  # share Base.metadata so create_all/drop_all lifecycles include the table
+    from ..models import Base as _Base
+
+    _hb_metadata = _Base.metadata
+except Exception:  # pragma: no cover - direct-file import in unit tests
+    from sqlalchemy import MetaData as _MetaData
+
+    _hb_metadata = _MetaData()
+
+from sqlalchemy import Column as _Column
+from sqlalchemy import DateTime as _DateTime
+from sqlalchemy import Integer as _Integer
+from sqlalchemy import String as _String
+from sqlalchemy import Table as _Table
+
+worker_heartbeats = _Table(
+    "worker_heartbeats",
+    _hb_metadata,
+    _Column("id", _Integer, primary_key=True, autoincrement=True),
+    _Column("worker_id", _String(256), nullable=False),
+    _Column("beat_at", _DateTime(timezone=True), nullable=False),
+    extend_existing=True,
+)
+
+
+def ensure_heartbeat_table(db: Any) -> None:
+    try:
+        bind = db.get_bind() if hasattr(db, "get_bind") else getattr(db, "bind", None)
+        if bind is not None:
+            worker_heartbeats.create(bind=bind, checkfirst=True)
+    except Exception:
+        pass
+
+
+_WORKER_ID_RE = None  # compiled lazily to keep import cheap
+
+
+def _sanitize_worker_id(worker_id: Any) -> str:
+    """V4-013: validate worker_id shape; collapse anything exotic to a hash."""
+    import hashlib
+    import re
+
+    global _WORKER_ID_RE
+    if _WORKER_ID_RE is None:
+        _WORKER_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._\-:]{0,255}$")
+    raw = str(worker_id or "")
+    if _WORKER_ID_RE.match(raw):
+        return raw
+    return "worker-" + hashlib.sha256(raw.encode("utf-8", "replace")).hexdigest()[:24]
+
+
+def record_heartbeat(db: Any, worker_id: str) -> None:
+    """Persist one worker heartbeat (fail-soft; never breaks the worker loop).
+
+    V4-006: upsert by worker_id — one row per worker, updated in place, so
+    the table cannot grow unboundedly from a long-lived worker.
+    """
+    wid = _sanitize_worker_id(worker_id)
+    try:
+        from sqlalchemy import update as _sa_update
+
+        ensure_heartbeat_table(db)
+        now = datetime.now(timezone.utc)
+        result = db.execute(
+            _sa_update(worker_heartbeats)
+            .where(worker_heartbeats.c.worker_id == wid)
+            .values(beat_at=now)
+        )
+        if not result.rowcount:
+            db.execute(worker_heartbeats.insert().values(worker_id=wid, beat_at=now))
+        db.commit()
+    except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+
+
+def workers_alive_count(db: Any, window_s: float = 30.0) -> int:
+    """Distinct workers that beat within ``window_s`` (0 when unknown)."""
+    if db is None:
+        return 0
+    try:
+        from sqlalchemy import func, select
+
+        ensure_heartbeat_table(db)
+        cutoff = datetime.now(timezone.utc) - timedelta(seconds=max(1.0, float(window_s)))
+        stmt = (
+            select(func.count(func.distinct(worker_heartbeats.c.worker_id)))
+            .where(worker_heartbeats.c.beat_at >= cutoff)
+        )
+        result = db.execute(stmt).scalar()
+        return int(result or 0)
+    except Exception:
+        return 0
+
+
 def snapshot_from_db(db: Any, model_ids: Iterable[Any] | None = None) -> dict[int, dict[str, Any]]:
     """Per-model load snapshot keyed by numeric model id; fail-soft to ``{}``.
 
@@ -253,11 +353,13 @@ def snapshot_from_db(db: Any, model_ids: Iterable[Any] | None = None) -> dict[in
         if wanted is not None:
             ids &= wanted
 
+        alive_workers = workers_alive_count(db)
         out: dict[int, dict[str, Any]] = {}
         for mid in sorted(ids):
             snap: dict[str, Any] = {
                 "model_id": mid,
                 "provider_id": provider_of.get(mid),
+                "workers_alive": alive_workers,
                 "in_flight": int(in_flight.get(mid, 0.0)),
                 "queued": int(queued.get(mid, 0.0)),
                 "provider_in_flight": int(provider_totals.get(int(provider_of[mid]), 0.0)) if provider_of.get(mid) is not None else 0,
@@ -281,7 +383,9 @@ def global_counts(db: Any) -> dict[str, int]:
         "running_executions": 0,
         "queued_tasks": 0,
         "in_flight_tasks": 0,
+        "workers_alive": 0,
     }
+    counts["workers_alive"] = workers_alive_count(db)
     if db is None:
         return counts
     try:

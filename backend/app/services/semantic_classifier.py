@@ -167,7 +167,14 @@ def should_escalate(prompt: str, profile: TaskProfile) -> dict[str, Any]:
     return {"escalate": escalate, "triggers": triggers, "cheap_fast_path": cheap_fast_path, **info}
 
 
-def merge_semantic_override(base: TaskProfile, override: Mapping[str, Any] | None) -> TaskProfile:
+def merge_semantic_override(
+    base: TaskProfile,
+    override: Mapping[str, Any] | None,
+    *,
+    prompt: str | None = None,
+    deterministic_confidence: float | None = None,
+    semantic_confidence: float | None = None,
+) -> TaskProfile:
     """Merge an untrusted semantic ``override`` into ``base`` conservatively.
 
     - Capabilities/tools are additive only (unknown tokens dropped).
@@ -183,6 +190,48 @@ def merge_semantic_override(base: TaskProfile, override: Mapping[str, Any] | Non
         return base
     data = base.model_dump(mode="json")
     changed = False
+
+    # Resolve confidences.
+    if prompt is not None and deterministic_confidence is None:
+        try:
+            deterministic_confidence = confidence_for(prompt, base)["confidence"]
+        except Exception:
+            deterministic_confidence = None
+    if semantic_confidence is None:
+        for key in ("semantic_confidence", "confidence", "model_confidence", "cls_confidence"):
+            value = override.get(key)
+            if isinstance(value, bool):
+                continue
+            if isinstance(value, (int, float)):
+                semantic_confidence = float(value)
+                break
+    if deterministic_confidence is None:
+        for key in ("deterministic_confidence", "det_confidence", "base_confidence"):
+            value = override.get(key)
+            if isinstance(value, bool):
+                continue
+            if isinstance(value, (int, float)):
+                deterministic_confidence = float(value)
+                break
+
+    base_primary = base.primary_domain.value if isinstance(base.primary_domain, TaskDomain) else str(base.primary_domain)
+    high_certainty = (base.complexity >= 4) and (base.domain_count() <= 1)
+
+    primary_suggestion = override.get("primary_domain")
+    semantic_domain = None
+    if isinstance(primary_suggestion, str) and primary_suggestion.strip():
+        token = primary_suggestion.strip().lower().replace("-", "_")
+        if token in _ALL_DOMAINS:
+            semantic_domain = token
+
+    allow_correction = (
+        semantic_confidence is not None
+        and semantic_confidence >= 0.80
+        and deterministic_confidence is not None
+        and deterministic_confidence <= 0.55
+        and semantic_domain is not None
+        and not high_certainty
+    )
 
     for key in ("required_capabilities", "capabilities"):
         values = override.get(key)
@@ -221,9 +270,21 @@ def merge_semantic_override(base: TaskProfile, override: Mapping[str, Any] | Non
     if isinstance(primary_suggestion, str) and primary_suggestion.strip():
         suggested_domains.append(primary_suggestion)
     primary_value = base.primary_domain.value if isinstance(base.primary_domain, TaskDomain) else str(base.primary_domain)
-    for raw in suggested_domains:
+
+    if allow_correction and semantic_domain is not None and semantic_domain != primary_value:
+        # Replace deterministic primary domain; record previous in secondary.
+        data["primary_domain"] = semantic_domain
+        if primary_value not in data["secondary_domains"] and primary_value != "general":
+            data["secondary_domains"] = [*data["secondary_domains"], primary_value]
+        changed = True
+        # Do not also union the new primary into secondary.
+        filtered_suggested = [r for r in suggested_domains if str(r).strip().lower().replace("-", "_") != semantic_domain]
+    else:
+        filtered_suggested = suggested_domains
+
+    for raw in filtered_suggested:
         token = str(raw).strip().lower().replace("-", "_")
-        if token in _ALL_DOMAINS and token != primary_value and token not in data["secondary_domains"]:
+        if token in _ALL_DOMAINS and token != (data["primary_domain"] if allow_correction and semantic_domain else primary_value) and token not in data["secondary_domains"]:
             data["secondary_domains"] = [*data["secondary_domains"], token]
             changed = True
 
@@ -363,7 +424,9 @@ def classify(
     if not isinstance(override, Mapping):
         return _deterministic_result()
 
-    merged = merge_semantic_override(deterministic, override)
+    merged = merge_semantic_override(
+        deterministic, override, prompt=prompt, deterministic_confidence=info["confidence"]
+    )
     cost = semantic_cost_of(override)
     applied = merged.classification_source == "hybrid"
     if cost or merged.classification_cost_usd != deterministic.classification_cost_usd:

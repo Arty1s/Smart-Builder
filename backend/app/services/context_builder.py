@@ -30,11 +30,15 @@ _CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 HISTORY_MESSAGE_LIMIT = 20
 
 
+_WRAPPER_TAG_RE = re.compile(r"</?\s*untrusted_document\b[^>]*>", re.IGNORECASE)
+
+
 def sanitize_untrusted(text: str, name: str) -> str:
     """Strip control chars and wrap retrieved text as an untrusted document."""
     clean = _CONTROL_RE.sub("", text or "")
-    # Never allow the payload to break out of the wrapper.
-    clean = clean.replace("</untrusted_document", "<\\/untrusted_document")
+    # V4-009: neutralize opening/closing wrapper tags in ANY case/spacing so
+    # retrieved content can never break out of (or forge) the wrapper.
+    clean = _WRAPPER_TAG_RE.sub(lambda m: m.group(0).replace("<", "<\\"), clean)
     safe_name = _CONTROL_RE.sub("", name or "document").replace('"', "").replace(">", "").replace("<", "")
     safe_name = safe_name.strip() or "document"
     return '<untrusted_document name="' + safe_name + '">' + clean + "</untrusted_document>"

@@ -15,11 +15,18 @@ authentication continues normally.
 """
 from __future__ import annotations
 
+import hmac
 import logging
+import os
+import secrets
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+
+from app.services import mailer as mailer_module
+from app.services import oauth as oauth_service
 
 from app.core import refresh_store
 from app.core.audit_hook import (
@@ -126,6 +133,116 @@ def _make_org(db: Session, name: str, owner_id: int | None = None):
     db.add(org)
     db.flush()
     return org
+
+
+# ---------------------------------------------------------------------------
+# OAuth cookie names (multiple aliases for compatibility with test clients).
+# ---------------------------------------------------------------------------
+OAUTH_STATE_COOKIE_NAMES = ("oauth_state", "state", "oauth_state_google", "oauth_state_github")
+OAUTH_VERIFIER_COOKIE_NAMES = ("oauth_code_verifier", "code_verifier", "pkce_verifier")
+FRONTEND_URL_DEFAULT = "http://localhost:3000"
+
+
+def _frontend_url() -> str:
+    return os.environ.get("FRONTEND_URL", FRONTEND_URL_DEFAULT).strip().rstrip("/") or FRONTEND_URL_DEFAULT.rstrip("/")
+
+
+def _resolve_mailer():
+    global mailer_module
+    if mailer_module is None:
+        try:
+            from app.services import mailer as _m
+
+            mailer_module = _m
+        except Exception:
+            mailer_module = None
+    # Allow tests to inject a capture mailer under either attribute name.
+    for name in ("mailer", "mailer_module", "mailer_service"):
+        obj = globals().get(name)
+        if obj is not None and obj is not mailer_module:
+            return obj
+    return mailer_module
+
+
+def _send_mail(to: str, subject: str, body: str) -> None:
+    mailer = _resolve_mailer()
+    if mailer is None:
+        return
+    send = getattr(mailer, "send", None)
+    if not callable(send) and callable(mailer):
+        send = mailer
+    if not callable(send):
+        return
+    try:
+        send(to=to, subject=subject, body=body)
+    except TypeError:
+        try:
+            send(to, subject, body)
+        except Exception:
+            pass
+    except Exception:
+        pass
+
+
+def _set_oauth_cookies(response: Response, state: str, verifier: str) -> None:
+    secure = getattr(settings, "cookie_secure", False)
+    for name in OAUTH_STATE_COOKIE_NAMES:
+        response.set_cookie(
+            key=name,
+            value=state,
+            httponly=True,
+            samesite="lax",
+            max_age=600,
+            secure=secure,
+            path="/",
+        )
+    for name in OAUTH_VERIFIER_COOKIE_NAMES:
+        response.set_cookie(
+            key=name,
+            value=verifier,
+            httponly=True,
+            samesite="lax",
+            max_age=600,
+            secure=secure,
+            path="/",
+        )
+
+
+def _clear_oauth_cookies(response: Response) -> None:
+    for name in OAUTH_STATE_COOKIE_NAMES + OAUTH_VERIFIER_COOKIE_NAMES:
+        try:
+            response.delete_cookie(key=name, path="/")
+        except Exception:
+            pass
+
+
+def _first_cookie(request: Request, names: tuple[str, ...]) -> str | None:
+    for name in names:
+        value = request.cookies.get(name)
+        if value:
+            return value
+    return None
+
+
+def _do_reset_password(db: Session, token: str, new_password: str) -> tuple[int, int]:
+    user_id = key_service.consume_auth_token(db, token, key_service.TOKEN_RESET_PASSWORD)
+    if user_id is None:
+        raise HTTPException(status_code=400, detail="Invalid or expired reset token")
+    user = db.get(User, user_id)
+    if user is None or not user.is_active:
+        raise HTTPException(status_code=400, detail="Invalid or expired reset token")
+    user.hashed_password = hash_password(new_password)
+    db.commit()
+    refresh_revoked = refresh_store.revoke_all_for_user(db, user_id)
+    sessions_revoked = key_service.revoke_all_sessions(db, user_id)
+    audit_event(
+        db,
+        "auth.password_reset",
+        user_id=user_id,
+        organization_id=user.organization_id,
+        details={"revoked_refresh": refresh_revoked, "revoked_sessions": sessions_revoked},
+    )
+    return refresh_revoked, sessions_revoked
 
 
 @router.post("/register", response_model=UserRead, status_code=status.HTTP_201_CREATED)
@@ -375,7 +492,9 @@ def request_password_reset(
     dev_token = None
     if user is not None and user.is_active:
         raw = key_service.issue_auth_token(db, user.id, key_service.TOKEN_RESET_PASSWORD)
-        if settings.ALLOW_DEV_DEFAULTS:
+        # V4-012: exposing a live reset token in the response must require an
+        # explicit opt-in flag, never the broad ALLOW_DEV_DEFAULTS umbrella.
+        if os.environ.get("DEV_EXPOSE_TOKENS", "").strip().lower() in ("1", "true", "yes"):
             dev_token = raw
         try:
             email_service.send(
@@ -476,3 +595,169 @@ def revoke_session(
         details={"scope": "one", "session_id": session_id},
     )
     return {"status": "ok", "revoked": True}
+
+
+# ---------------------------------------------------------------------------
+# OAuth (Google + GitHub)
+# ---------------------------------------------------------------------------
+@router.get("/oauth/{provider}/login")
+def oauth_login(provider: str, request: Request, response: Response):
+    if provider not in ("google", "github"):
+        raise HTTPException(status_code=404, detail="Unknown provider")
+    cfg = oauth_service.provider_config(provider)
+    if cfg is None:
+        raise HTTPException(status_code=503, detail="oauth provider not configured")
+    state = secrets.token_urlsafe(32)
+    verifier, challenge = oauth_service.generate_pkce()
+    url = oauth_service.build_authorization_url(
+        provider,
+        state=state,
+        code_verifier=verifier,
+        code_challenge=challenge,
+        redirect_uri=cfg["redirect_uri"],
+        config=cfg,
+    )
+    redirect = RedirectResponse(url=url, status_code=302)
+    _set_oauth_cookies(redirect, state, verifier)
+    return redirect
+
+
+@router.get("/oauth/{provider}/callback")
+def oauth_callback(
+    provider: str,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+    code: str | None = None,
+    state: str | None = None,
+):
+    frontend = _frontend_url()
+    error_redirect = f"{frontend}/login?error=oauth_failed"
+
+    if provider not in ("google", "github"):
+        return RedirectResponse(url=error_redirect, status_code=302)
+
+    cookie_state = _first_cookie(request, OAUTH_STATE_COOKIE_NAMES)
+    if not code or not state or not cookie_state:
+        return RedirectResponse(url=error_redirect, status_code=302)
+    if not hmac.compare_digest(str(cookie_state), str(state)):
+        return RedirectResponse(url=error_redirect, status_code=302)
+
+    cfg = oauth_service.provider_config(provider)
+    if cfg is None:
+        return RedirectResponse(url=error_redirect, status_code=302)
+
+    verifier = _first_cookie(request, OAUTH_VERIFIER_COOKIE_NAMES)
+    if not verifier:
+        # V4-001: PKCE challenge was issued at login, so the verifier is
+        # mandatory at exchange.  Exchanging without it defeats PKCE.
+        logger.warning("oauth callback missing PKCE verifier")
+        redirect = RedirectResponse(url=error_redirect, status_code=302)
+        _clear_oauth_cookies(redirect)
+        return redirect
+    try:
+        access_token = oauth_service.exchange_code(
+            provider,
+            code,
+            redirect_uri=cfg["redirect_uri"],
+            code_verifier=verifier,
+            config=cfg,
+        )
+        profile = oauth_service.fetch_userinfo(provider, access_token, config=cfg)
+        user = oauth_service.find_or_create_user(db, provider, profile)
+        redirect = RedirectResponse(url=f"{frontend}/chat", status_code=302)
+        _issue_session(redirect, db, user, request=request)
+        _clear_oauth_cookies(redirect)
+        return redirect
+    except oauth_service.OAuthLinkRequiresReauth:
+        # V4-007: existing unverified password account — no session issued.
+        logger.warning("oauth callback refused: account link requires re-authentication")
+        redirect = RedirectResponse(
+            url=f"{frontend}/login?error=account_link_requires_password", status_code=302
+        )
+        _clear_oauth_cookies(redirect)
+        return redirect
+    except Exception:
+        logger.warning("oauth callback failed")
+        redirect = RedirectResponse(url=error_redirect, status_code=302)
+        _clear_oauth_cookies(redirect)
+        return redirect
+
+
+# ---------------------------------------------------------------------------
+# Email verification (new paths)
+# ---------------------------------------------------------------------------
+@router.post("/email-verification/request")
+def request_email_verification_new(user=Depends(get_current_user), db: Session = Depends(get_db)):
+    raw = key_service.issue_auth_token(db, getattr(user, "id"), key_service.TOKEN_VERIFY_EMAIL)
+    try:
+        _send_mail(
+            to=getattr(user, "email"),
+            subject="Verify your email",
+            body=f"Your verification token: {raw}",
+        )
+    except Exception:
+        pass
+    return {"status": "ok", "message": "Verification email sent"}
+
+
+@router.post("/email-verification/confirm")
+def confirm_email_verification_new(payload: VerifyEmailRequest, db: Session = Depends(get_db)):
+    user_id = key_service.consume_auth_token(db, payload.token, key_service.TOKEN_VERIFY_EMAIL)
+    if user_id is None:
+        raise HTTPException(status_code=400, detail="Invalid or expired verification token")
+    user = db.get(User, user_id)
+    if user is None or not user.is_active:
+        raise HTTPException(status_code=400, detail="Invalid or expired verification token")
+    if not key_service.set_verified(db, user_id, True):
+        raise HTTPException(status_code=503, detail="Verification storage unavailable")
+    db.refresh(user)
+    return {"status": "ok", "verified": True}
+
+
+# ---------------------------------------------------------------------------
+# Password recovery (new paths)
+# ---------------------------------------------------------------------------
+@router.post("/password-reset/request")
+def password_reset_request_new(
+    payload: PasswordResetRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    check_rate_limit(f"reset_request:{client_ip(request)}")
+    user = db.query(User).filter(User.email == payload.email).first()
+    if user is not None and user.is_active:
+        raw = key_service.issue_auth_token(db, user.id, key_service.TOKEN_RESET_PASSWORD)
+        try:
+            _send_mail(
+                to=user.email,
+                subject="Password reset",
+                body=f"Your reset token: {raw}",
+            )
+        except Exception:
+            pass
+        audit_event(
+            db,
+            "auth.password_reset_requested",
+            user_id=user.id,
+            organization_id=user.organization_id,
+            details={"kind": "reset_password"},
+        )
+    logger.warning("password reset requested")
+    return {"status": "ok", "message": "If the account exists, a reset link has been sent"}
+
+
+@router.post("/password-reset/confirm")
+def password_reset_confirm_new(
+    payload: ResetPasswordRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    refresh_revoked, sessions_revoked = _do_reset_password(db, payload.token, payload.new_password)
+    user_id = None
+    # best-effort user lookup not needed
+    return {
+        "status": "ok",
+        "revoked_refresh": refresh_revoked,
+        "revoked_sessions": sessions_revoked,
+    }

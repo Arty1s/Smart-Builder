@@ -14,6 +14,7 @@ import { ArrowLeft, PanelRight, RotateCcw } from "lucide-react";
 import type { Execution, ExecutionEvent } from "@/lib/types";
 import RoutingTransparency from "@/components/execution/RoutingTransparency";
 import EfficiencyReport from "@/components/efficiency/EfficiencyReport";
+import ApprovalBanner from "@/components/execution/ApprovalBanner";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -86,6 +87,27 @@ function plainEvent(ev: ExecutionEvent): string {
   if (typeof p.content === "string") return p.content;
   if (typeof p.result === "string") return p.result;
   return "Working…";
+}
+
+function eventLabel(ev: ExecutionEvent): string {
+  const t = (ev.event_type || "").toLowerCase();
+  const p: any = ev.payload || {};
+  if (t.includes("plan_revision") || t.includes("plan revision")) {
+    const parts: string[] = [];
+    if (p.version != null) parts.push(`v${p.version}`);
+    let line = "Plan revision";
+    if (parts.length) line += " " + parts.join(" ");
+    const trigger = p.trigger ?? p.reason ?? p.triggered_by ?? p.triggered;
+    if (trigger) line += ` — ${trigger}`;
+    const summary = p.summary ?? p.revision_summary ?? p.description ?? p.message;
+    if (summary) line += `: ${summary}`;
+    return line;
+  }
+  if (t.includes("approval")) {
+    const summary = p.summary ?? p.message ?? p.reason ?? p.description;
+    return summary ? `Approval: ${summary}` : "Approval requested.";
+  }
+  return plainEvent(ev);
 }
 
 function costActual(events: ExecutionEvent[], execution: Execution): string {
@@ -336,11 +358,20 @@ export default function ExecutionDetailPage() {
           </>
         )}
 
+        <ApprovalBanner
+          executionId={id}
+          status={execution?.status}
+          events={events}
+          onResolved={() => {
+            load();
+          }}
+        />
+
         {events.length > 0 && (
           <Card>
             <h2 className="mb-4 text-[15px] font-semibold">Progress</h2>
             <ol className="relative space-y-3 border-l border-[var(--border)] pl-5 text-sm">
-              {collapseRuns(events.map((ev) => ({ key: ev.id + "-" + ev.sequence + "-p", text: plainEvent(ev) }))).map((row) => (
+              {collapseRuns(events.map((ev) => ({ key: ev.id + "-" + ev.sequence + "-p", text: eventLabel(ev) }))).map((row) => (
                 <li key={row.key} className="relative">
                   <span className="absolute -left-[25px] top-1.5 h-2.5 w-2.5 rounded-full border-2 border-[var(--panel)] bg-[var(--accent)]" />
                   <span className="text-[var(--text-secondary)]">{row.text}</span>

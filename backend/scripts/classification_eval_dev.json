@@ -1,0 +1,5852 @@
+{
+  "version": "1.0.0",
+  "split": "dev",
+  "cases": [
+    {
+      "id": "math-basic-1",
+      "prompt": "What is 12 * 8?",
+      "template_family": "math-basic",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-basic-2",
+      "prompt": "What is 7 * 9?",
+      "template_family": "math-basic",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-basic-3",
+      "prompt": "What is 15 * 3?",
+      "template_family": "math-basic",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-basic-4",
+      "prompt": "What is 100 * 25?",
+      "template_family": "math-basic",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-basic-5",
+      "prompt": "What is 5 * 6?",
+      "template_family": "math-basic",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-basic-6",
+      "prompt": "What is 9 * 9?",
+      "template_family": "math-basic",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-basic-7",
+      "prompt": "What is 20 * 4?",
+      "template_family": "math-basic",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-basic-8",
+      "prompt": "What is 3 * 14?",
+      "template_family": "math-basic",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-basic-101",
+      "prompt": "Calculate 2 + 3 * 4.",
+      "template_family": "math-basic",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-basic-102",
+      "prompt": "Calculate 10 / 2 + 6.",
+      "template_family": "math-basic",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-basic-103",
+      "prompt": "Calculate 3^2 + 4^2.",
+      "template_family": "math-basic",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-basic-104",
+      "prompt": "Calculate 5!.",
+      "template_family": "math-basic",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-basic-105",
+      "prompt": "Calculate sqrt(16).",
+      "template_family": "math-basic",
+      "expected": {
+        "primary_domain": "math",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "sw-api-1",
+      "prompt": "Implement a FastAPI API endpoint to create a user.",
+      "template_family": "sw-api",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "sw-api-2",
+      "prompt": "Implement a FastAPI API endpoint to fetch a record by id.",
+      "template_family": "sw-api",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "sw-api-3",
+      "prompt": "Implement a FastAPI API endpoint to delete an item.",
+      "template_family": "sw-api",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "sw-api-4",
+      "prompt": "Implement a FastAPI API endpoint to update a profile.",
+      "template_family": "sw-api",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "sw-api-5",
+      "prompt": "Implement a FastAPI API endpoint to list all records.",
+      "template_family": "sw-api",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "sw-api-6",
+      "prompt": "Implement a Flask API endpoint to create a user.",
+      "template_family": "sw-api",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "sw-api-7",
+      "prompt": "Implement a Flask API endpoint to fetch a record by id.",
+      "template_family": "sw-api",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "sw-api-8",
+      "prompt": "Implement a Flask API endpoint to delete an item.",
+      "template_family": "sw-api",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "sw-api-9",
+      "prompt": "Implement a Flask API endpoint to update a profile.",
+      "template_family": "sw-api",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "sw-api-10",
+      "prompt": "Implement a Flask API endpoint to list all records.",
+      "template_family": "sw-api",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "sw-api-11",
+      "prompt": "Implement a Express API endpoint to create a user.",
+      "template_family": "sw-api",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "sw-api-12",
+      "prompt": "Implement a Express API endpoint to fetch a record by id.",
+      "template_family": "sw-api",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "sw-api-13",
+      "prompt": "Implement a Express API endpoint to delete an item.",
+      "template_family": "sw-api",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "sw-api-14",
+      "prompt": "Implement a Express API endpoint to update a profile.",
+      "template_family": "sw-api",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "sw-api-15",
+      "prompt": "Implement a Express API endpoint to list all records.",
+      "template_family": "sw-api",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "sw-api-16",
+      "prompt": "Implement a Django API endpoint to create a user.",
+      "template_family": "sw-api",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "sw-api-17",
+      "prompt": "Implement a Django API endpoint to fetch a record by id.",
+      "template_family": "sw-api",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "sw-api-18",
+      "prompt": "Implement a Django API endpoint to delete an item.",
+      "template_family": "sw-api",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "sw-api-19",
+      "prompt": "Implement a Django API endpoint to update a profile.",
+      "template_family": "sw-api",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "sw-api-20",
+      "prompt": "Implement a Django API endpoint to list all records.",
+      "template_family": "sw-api",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "sw-api-21",
+      "prompt": "Implement a Spring Boot API endpoint to create a user.",
+      "template_family": "sw-api",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "sw-api-22",
+      "prompt": "Implement a Spring Boot API endpoint to fetch a record by id.",
+      "template_family": "sw-api",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "sw-api-23",
+      "prompt": "Implement a Spring Boot API endpoint to delete an item.",
+      "template_family": "sw-api",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "sw-api-24",
+      "prompt": "Implement a Spring Boot API endpoint to update a profile.",
+      "template_family": "sw-api",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "sw-api-25",
+      "prompt": "Implement a Spring Boot API endpoint to list all records.",
+      "template_family": "sw-api",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "creative-story-1",
+      "prompt": "Write a creative short story about a dragon knight in a fantasy kingdom.",
+      "template_family": "creative-story",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-story-2",
+      "prompt": "Write a creative short story about a space explorer in a fantasy kingdom.",
+      "template_family": "creative-story",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-story-3",
+      "prompt": "Write a creative short story about a detective in noir city in a fantasy kingdom.",
+      "template_family": "creative-story",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-story-4",
+      "prompt": "Write a creative short story about a young wizard in a fantasy kingdom.",
+      "template_family": "creative-story",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-story-5",
+      "prompt": "Write a creative short story about a time traveler in a fantasy kingdom.",
+      "template_family": "creative-story",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "doc-extract-1",
+      "prompt": "extract key fields from this PDF.",
+      "template_family": "doc-extract",
+      "expected": {
+        "primary_domain": "documents",
+        "min_complexity": 2,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "structured_output"
+        ]
+      }
+    },
+    {
+      "id": "doc-extract-2",
+      "prompt": "parse the invoice and summarize.",
+      "template_family": "doc-extract",
+      "expected": {
+        "primary_domain": "documents",
+        "min_complexity": 2,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extract-3",
+      "prompt": "summarize this document into bullet points.",
+      "template_family": "doc-extract",
+      "expected": {
+        "primary_domain": "documents",
+        "min_complexity": 2,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-extract-4",
+      "prompt": "parse contract clauses.",
+      "template_family": "doc-extract",
+      "expected": {
+        "primary_domain": "documents",
+        "min_complexity": 2,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mkt-extra-1",
+      "prompt": "Create an ad campaign for our new coffee.",
+      "template_family": "mkt-extra",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mkt-extra-2",
+      "prompt": "Create an ad campaign for a fitness app.",
+      "template_family": "mkt-extra",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mkt-extra-3",
+      "prompt": "Create an ad campaign for an eco-friendly bottle.",
+      "template_family": "mkt-extra",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mkt-extra-4",
+      "prompt": "Create an ad campaign for a meal delivery service.",
+      "template_family": "mkt-extra",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mkt-extra-5",
+      "prompt": "Create an ad campaign for a budgeting tool.",
+      "template_family": "mkt-extra",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "mkt-extra-6",
+      "prompt": "Create an ad campaign for our new coffee.",
+      "template_family": "mkt-extra",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mkt-extra-7",
+      "prompt": "Create an ad campaign for a fitness app.",
+      "template_family": "mkt-extra",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mkt-extra-8",
+      "prompt": "Create an ad campaign for an eco-friendly bottle.",
+      "template_family": "mkt-extra",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mkt-extra-9",
+      "prompt": "Create an ad campaign for a meal delivery service.",
+      "template_family": "mkt-extra",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mkt-extra-10",
+      "prompt": "Create an ad campaign for a budgeting tool.",
+      "template_family": "mkt-extra",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "mkt-extra-11",
+      "prompt": "Create an ad campaign for our new coffee.",
+      "template_family": "mkt-extra",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mkt-extra-12",
+      "prompt": "Create an ad campaign for a fitness app.",
+      "template_family": "mkt-extra",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mkt-extra-13",
+      "prompt": "Create an ad campaign for an eco-friendly bottle.",
+      "template_family": "mkt-extra",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mkt-extra-14",
+      "prompt": "Create an ad campaign for a meal delivery service.",
+      "template_family": "mkt-extra",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mkt-extra-15",
+      "prompt": "Create an ad campaign for a budgeting tool.",
+      "template_family": "mkt-extra",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "mkt-extra-16",
+      "prompt": "Create an ad campaign for our new coffee.",
+      "template_family": "mkt-extra",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mkt-extra-17",
+      "prompt": "Create an ad campaign for a fitness app.",
+      "template_family": "mkt-extra",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mkt-extra-18",
+      "prompt": "Create an ad campaign for an eco-friendly bottle.",
+      "template_family": "mkt-extra",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mkt-extra-19",
+      "prompt": "Create an ad campaign for a meal delivery service.",
+      "template_family": "mkt-extra",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mkt-extra-20",
+      "prompt": "Create an ad campaign for a budgeting tool.",
+      "template_family": "mkt-extra",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "mkt-extra-21",
+      "prompt": "Create an ad campaign for our new coffee.",
+      "template_family": "mkt-extra",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mkt-extra-22",
+      "prompt": "Create an ad campaign for a fitness app.",
+      "template_family": "mkt-extra",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mkt-extra-23",
+      "prompt": "Create an ad campaign for an eco-friendly bottle.",
+      "template_family": "mkt-extra",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mkt-extra-24",
+      "prompt": "Create an ad campaign for a meal delivery service.",
+      "template_family": "mkt-extra",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mkt-extra-25",
+      "prompt": "Create an ad campaign for a budgeting tool.",
+      "template_family": "mkt-extra",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "mkt-extra-26",
+      "prompt": "Create an ad campaign for our new coffee.",
+      "template_family": "mkt-extra",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mkt-extra-27",
+      "prompt": "Create an ad campaign for a fitness app.",
+      "template_family": "mkt-extra",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mkt-extra-28",
+      "prompt": "Create an ad campaign for an eco-friendly bottle.",
+      "template_family": "mkt-extra",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mkt-extra-29",
+      "prompt": "Create an ad campaign for a meal delivery service.",
+      "template_family": "mkt-extra",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mkt-extra-30",
+      "prompt": "Create an ad campaign for a budgeting tool.",
+      "template_family": "mkt-extra",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "mkt-extra-31",
+      "prompt": "Create an ad campaign for our new coffee.",
+      "template_family": "mkt-extra",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mkt-extra-32",
+      "prompt": "Create an ad campaign for a fitness app.",
+      "template_family": "mkt-extra",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mkt-extra-33",
+      "prompt": "Create an ad campaign for an eco-friendly bottle.",
+      "template_family": "mkt-extra",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mkt-extra-34",
+      "prompt": "Create an ad campaign for a meal delivery service.",
+      "template_family": "mkt-extra",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mkt-extra-35",
+      "prompt": "Create an ad campaign for a budgeting tool.",
+      "template_family": "mkt-extra",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "mkt-extra-36",
+      "prompt": "Create an ad campaign for our new coffee.",
+      "template_family": "mkt-extra",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mkt-extra-37",
+      "prompt": "Create an ad campaign for a fitness app.",
+      "template_family": "mkt-extra",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mkt-extra-38",
+      "prompt": "Create an ad campaign for an eco-friendly bottle.",
+      "template_family": "mkt-extra",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mkt-extra-39",
+      "prompt": "Create an ad campaign for a meal delivery service.",
+      "template_family": "mkt-extra",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mkt-extra-40",
+      "prompt": "Create an ad campaign for a budgeting tool.",
+      "template_family": "mkt-extra",
+      "expected": {
+        "primary_domain": "marketing",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "sw-func-1",
+      "prompt": "Write a Python function to sort a list of numbers.",
+      "template_family": "sw-func",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-func-2",
+      "prompt": "Write a Python function to compute the fibonacci sequence.",
+      "template_family": "sw-func",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-func-3",
+      "prompt": "Write a Python function to parse a JSON string into a dict.",
+      "template_family": "sw-func",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "structured_output"
+        ]
+      }
+    },
+    {
+      "id": "sw-func-4",
+      "prompt": "Write a Python function to reverse a linked list.",
+      "template_family": "sw-func",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-func-5",
+      "prompt": "Write a Python function to validate an email address.",
+      "template_family": "sw-func",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-func-6",
+      "prompt": "Write a Python function to merge two sorted arrays.",
+      "template_family": "sw-func",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-func-7",
+      "prompt": "Write a JavaScript function to sort a list of numbers.",
+      "template_family": "sw-func",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-func-8",
+      "prompt": "Write a JavaScript function to compute the fibonacci sequence.",
+      "template_family": "sw-func",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-func-9",
+      "prompt": "Write a JavaScript function to parse a JSON string into a dict.",
+      "template_family": "sw-func",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "structured_output"
+        ]
+      }
+    },
+    {
+      "id": "sw-func-10",
+      "prompt": "Write a JavaScript function to reverse a linked list.",
+      "template_family": "sw-func",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-func-11",
+      "prompt": "Write a JavaScript function to validate an email address.",
+      "template_family": "sw-func",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-func-12",
+      "prompt": "Write a JavaScript function to merge two sorted arrays.",
+      "template_family": "sw-func",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-func-13",
+      "prompt": "Write a TypeScript function to sort a list of numbers.",
+      "template_family": "sw-func",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-func-14",
+      "prompt": "Write a TypeScript function to compute the fibonacci sequence.",
+      "template_family": "sw-func",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-func-15",
+      "prompt": "Write a TypeScript function to parse a JSON string into a dict.",
+      "template_family": "sw-func",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "structured_output"
+        ]
+      }
+    },
+    {
+      "id": "sw-func-16",
+      "prompt": "Write a TypeScript function to reverse a linked list.",
+      "template_family": "sw-func",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-func-17",
+      "prompt": "Write a TypeScript function to validate an email address.",
+      "template_family": "sw-func",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-func-18",
+      "prompt": "Write a TypeScript function to merge two sorted arrays.",
+      "template_family": "sw-func",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-func-19",
+      "prompt": "Write a Java function to sort a list of numbers.",
+      "template_family": "sw-func",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-func-20",
+      "prompt": "Write a Java function to compute the fibonacci sequence.",
+      "template_family": "sw-func",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-func-21",
+      "prompt": "Write a Java function to parse a JSON string into a dict.",
+      "template_family": "sw-func",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "structured_output"
+        ]
+      }
+    },
+    {
+      "id": "sw-func-22",
+      "prompt": "Write a Java function to reverse a linked list.",
+      "template_family": "sw-func",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-func-23",
+      "prompt": "Write a Java function to validate an email address.",
+      "template_family": "sw-func",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-func-24",
+      "prompt": "Write a Java function to merge two sorted arrays.",
+      "template_family": "sw-func",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-func-25",
+      "prompt": "Write a Go function to sort a list of numbers.",
+      "template_family": "sw-func",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-func-26",
+      "prompt": "Write a Go function to compute the fibonacci sequence.",
+      "template_family": "sw-func",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-func-27",
+      "prompt": "Write a Go function to parse a JSON string into a dict.",
+      "template_family": "sw-func",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "structured_output"
+        ]
+      }
+    },
+    {
+      "id": "sw-func-28",
+      "prompt": "Write a Go function to reverse a linked list.",
+      "template_family": "sw-func",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-func-29",
+      "prompt": "Write a Go function to validate an email address.",
+      "template_family": "sw-func",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-func-30",
+      "prompt": "Write a Go function to merge two sorted arrays.",
+      "template_family": "sw-func",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-func-31",
+      "prompt": "Write a Rust function to sort a list of numbers.",
+      "template_family": "sw-func",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-func-32",
+      "prompt": "Write a Rust function to compute the fibonacci sequence.",
+      "template_family": "sw-func",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-func-33",
+      "prompt": "Write a Rust function to parse a JSON string into a dict.",
+      "template_family": "sw-func",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "structured_output"
+        ]
+      }
+    },
+    {
+      "id": "sw-func-34",
+      "prompt": "Write a Rust function to reverse a linked list.",
+      "template_family": "sw-func",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-func-35",
+      "prompt": "Write a Rust function to validate an email address.",
+      "template_family": "sw-func",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-func-36",
+      "prompt": "Write a Rust function to merge two sorted arrays.",
+      "template_family": "sw-func",
+      "expected": {
+        "primary_domain": "software",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "ambig-short-1",
+      "prompt": "Help.",
+      "template_family": "ambig-short",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-short-2",
+      "prompt": "Test.",
+      "template_family": "ambig-short",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-short-3",
+      "prompt": "Ok.",
+      "template_family": "ambig-short",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-short-4",
+      "prompt": "Thanks.",
+      "template_family": "ambig-short",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-short-5",
+      "prompt": "Yes.",
+      "template_family": "ambig-short",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-short-6",
+      "prompt": "No.",
+      "template_family": "ambig-short",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-vague-1",
+      "prompt": "Do something with this.",
+      "template_family": "ambig-vague",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-vague-2",
+      "prompt": "Handle it etc.",
+      "template_family": "ambig-vague",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-vague-3",
+      "prompt": "Take care of that.",
+      "template_family": "ambig-vague",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-vague-4",
+      "prompt": "Deal with this.",
+      "template_family": "ambig-vague",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-vague-5",
+      "prompt": "Look into it.",
+      "template_family": "ambig-vague",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-vague-6",
+      "prompt": "Improve it somehow.",
+      "template_family": "ambig-vague",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-vague-7",
+      "prompt": "Check this thing.",
+      "template_family": "ambig-vague",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "ambig-vague-8",
+      "prompt": "Work on that stuff.",
+      "template_family": "ambig-vague",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": true,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-create-1",
+      "prompt": "Draft a report summarizing the quarterly results.",
+      "template_family": "doc-create",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-create-2",
+      "prompt": "Draft a memo summarizing the quarterly results.",
+      "template_family": "doc-create",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-create-3",
+      "prompt": "Draft a contract summary summarizing the quarterly results.",
+      "template_family": "doc-create",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-create-4",
+      "prompt": "Draft a whitepaper summarizing the quarterly results.",
+      "template_family": "doc-create",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-create-5",
+      "prompt": "Draft an invoice summarizing the quarterly results.",
+      "template_family": "doc-create",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "doc-create-6",
+      "prompt": "Draft a transcript summarizing the quarterly results.",
+      "template_family": "doc-create",
+      "expected": {
+        "primary_domain": "documents",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "biz-strategy-1",
+      "prompt": "Develop a go-to-market for our enterprise product.",
+      "template_family": "biz-strategy",
+      "expected": {
+        "primary_domain": "business",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "biz-strategy-2",
+      "prompt": "Develop a pricing strategy for our enterprise product.",
+      "template_family": "biz-strategy",
+      "expected": {
+        "primary_domain": "business",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-strategy-3",
+      "prompt": "Develop a stakeholder alignment for our enterprise product.",
+      "template_family": "biz-strategy",
+      "expected": {
+        "primary_domain": "business",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "biz-strategy-4",
+      "prompt": "Develop a revenue model for our enterprise product.",
+      "template_family": "biz-strategy",
+      "expected": {
+        "primary_domain": "business",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "biz-strategy-5",
+      "prompt": "Develop a risk assessment for our enterprise product.",
+      "template_family": "biz-strategy",
+      "expected": {
+        "primary_domain": "business",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "biz-strategy-6",
+      "prompt": "Develop a competitive analysis for our enterprise product.",
+      "template_family": "biz-strategy",
+      "expected": {
+        "primary_domain": "business",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "conv-extra-1",
+      "prompt": "Hi, how are you?",
+      "template_family": "conv-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "conv-extra-2",
+      "prompt": "Hello!",
+      "template_family": "conv-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "conv-extra-3",
+      "prompt": "Good morning.",
+      "template_family": "conv-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "conv-extra-4",
+      "prompt": "Thanks for your help.",
+      "template_family": "conv-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "conv-extra-5",
+      "prompt": "What's up?",
+      "template_family": "conv-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "conv-extra-6",
+      "prompt": "Hey there.",
+      "template_family": "conv-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "conv-extra-7",
+      "prompt": "Good evening.",
+      "template_family": "conv-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "conv-extra-8",
+      "prompt": "How do you do?",
+      "template_family": "conv-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "conv-extra-9",
+      "prompt": "Hi, how are you?",
+      "template_family": "conv-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "conv-extra-10",
+      "prompt": "Hello!",
+      "template_family": "conv-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "conv-extra-11",
+      "prompt": "Good morning.",
+      "template_family": "conv-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "conv-extra-12",
+      "prompt": "Thanks for your help.",
+      "template_family": "conv-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "conv-extra-13",
+      "prompt": "What's up?",
+      "template_family": "conv-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "conv-extra-14",
+      "prompt": "Hey there.",
+      "template_family": "conv-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "conv-extra-15",
+      "prompt": "Good evening.",
+      "template_family": "conv-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "conv-extra-16",
+      "prompt": "How do you do?",
+      "template_family": "conv-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "conv-extra-17",
+      "prompt": "Hi, how are you?",
+      "template_family": "conv-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "conv-extra-18",
+      "prompt": "Hello!",
+      "template_family": "conv-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "conv-extra-19",
+      "prompt": "Good morning.",
+      "template_family": "conv-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "conv-extra-20",
+      "prompt": "Thanks for your help.",
+      "template_family": "conv-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "conv-extra-21",
+      "prompt": "What's up?",
+      "template_family": "conv-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "conv-extra-22",
+      "prompt": "Hey there.",
+      "template_family": "conv-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "conv-extra-23",
+      "prompt": "Good evening.",
+      "template_family": "conv-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "conv-extra-24",
+      "prompt": "How do you do?",
+      "template_family": "conv-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "conv-extra-25",
+      "prompt": "Hi, how are you?",
+      "template_family": "conv-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "conv-extra-26",
+      "prompt": "Hello!",
+      "template_family": "conv-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "conv-extra-27",
+      "prompt": "Good morning.",
+      "template_family": "conv-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "conv-extra-28",
+      "prompt": "Thanks for your help.",
+      "template_family": "conv-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "conv-extra-29",
+      "prompt": "What's up?",
+      "template_family": "conv-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "conv-extra-30",
+      "prompt": "Hey there.",
+      "template_family": "conv-extra",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "biz-extra-1",
+      "prompt": "Draft a business plan for a SaaS startup.",
+      "template_family": "biz-extra",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-extra-2",
+      "prompt": "Draft a business plan for a bakery.",
+      "template_family": "biz-extra",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-extra-3",
+      "prompt": "Draft a business plan for a fintech app.",
+      "template_family": "biz-extra",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-extra-4",
+      "prompt": "Draft a business plan for an e-commerce store.",
+      "template_family": "biz-extra",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-extra-5",
+      "prompt": "Draft a business plan for a healthcare clinic.",
+      "template_family": "biz-extra",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-extra-6",
+      "prompt": "Draft a business plan for an education platform.",
+      "template_family": "biz-extra",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-extra-7",
+      "prompt": "Draft a business plan for a SaaS startup.",
+      "template_family": "biz-extra",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-extra-8",
+      "prompt": "Draft a business plan for a bakery.",
+      "template_family": "biz-extra",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-extra-9",
+      "prompt": "Draft a business plan for a fintech app.",
+      "template_family": "biz-extra",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-extra-10",
+      "prompt": "Draft a business plan for an e-commerce store.",
+      "template_family": "biz-extra",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-extra-11",
+      "prompt": "Draft a business plan for a healthcare clinic.",
+      "template_family": "biz-extra",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-extra-12",
+      "prompt": "Draft a business plan for an education platform.",
+      "template_family": "biz-extra",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-extra-13",
+      "prompt": "Draft a business plan for a SaaS startup.",
+      "template_family": "biz-extra",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-extra-14",
+      "prompt": "Draft a business plan for a bakery.",
+      "template_family": "biz-extra",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-extra-15",
+      "prompt": "Draft a business plan for a fintech app.",
+      "template_family": "biz-extra",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-extra-16",
+      "prompt": "Draft a business plan for an e-commerce store.",
+      "template_family": "biz-extra",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-extra-17",
+      "prompt": "Draft a business plan for a healthcare clinic.",
+      "template_family": "biz-extra",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-extra-18",
+      "prompt": "Draft a business plan for an education platform.",
+      "template_family": "biz-extra",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-extra-19",
+      "prompt": "Draft a business plan for a SaaS startup.",
+      "template_family": "biz-extra",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-extra-20",
+      "prompt": "Draft a business plan for a bakery.",
+      "template_family": "biz-extra",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-extra-21",
+      "prompt": "Draft a business plan for a fintech app.",
+      "template_family": "biz-extra",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-extra-22",
+      "prompt": "Draft a business plan for an e-commerce store.",
+      "template_family": "biz-extra",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-extra-23",
+      "prompt": "Draft a business plan for a healthcare clinic.",
+      "template_family": "biz-extra",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-extra-24",
+      "prompt": "Draft a business plan for an education platform.",
+      "template_family": "biz-extra",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-extra-25",
+      "prompt": "Draft a business plan for a SaaS startup.",
+      "template_family": "biz-extra",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-extra-26",
+      "prompt": "Draft a business plan for a bakery.",
+      "template_family": "biz-extra",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-extra-27",
+      "prompt": "Draft a business plan for a fintech app.",
+      "template_family": "biz-extra",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-extra-28",
+      "prompt": "Draft a business plan for an e-commerce store.",
+      "template_family": "biz-extra",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-extra-29",
+      "prompt": "Draft a business plan for a healthcare clinic.",
+      "template_family": "biz-extra",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-extra-30",
+      "prompt": "Draft a business plan for an education platform.",
+      "template_family": "biz-extra",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-extra-31",
+      "prompt": "Draft a business plan for a SaaS startup.",
+      "template_family": "biz-extra",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-extra-32",
+      "prompt": "Draft a business plan for a bakery.",
+      "template_family": "biz-extra",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-extra-33",
+      "prompt": "Draft a business plan for a fintech app.",
+      "template_family": "biz-extra",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-extra-34",
+      "prompt": "Draft a business plan for an e-commerce store.",
+      "template_family": "biz-extra",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-extra-35",
+      "prompt": "Draft a business plan for a healthcare clinic.",
+      "template_family": "biz-extra",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-extra-36",
+      "prompt": "Draft a business plan for an education platform.",
+      "template_family": "biz-extra",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-extra-37",
+      "prompt": "Draft a business plan for a SaaS startup.",
+      "template_family": "biz-extra",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-extra-38",
+      "prompt": "Draft a business plan for a bakery.",
+      "template_family": "biz-extra",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-extra-39",
+      "prompt": "Draft a business plan for a fintech app.",
+      "template_family": "biz-extra",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "biz-extra-40",
+      "prompt": "Draft a business plan for an e-commerce store.",
+      "template_family": "biz-extra",
+      "expected": {
+        "primary_domain": "business",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-forecast-1",
+      "prompt": "forecast next quarter revenue.",
+      "template_family": "data-forecast",
+      "expected": {
+        "primary_domain": "data",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-forecast-2",
+      "prompt": "compute correlation between price and demand.",
+      "template_family": "data-forecast",
+      "expected": {
+        "primary_domain": "data",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "data-forecast-3",
+      "prompt": "build a dashboard of KPIs.",
+      "template_family": "data-forecast",
+      "expected": {
+        "primary_domain": "data",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "data-forecast-4",
+      "prompt": "run ETL pipeline on CSV data.",
+      "template_family": "data-forecast",
+      "expected": {
+        "primary_domain": "data",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "tools",
+          "structured_output"
+        ]
+      }
+    },
+    {
+      "id": "data-forecast-5",
+      "prompt": "cluster customers by behavior.",
+      "template_family": "data-forecast",
+      "expected": {
+        "primary_domain": "data",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "data-forecast-6",
+      "prompt": "detect anomalies in logs.",
+      "template_family": "data-forecast",
+      "expected": {
+        "primary_domain": "data",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "debug-extra-1",
+      "prompt": "Fix bug in module 0.",
+      "template_family": "debug-extra",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "debug-extra-2",
+      "prompt": "Fix bug in module 1.",
+      "template_family": "debug-extra",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "debug-extra-3",
+      "prompt": "Fix bug in module 2.",
+      "template_family": "debug-extra",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "debug-extra-4",
+      "prompt": "Fix bug in module 3.",
+      "template_family": "debug-extra",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "debug-extra-5",
+      "prompt": "Fix bug in module 4.",
+      "template_family": "debug-extra",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "debug-extra-6",
+      "prompt": "Fix bug in module 5.",
+      "template_family": "debug-extra",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "debug-extra-7",
+      "prompt": "Fix bug in module 6.",
+      "template_family": "debug-extra",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "debug-extra-8",
+      "prompt": "Fix bug in module 7.",
+      "template_family": "debug-extra",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "debug-extra-9",
+      "prompt": "Fix bug in module 8.",
+      "template_family": "debug-extra",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "debug-extra-10",
+      "prompt": "Fix bug in module 9.",
+      "template_family": "debug-extra",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "debug-extra-11",
+      "prompt": "Fix bug in module 10.",
+      "template_family": "debug-extra",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "debug-extra-12",
+      "prompt": "Fix bug in module 11.",
+      "template_family": "debug-extra",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "debug-extra-13",
+      "prompt": "Fix bug in module 12.",
+      "template_family": "debug-extra",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "debug-extra-14",
+      "prompt": "Fix bug in module 13.",
+      "template_family": "debug-extra",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "debug-extra-15",
+      "prompt": "Fix bug in module 14.",
+      "template_family": "debug-extra",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "debug-extra-16",
+      "prompt": "Fix bug in module 15.",
+      "template_family": "debug-extra",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "debug-extra-17",
+      "prompt": "Fix bug in module 16.",
+      "template_family": "debug-extra",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "debug-extra-18",
+      "prompt": "Fix bug in module 17.",
+      "template_family": "debug-extra",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "debug-extra-19",
+      "prompt": "Fix bug in module 18.",
+      "template_family": "debug-extra",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "debug-extra-20",
+      "prompt": "Fix bug in module 19.",
+      "template_family": "debug-extra",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "debug-extra-21",
+      "prompt": "Fix bug in module 20.",
+      "template_family": "debug-extra",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "debug-extra-22",
+      "prompt": "Fix bug in module 21.",
+      "template_family": "debug-extra",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "debug-extra-23",
+      "prompt": "Fix bug in module 22.",
+      "template_family": "debug-extra",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "debug-extra-24",
+      "prompt": "Fix bug in module 23.",
+      "template_family": "debug-extra",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "debug-extra-25",
+      "prompt": "Fix bug in module 24.",
+      "template_family": "debug-extra",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "debug-extra-26",
+      "prompt": "Fix bug in module 25.",
+      "template_family": "debug-extra",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "debug-extra-27",
+      "prompt": "Fix bug in module 26.",
+      "template_family": "debug-extra",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "debug-extra-28",
+      "prompt": "Fix bug in module 27.",
+      "template_family": "debug-extra",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "debug-extra-29",
+      "prompt": "Fix bug in module 28.",
+      "template_family": "debug-extra",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "debug-extra-30",
+      "prompt": "Fix bug in module 29.",
+      "template_family": "debug-extra",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "data-extra-1",
+      "prompt": "Please analyze the sales data and report trends.",
+      "template_family": "data-extra",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-extra-2",
+      "prompt": "Please analyze the customer churn data and report trends.",
+      "template_family": "data-extra",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-extra-3",
+      "prompt": "Please analyze the website traffic data and report trends.",
+      "template_family": "data-extra",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-extra-4",
+      "prompt": "Please analyze the inventory data and report trends.",
+      "template_family": "data-extra",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-extra-5",
+      "prompt": "Please analyze the revenue data and report trends.",
+      "template_family": "data-extra",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-extra-6",
+      "prompt": "Please analyze the signups data and report trends.",
+      "template_family": "data-extra",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-extra-7",
+      "prompt": "Please analyze the sales data and report trends.",
+      "template_family": "data-extra",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-extra-8",
+      "prompt": "Please analyze the customer churn data and report trends.",
+      "template_family": "data-extra",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-extra-9",
+      "prompt": "Please analyze the website traffic data and report trends.",
+      "template_family": "data-extra",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-extra-10",
+      "prompt": "Please analyze the inventory data and report trends.",
+      "template_family": "data-extra",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-extra-11",
+      "prompt": "Please analyze the revenue data and report trends.",
+      "template_family": "data-extra",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-extra-12",
+      "prompt": "Please analyze the signups data and report trends.",
+      "template_family": "data-extra",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-extra-13",
+      "prompt": "Please analyze the sales data and report trends.",
+      "template_family": "data-extra",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-extra-14",
+      "prompt": "Please analyze the customer churn data and report trends.",
+      "template_family": "data-extra",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-extra-15",
+      "prompt": "Please analyze the website traffic data and report trends.",
+      "template_family": "data-extra",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-extra-16",
+      "prompt": "Please analyze the inventory data and report trends.",
+      "template_family": "data-extra",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-extra-17",
+      "prompt": "Please analyze the revenue data and report trends.",
+      "template_family": "data-extra",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-extra-18",
+      "prompt": "Please analyze the signups data and report trends.",
+      "template_family": "data-extra",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-extra-19",
+      "prompt": "Please analyze the sales data and report trends.",
+      "template_family": "data-extra",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-extra-20",
+      "prompt": "Please analyze the customer churn data and report trends.",
+      "template_family": "data-extra",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-extra-21",
+      "prompt": "Please analyze the website traffic data and report trends.",
+      "template_family": "data-extra",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-extra-22",
+      "prompt": "Please analyze the inventory data and report trends.",
+      "template_family": "data-extra",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-extra-23",
+      "prompt": "Please analyze the revenue data and report trends.",
+      "template_family": "data-extra",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-extra-24",
+      "prompt": "Please analyze the signups data and report trends.",
+      "template_family": "data-extra",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-extra-25",
+      "prompt": "Please analyze the sales data and report trends.",
+      "template_family": "data-extra",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-extra-26",
+      "prompt": "Please analyze the customer churn data and report trends.",
+      "template_family": "data-extra",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-extra-27",
+      "prompt": "Please analyze the website traffic data and report trends.",
+      "template_family": "data-extra",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-extra-28",
+      "prompt": "Please analyze the inventory data and report trends.",
+      "template_family": "data-extra",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-extra-29",
+      "prompt": "Please analyze the revenue data and report trends.",
+      "template_family": "data-extra",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-extra-30",
+      "prompt": "Please analyze the signups data and report trends.",
+      "template_family": "data-extra",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-extra-31",
+      "prompt": "Please analyze the sales data and report trends.",
+      "template_family": "data-extra",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-extra-32",
+      "prompt": "Please analyze the customer churn data and report trends.",
+      "template_family": "data-extra",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-extra-33",
+      "prompt": "Please analyze the website traffic data and report trends.",
+      "template_family": "data-extra",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-extra-34",
+      "prompt": "Please analyze the inventory data and report trends.",
+      "template_family": "data-extra",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-extra-35",
+      "prompt": "Please analyze the revenue data and report trends.",
+      "template_family": "data-extra",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-extra-36",
+      "prompt": "Please analyze the signups data and report trends.",
+      "template_family": "data-extra",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-extra-37",
+      "prompt": "Please analyze the sales data and report trends.",
+      "template_family": "data-extra",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-extra-38",
+      "prompt": "Please analyze the customer churn data and report trends.",
+      "template_family": "data-extra",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-extra-39",
+      "prompt": "Please analyze the website traffic data and report trends.",
+      "template_family": "data-extra",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "data-extra-40",
+      "prompt": "Please analyze the inventory data and report trends.",
+      "template_family": "data-extra",
+      "expected": {
+        "primary_domain": "data",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "sw-app-1",
+      "prompt": "Build a todo app with authentication support in Python.",
+      "template_family": "sw-app",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-app-2",
+      "prompt": "Build a todo app with logging support in Python.",
+      "template_family": "sw-app",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-app-3",
+      "prompt": "Build a todo app with caching support in Python.",
+      "template_family": "sw-app",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-app-4",
+      "prompt": "Build a todo app with rate limiting support in Python.",
+      "template_family": "sw-app",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-app-5",
+      "prompt": "Build a todo app with pagination support in Python.",
+      "template_family": "sw-app",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-app-6",
+      "prompt": "Build a chat bot with authentication support in Python.",
+      "template_family": "sw-app",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-app-7",
+      "prompt": "Build a chat bot with logging support in Python.",
+      "template_family": "sw-app",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-app-8",
+      "prompt": "Build a chat bot with caching support in Python.",
+      "template_family": "sw-app",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-app-9",
+      "prompt": "Build a chat bot with rate limiting support in Python.",
+      "template_family": "sw-app",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-app-10",
+      "prompt": "Build a chat bot with pagination support in Python.",
+      "template_family": "sw-app",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-app-11",
+      "prompt": "Build a REST service with authentication support in Python.",
+      "template_family": "sw-app",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-app-12",
+      "prompt": "Build a REST service with logging support in Python.",
+      "template_family": "sw-app",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-app-13",
+      "prompt": "Build a REST service with caching support in Python.",
+      "template_family": "sw-app",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-app-14",
+      "prompt": "Build a REST service with rate limiting support in Python.",
+      "template_family": "sw-app",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-app-15",
+      "prompt": "Build a REST service with pagination support in Python.",
+      "template_family": "sw-app",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-app-16",
+      "prompt": "Build a web dashboard with authentication support in Python.",
+      "template_family": "sw-app",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "sw-app-17",
+      "prompt": "Build a web dashboard with logging support in Python.",
+      "template_family": "sw-app",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "sw-app-18",
+      "prompt": "Build a web dashboard with caching support in Python.",
+      "template_family": "sw-app",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "sw-app-19",
+      "prompt": "Build a web dashboard with rate limiting support in Python.",
+      "template_family": "sw-app",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "sw-app-20",
+      "prompt": "Build a web dashboard with pagination support in Python.",
+      "template_family": "sw-app",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "sw-app-21",
+      "prompt": "Build a CLI tool with authentication support in Python.",
+      "template_family": "sw-app",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "sw-app-22",
+      "prompt": "Build a CLI tool with logging support in Python.",
+      "template_family": "sw-app",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "sw-app-23",
+      "prompt": "Build a CLI tool with caching support in Python.",
+      "template_family": "sw-app",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "sw-app-24",
+      "prompt": "Build a CLI tool with rate limiting support in Python.",
+      "template_family": "sw-app",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "sw-app-25",
+      "prompt": "Build a CLI tool with pagination support in Python.",
+      "template_family": "sw-app",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "conv-simple-1",
+      "prompt": "Hi, how are you?",
+      "template_family": "conv-simple",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "conv-simple-2",
+      "prompt": "Hello!",
+      "template_family": "conv-simple",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "conv-simple-3",
+      "prompt": "Good morning.",
+      "template_family": "conv-simple",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "conv-simple-4",
+      "prompt": "Thanks for your help.",
+      "template_family": "conv-simple",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "conv-simple-5",
+      "prompt": "What's up?",
+      "template_family": "conv-simple",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "conv-simple-6",
+      "prompt": "Hey there.",
+      "template_family": "conv-simple",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "conv-simple-7",
+      "prompt": "Good evening.",
+      "template_family": "conv-simple",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "conv-simple-8",
+      "prompt": "How do you do?",
+      "template_family": "conv-simple",
+      "expected": {
+        "primary_domain": "general",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-style-1",
+      "prompt": "Compose a poem about adventure and courage.",
+      "template_family": "creative-style",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "creative-style-2",
+      "prompt": "Compose a slogan about adventure and courage.",
+      "template_family": "creative-style",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "creative-style-3",
+      "prompt": "Compose a tagline about adventure and courage.",
+      "template_family": "creative-style",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "creative-style-4",
+      "prompt": "Compose a fairy tale about adventure and courage.",
+      "template_family": "creative-style",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "creative-style-5",
+      "prompt": "Compose a haiku about adventure and courage.",
+      "template_family": "creative-style",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "creative-style-6",
+      "prompt": "Compose a limerick about adventure and courage.",
+      "template_family": "creative-style",
+      "expected": {
+        "primary_domain": "creative",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "res-recent-1",
+      "prompt": "Research recent developments in AI agents and summarize findings with sources.",
+      "template_family": "res-recent",
+      "expected": {
+        "primary_domain": "research",
+        "min_complexity": 3,
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "res-recent-2",
+      "prompt": "Research recent developments in CRISPR and summarize findings with sources.",
+      "template_family": "res-recent",
+      "expected": {
+        "primary_domain": "research",
+        "min_complexity": 3,
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "res-recent-3",
+      "prompt": "Research recent developments in fusion energy and summarize findings with sources.",
+      "template_family": "res-recent",
+      "expected": {
+        "primary_domain": "research",
+        "min_complexity": 3,
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "res-recent-4",
+      "prompt": "Research recent developments in quantum computing and summarize findings with sources.",
+      "template_family": "res-recent",
+      "expected": {
+        "primary_domain": "research",
+        "min_complexity": 3,
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "res-recent-5",
+      "prompt": "Research recent developments in large language models and summarize findings with sources.",
+      "template_family": "res-recent",
+      "expected": {
+        "primary_domain": "research",
+        "min_complexity": 3,
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "res-recent-6",
+      "prompt": "Research recent developments in renewable energy and summarize findings with sources.",
+      "template_family": "res-recent",
+      "expected": {
+        "primary_domain": "research",
+        "min_complexity": 3,
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mm-extra-1",
+      "prompt": "describe this image.",
+      "template_family": "mm-extra",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "mm-extra-2",
+      "prompt": "generate alt text for the photo.",
+      "template_family": "mm-extra",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision"
+        ]
+      }
+    },
+    {
+      "id": "mm-extra-3",
+      "prompt": "OCR the attached image.",
+      "template_family": "mm-extra",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision"
+        ]
+      }
+    },
+    {
+      "id": "mm-extra-4",
+      "prompt": "transcribe the audio podcast.",
+      "template_family": "mm-extra",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mm-extra-5",
+      "prompt": "describe the diagram and chart.",
+      "template_family": "mm-extra",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "mm-extra-6",
+      "prompt": "render the screenshot.",
+      "template_family": "mm-extra",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision"
+        ]
+      }
+    },
+    {
+      "id": "mm-extra-7",
+      "prompt": "depict the picture.",
+      "template_family": "mm-extra",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision"
+        ]
+      }
+    },
+    {
+      "id": "mm-extra-8",
+      "prompt": "attached image file.",
+      "template_family": "mm-extra",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "mm-extra-9",
+      "prompt": "describe this image.",
+      "template_family": "mm-extra",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "mm-extra-10",
+      "prompt": "generate alt text for the photo.",
+      "template_family": "mm-extra",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision"
+        ]
+      }
+    },
+    {
+      "id": "mm-extra-11",
+      "prompt": "OCR the attached image.",
+      "template_family": "mm-extra",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision"
+        ]
+      }
+    },
+    {
+      "id": "mm-extra-12",
+      "prompt": "transcribe the audio podcast.",
+      "template_family": "mm-extra",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mm-extra-13",
+      "prompt": "describe the diagram and chart.",
+      "template_family": "mm-extra",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "mm-extra-14",
+      "prompt": "render the screenshot.",
+      "template_family": "mm-extra",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision"
+        ]
+      }
+    },
+    {
+      "id": "mm-extra-15",
+      "prompt": "depict the picture.",
+      "template_family": "mm-extra",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision"
+        ]
+      }
+    },
+    {
+      "id": "mm-extra-16",
+      "prompt": "attached image file.",
+      "template_family": "mm-extra",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "mm-extra-17",
+      "prompt": "describe this image.",
+      "template_family": "mm-extra",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "mm-extra-18",
+      "prompt": "generate alt text for the photo.",
+      "template_family": "mm-extra",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision"
+        ]
+      }
+    },
+    {
+      "id": "mm-extra-19",
+      "prompt": "OCR the attached image.",
+      "template_family": "mm-extra",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision"
+        ]
+      }
+    },
+    {
+      "id": "mm-extra-20",
+      "prompt": "transcribe the audio podcast.",
+      "template_family": "mm-extra",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mm-extra-21",
+      "prompt": "describe the diagram and chart.",
+      "template_family": "mm-extra",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "mm-extra-22",
+      "prompt": "render the screenshot.",
+      "template_family": "mm-extra",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision"
+        ]
+      }
+    },
+    {
+      "id": "mm-extra-23",
+      "prompt": "depict the picture.",
+      "template_family": "mm-extra",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision"
+        ]
+      }
+    },
+    {
+      "id": "mm-extra-24",
+      "prompt": "attached image file.",
+      "template_family": "mm-extra",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "mm-extra-25",
+      "prompt": "describe this image.",
+      "template_family": "mm-extra",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "mm-extra-26",
+      "prompt": "generate alt text for the photo.",
+      "template_family": "mm-extra",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision"
+        ]
+      }
+    },
+    {
+      "id": "mm-extra-27",
+      "prompt": "OCR the attached image.",
+      "template_family": "mm-extra",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision"
+        ]
+      }
+    },
+    {
+      "id": "mm-extra-28",
+      "prompt": "transcribe the audio podcast.",
+      "template_family": "mm-extra",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mm-extra-29",
+      "prompt": "describe the diagram and chart.",
+      "template_family": "mm-extra",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "mm-extra-30",
+      "prompt": "render the screenshot.",
+      "template_family": "mm-extra",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision"
+        ]
+      }
+    },
+    {
+      "id": "mm-extra-31",
+      "prompt": "depict the picture.",
+      "template_family": "mm-extra",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision"
+        ]
+      }
+    },
+    {
+      "id": "mm-extra-32",
+      "prompt": "attached image file.",
+      "template_family": "mm-extra",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "mm-extra-33",
+      "prompt": "describe this image.",
+      "template_family": "mm-extra",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "mm-extra-34",
+      "prompt": "generate alt text for the photo.",
+      "template_family": "mm-extra",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision"
+        ]
+      }
+    },
+    {
+      "id": "mm-extra-35",
+      "prompt": "OCR the attached image.",
+      "template_family": "mm-extra",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision"
+        ]
+      }
+    },
+    {
+      "id": "mm-extra-36",
+      "prompt": "transcribe the audio podcast.",
+      "template_family": "mm-extra",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "mm-extra-37",
+      "prompt": "describe the diagram and chart.",
+      "template_family": "mm-extra",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "mm-extra-38",
+      "prompt": "render the screenshot.",
+      "template_family": "mm-extra",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision"
+        ]
+      }
+    },
+    {
+      "id": "mm-extra-39",
+      "prompt": "depict the picture.",
+      "template_family": "mm-extra",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision"
+        ]
+      }
+    },
+    {
+      "id": "mm-extra-40",
+      "prompt": "attached image file.",
+      "template_family": "mm-extra",
+      "expected": {
+        "primary_domain": "media",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "vision",
+          "tools"
+        ]
+      }
+    },
+    {
+      "id": "mkt-growth-1",
+      "prompt": "Plan a strategy to grow followers for our brand on social media.",
+      "template_family": "mkt-growth",
+      "expected": {
+        "primary_domain": "marketing",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "mkt-growth-2",
+      "prompt": "Plan a strategy to increase conversions for our brand on social media.",
+      "template_family": "mkt-growth",
+      "expected": {
+        "primary_domain": "marketing",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "mkt-growth-3",
+      "prompt": "Plan a strategy to boost engagement for our brand on social media.",
+      "template_family": "mkt-growth",
+      "expected": {
+        "primary_domain": "marketing",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "mkt-growth-4",
+      "prompt": "Plan a strategy to launch a product for our brand on social media.",
+      "template_family": "mkt-growth",
+      "expected": {
+        "primary_domain": "marketing",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "mkt-growth-5",
+      "prompt": "Plan a strategy to improve retention for our brand on social media.",
+      "template_family": "mkt-growth",
+      "expected": {
+        "primary_domain": "marketing",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "mkt-growth-6",
+      "prompt": "Plan a strategy to reduce churn for our brand on social media.",
+      "template_family": "mkt-growth",
+      "expected": {
+        "primary_domain": "marketing",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "complex-stage-1",
+      "prompt": "Design and implement a full-stack app with tests, then deploy and document it.",
+      "template_family": "complex-stage",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "complex-stage-2",
+      "prompt": "Analyze the dataset, build a model, evaluate it, and write a report with charts.",
+      "template_family": "complex-stage",
+      "expected": {
+        "primary_domain": "data",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "complex-stage-3",
+      "prompt": "Research competitors, draft a business plan, and create a marketing campaign.",
+      "template_family": "complex-stage",
+      "expected": {
+        "primary_domain": "data",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "complex-stage-4",
+      "prompt": "Plan, implement, test, and deploy a microservice with monitoring and docs.",
+      "template_family": "complex-stage",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-refactor-1",
+      "prompt": "Refactor this Python module to improve readability and add unit tests.",
+      "template_family": "sw-refactor",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-refactor-2",
+      "prompt": "Refactor this Python module to improve performance and add unit tests.",
+      "template_family": "sw-refactor",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-refactor-3",
+      "prompt": "Refactor this Python module to improve testability and add unit tests.",
+      "template_family": "sw-refactor",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "sw-refactor-4",
+      "prompt": "Refactor this Python module to improve maintainability and add unit tests.",
+      "template_family": "sw-refactor",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "multi-disc-1",
+      "prompt": "Implement Python code to analyze the sales dataset and generate a report.",
+      "template_family": "multi-disc",
+      "expected": {
+        "primary_domain": "multi",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "multi-disc-2",
+      "prompt": "Develop a Python script to analyze the dataset and create a visualization dashboard.",
+      "template_family": "multi-disc",
+      "expected": {
+        "primary_domain": "multi",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "multi-disc-3",
+      "prompt": "Write Python code to analyze sales data and produce a report with charts.",
+      "template_family": "multi-disc",
+      "expected": {
+        "primary_domain": "multi",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "multi-disc-4",
+      "prompt": "Implement Python code to process images and analyze the resulting data.",
+      "template_family": "multi-disc",
+      "expected": {
+        "primary_domain": "multi",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code",
+          "vision"
+        ]
+      }
+    },
+    {
+      "id": "dbg-broken-1",
+      "prompt": "This script doesn't work; debug and fix the bug.",
+      "template_family": "dbg-broken",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "dbg-broken-2",
+      "prompt": "This script crashes on startup; debug and fix the bug.",
+      "template_family": "dbg-broken",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "dbg-broken-3",
+      "prompt": "This script returns wrong result; debug and fix the bug.",
+      "template_family": "dbg-broken",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "dbg-broken-4",
+      "prompt": "This script throws an exception; debug and fix the bug.",
+      "template_family": "dbg-broken",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "dbg-broken-5",
+      "prompt": "This script hangs indefinitely; debug and fix the bug.",
+      "template_family": "dbg-broken",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "dbg-broken-6",
+      "prompt": "This script leaks memory; debug and fix the bug.",
+      "template_family": "dbg-broken",
+      "expected": {
+        "primary_domain": "debugging",
+        "requires_validation": true,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "complex-extra-1",
+      "prompt": "Design and implement a full-stack app with tests, then deploy and document it.",
+      "template_family": "complex-extra",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "complex-extra-2",
+      "prompt": "Analyze the dataset, build a model, evaluate it, and write a report with charts.",
+      "template_family": "complex-extra",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "complex-extra-3",
+      "prompt": "Research competitors, draft a business plan, and create a marketing campaign.",
+      "template_family": "complex-extra",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "complex-extra-4",
+      "prompt": "Plan, implement, test, and deploy a microservice with monitoring and docs.",
+      "template_family": "complex-extra",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "complex-extra-5",
+      "prompt": "Design and implement a full-stack app with tests, then deploy and document it.",
+      "template_family": "complex-extra",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "complex-extra-6",
+      "prompt": "Analyze the dataset, build a model, evaluate it, and write a report with charts.",
+      "template_family": "complex-extra",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "complex-extra-7",
+      "prompt": "Research competitors, draft a business plan, and create a marketing campaign.",
+      "template_family": "complex-extra",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "complex-extra-8",
+      "prompt": "Plan, implement, test, and deploy a microservice with monitoring and docs.",
+      "template_family": "complex-extra",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "complex-extra-9",
+      "prompt": "Design and implement a full-stack app with tests, then deploy and document it.",
+      "template_family": "complex-extra",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "complex-extra-10",
+      "prompt": "Analyze the dataset, build a model, evaluate it, and write a report with charts.",
+      "template_family": "complex-extra",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "complex-extra-11",
+      "prompt": "Research competitors, draft a business plan, and create a marketing campaign.",
+      "template_family": "complex-extra",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "complex-extra-12",
+      "prompt": "Plan, implement, test, and deploy a microservice with monitoring and docs.",
+      "template_family": "complex-extra",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "complex-extra-13",
+      "prompt": "Design and implement a full-stack app with tests, then deploy and document it.",
+      "template_family": "complex-extra",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "complex-extra-14",
+      "prompt": "Analyze the dataset, build a model, evaluate it, and write a report with charts.",
+      "template_family": "complex-extra",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "complex-extra-15",
+      "prompt": "Research competitors, draft a business plan, and create a marketing campaign.",
+      "template_family": "complex-extra",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "complex-extra-16",
+      "prompt": "Plan, implement, test, and deploy a microservice with monitoring and docs.",
+      "template_family": "complex-extra",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "complex-extra-17",
+      "prompt": "Design and implement a full-stack app with tests, then deploy and document it.",
+      "template_family": "complex-extra",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "complex-extra-18",
+      "prompt": "Analyze the dataset, build a model, evaluate it, and write a report with charts.",
+      "template_family": "complex-extra",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "complex-extra-19",
+      "prompt": "Research competitors, draft a business plan, and create a marketing campaign.",
+      "template_family": "complex-extra",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "complex-extra-20",
+      "prompt": "Plan, implement, test, and deploy a microservice with monitoring and docs.",
+      "template_family": "complex-extra",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "complex-extra-21",
+      "prompt": "Design and implement a full-stack app with tests, then deploy and document it.",
+      "template_family": "complex-extra",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "complex-extra-22",
+      "prompt": "Analyze the dataset, build a model, evaluate it, and write a report with charts.",
+      "template_family": "complex-extra",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "complex-extra-23",
+      "prompt": "Research competitors, draft a business plan, and create a marketing campaign.",
+      "template_family": "complex-extra",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "complex-extra-24",
+      "prompt": "Plan, implement, test, and deploy a microservice with monitoring and docs.",
+      "template_family": "complex-extra",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "complex-extra-25",
+      "prompt": "Design and implement a full-stack app with tests, then deploy and document it.",
+      "template_family": "complex-extra",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "complex-extra-26",
+      "prompt": "Analyze the dataset, build a model, evaluate it, and write a report with charts.",
+      "template_family": "complex-extra",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "complex-extra-27",
+      "prompt": "Research competitors, draft a business plan, and create a marketing campaign.",
+      "template_family": "complex-extra",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "complex-extra-28",
+      "prompt": "Plan, implement, test, and deploy a microservice with monitoring and docs.",
+      "template_family": "complex-extra",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "complex-extra-29",
+      "prompt": "Design and implement a full-stack app with tests, then deploy and document it.",
+      "template_family": "complex-extra",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "code"
+        ]
+      }
+    },
+    {
+      "id": "complex-extra-30",
+      "prompt": "Analyze the dataset, build a model, evaluate it, and write a report with charts.",
+      "template_family": "complex-extra",
+      "expected": {
+        "primary_domain": "software",
+        "min_complexity": 4,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning",
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "math-adv-1",
+      "prompt": "Solve the derivative of x^2.",
+      "template_family": "math-adv",
+      "expected": {
+        "primary_domain": "math",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-adv-2",
+      "prompt": "Solve the integral of sin(x).",
+      "template_family": "math-adv",
+      "expected": {
+        "primary_domain": "math",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-adv-3",
+      "prompt": "Solve the eigenvalues of a 2x2 matrix.",
+      "template_family": "math-adv",
+      "expected": {
+        "primary_domain": "math",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-adv-4",
+      "prompt": "Solve the probability of two dice summing to 7.",
+      "template_family": "math-adv",
+      "expected": {
+        "primary_domain": "math",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "reasoning"
+        ]
+      }
+    },
+    {
+      "id": "math-adv-5",
+      "prompt": "Solve the linear regression slope.",
+      "template_family": "math-adv",
+      "expected": {
+        "primary_domain": "math",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "math-adv-6",
+      "prompt": "Solve the standard deviation.",
+      "template_family": "math-adv",
+      "expected": {
+        "primary_domain": "math",
+        "min_complexity": 3,
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": []
+      }
+    },
+    {
+      "id": "res-what-1",
+      "prompt": "What is research on photosynthesis with sources and citations? Explain it simply.",
+      "template_family": "res-what",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "res-what-2",
+      "prompt": "What is research on quantum entanglement with sources and citations? Explain it simply.",
+      "template_family": "res-what",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "res-what-3",
+      "prompt": "What is research on the French Revolution with sources and citations? Explain it simply.",
+      "template_family": "res-what",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "res-what-4",
+      "prompt": "What is research on black holes with sources and citations? Explain it simply.",
+      "template_family": "res-what",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "res-what-5",
+      "prompt": "What is research on machine learning with sources and citations? Explain it simply.",
+      "template_family": "res-what",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    },
+    {
+      "id": "res-what-6",
+      "prompt": "What is research on climate change with sources and citations? Explain it simply.",
+      "template_family": "res-what",
+      "expected": {
+        "primary_domain": "research",
+        "multilingual": false,
+        "ambiguity_expected": false,
+        "expected_capabilities": [
+          "analysis"
+        ]
+      }
+    }
+  ]
+}

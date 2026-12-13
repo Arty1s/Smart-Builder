@@ -391,6 +391,15 @@ export default function ModelIntelligence() {
         {rankings.length === 0 ? (
           <EmptyState title="No rankings" description="No data yet" />
         ) : (
+          <>
+          {rankings[0]?.router_note ? (
+            <p className="text-sm text-[var(--muted)] mb-2">{rankings[0].router_note}</p>
+          ) : rankings[0]?.router_pick_model_id ? (
+            <p className="text-sm text-[var(--muted)] mb-2">
+              “Router pick” marks what production dispatch would select; row
+              order is the ranking simulation.
+            </p>
+          ) : null}
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-[var(--muted)] border-b border-[var(--border)]">
@@ -404,7 +413,18 @@ export default function ModelIntelligence() {
             <tbody>
               {rankings.map((r, i) => (
                 <tr key={i} className="border-b border-[var(--border)]">
-                  <td className="py-2">{r.name ?? r.model_id}</td>
+                  <td className="py-2">
+                    {r.name ?? r.model_id}
+                    {r.is_router_pick ? (
+                      <span className="ml-2 rounded bg-[var(--accent)] px-1.5 py-0.5 text-[11px] font-medium text-white">
+                        ROUTER PICK
+                      </span>
+                    ) : r.is_ranking_pick ? (
+                      <span className="ml-2 rounded border border-[var(--border)] px-1.5 py-0.5 text-[11px] text-[var(--muted)]">
+                        SIMULATION #1
+                      </span>
+                    ) : null}
+                  </td>
                   <td className="py-2">{fmtNum(r.score)}</td>
                   <td className="py-2">{fmtNum(r.confidence)}</td>
                   <td className="py-2">{r.expected_cost === null ? "—" : fmtNum(r.expected_cost)}</td>
@@ -413,6 +433,7 @@ export default function ModelIntelligence() {
               ))}
             </tbody>
           </table>
+          </>
         )}
       </Card>
 

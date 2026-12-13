@@ -16,7 +16,9 @@ pytestmark = pytest.mark.mock
 
 
 @pytest.fixture(autouse=True)
-def _clean_limiters():
+def _clean_limiters(monkeypatch):
+    # V4-012: dev_token exposure now requires the explicit opt-in flag.
+    monkeypatch.setenv("DEV_EXPOSE_TOKENS", "true")
     reset_rate_limits()
     yield
     reset_rate_limits()

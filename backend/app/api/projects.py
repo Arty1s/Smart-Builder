@@ -5,10 +5,12 @@ import importlib.util
 import os
 import json
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from pydantic import BaseModel
 from fastapi.responses import Response
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api._tenant import (
@@ -21,6 +23,9 @@ from app.api._tenant import (
 )
 from app.core.deps import get_current_user, get_db
 from app.models import Artifact, Execution, Project, Workspace
+from app.services import project_files as pf
+from app.services.audit import log_event
+from app.services.storage import get_storage
 from app.schemas.project import (
     ProjectCreate,
     ProjectRead,
@@ -365,3 +370,323 @@ def delete_workspace(project_id: int, workspace_id: int, user=Depends(get_curren
     db.delete(ws)
     db.commit()
     return None
+
+
+class _ProjectFileUpdate(BaseModel):
+    name: str | None = None
+    folder: str | None = None
+
+
+def _project_file_row(db, project, file_id):
+    pf.ensure_table(db)
+    row = db.execute(
+        select(pf.project_files).where(
+            pf.project_files.c.id == file_id,
+            pf.project_files.c.project_id == project.id,
+        )
+    ).first()
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
+    mapping = row._mapping
+    if project.organization_id is not None and mapping.get("organization_id") not in (None, project.organization_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
+    return row
+
+
+@router.post("/{project_id}/files", status_code=status.HTTP_201_CREATED)
+async def upload_project_file(
+    project_id: int,
+    file: UploadFile = File(...),
+    folder: str | None = Form(default=None),
+    user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    project = get_project(db, project_id, user)
+    pf.ensure_table(db)
+
+    max_bytes = int(os.getenv("PROJECT_FILE_MAX_BYTES", str(10 * 1024 * 1024)))
+    # V4-010: stream with a running counter and abort at the cap instead of
+    # buffering the entire upload before checking size.
+    _buf = bytearray()
+    while True:
+        _chunk = await file.read(1024 * 1024)
+        if not _chunk:
+            break
+        _buf.extend(_chunk)
+        if len(_buf) > max_bytes:
+            raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="file too large")
+    data = bytes(_buf)
+
+    filename = file.filename or "file"
+    # traversal validation
+    try:
+        safe_folder = pf.sanitize_folder(folder)
+    except ValueError:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="invalid folder")
+    try:
+        pf.validate_name(filename)
+    except ValueError:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="invalid name")
+
+    ext = (filename.rsplit(".", 1)[-1].lower() if "." in filename else "")
+    # V4-003: the extension allowlist is enforced independently of the
+    # client-declared content-type (bad.exe + text/plain must not pass).
+    # Extensionless uploads still require an exact text-like MIME type.
+    if ext:
+        if ext not in pf.ALLOWED_EXTENSIONS:
+            raise HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail="unsupported file type")
+    elif not pf.is_text_like(file.content_type or "", ext):
+        raise HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail="unsupported file type")
+    # V4-004: never persist a raw client content-type for later serving.
+    content_type = pf.sanitize_content_type(file.content_type or "application/octet-stream")
+
+    org_id = project.organization_id
+    if org_id is None:
+        org_id = primary_org_id(db, user)
+
+    storage_key = pf.build_storage_key(org_id, project.id, safe_folder, filename)
+    try:
+        get_storage().put(storage_key, data, content_type)
+    except Exception:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="storage write failed")
+
+    ingested, doc_id = pf.ingest_into_memory(db, project, user, filename, data, content_type)
+
+    folder_value = safe_folder if safe_folder else None
+    now = datetime.now(timezone.utc)
+    result = db.execute(
+        pf.project_files.insert().values(
+            project_id=project.id,
+            organization_id=org_id,
+            uploaded_by=getattr(user, "id", None),
+            folder=folder_value,
+            name=filename,
+            storage_key=storage_key,
+            content_type=content_type,
+            size=len(data),
+            memory_ingested=bool(ingested),
+            memory_document_id=doc_id,
+            created_at=now,
+        )
+    )
+    db.commit()
+    file_id = result.inserted_primary_key[0]
+
+    row = db.execute(select(pf.project_files).where(pf.project_files.c.id == file_id)).first()
+    body = pf.row_to_dict(row)
+    body["memory_ingested"] = bool(ingested)
+
+    log_event(
+        db,
+        action="project_file.upload",
+        org_id=org_id,
+        actor_user_id=getattr(user, "id", None),
+        resource_type="project_file",
+        resource_id=file_id,
+        metadata={"project_id": project.id, "name": filename},
+    )
+    return body
+
+
+@router.get("/{project_id}/files")
+def list_project_files(
+    project_id: int,
+    folder: str | None = Query(default=None),
+    limit: int = Query(50, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+    user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    project = get_project(db, project_id, user)
+    pf.ensure_table(db)
+
+    q = select(pf.project_files).where(pf.project_files.c.project_id == project.id)
+    if project.organization_id is not None:
+        q = q.where(pf.project_files.c.organization_id == project.organization_id)
+
+    if folder is not None:
+        try:
+            safe_folder = pf.sanitize_folder(folder)
+        except ValueError:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="invalid folder")
+        folder_value = safe_folder if safe_folder else None
+        q = q.where(pf.project_files.c.folder == folder_value)
+
+    q = q.order_by(pf.project_files.c.created_at.desc(), pf.project_files.c.id.desc()).offset(offset).limit(limit)
+    rows = db.execute(q).all()
+    return [pf.row_to_dict(r) for r in rows]
+
+
+@router.get("/{project_id}/files/{file_id}/download")
+def download_project_file(
+    project_id: int,
+    file_id: int,
+    user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    project = get_project(db, project_id, user)
+    pf.ensure_table(db)
+    row = _project_file_row(db, project, file_id)
+    m = row._mapping
+    storage_key = m["storage_key"]
+    try:
+        data = get_storage().get(storage_key)
+    except Exception:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File content not available")
+
+    # V4-004/V4-011: never serve HTML/SVG inline, always nosniff, and build
+    # Content-Disposition from a sanitized name (RFC 5987 for non-ASCII).
+    content_type = pf.safe_serve_content_type(m["content_type"] or "application/octet-stream")
+    name = (m["name"] or "file").replace('"', "").replace("\r", "").replace("\n", "")
+    try:
+        name.encode("ascii")
+        disposition = f'attachment; filename="{name}"'
+    except UnicodeEncodeError:
+        from urllib.parse import quote
+
+        disposition = f"attachment; filename*=UTF-8''{quote(name)}"
+    return Response(
+        content=data,
+        media_type=content_type,
+        headers={
+            "Content-Disposition": disposition,
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.patch("/{project_id}/files/{file_id}")
+def update_project_file(
+    project_id: int,
+    file_id: int,
+    payload: _ProjectFileUpdate,
+    user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    project = get_project(db, project_id, user)
+    pf.ensure_table(db)
+    row = _project_file_row(db, project, file_id)
+    m = row._mapping
+
+    current_folder = m["folder"] or ""
+    current_name = m["name"]
+
+    new_folder_input = payload.folder if payload.folder is not None else current_folder
+    new_name_input = payload.name if payload.name is not None else current_name
+
+    try:
+        new_folder = pf.sanitize_folder(new_folder_input)
+    except ValueError:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="invalid folder")
+    try:
+        pf.validate_name(new_name_input)
+    except ValueError:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="invalid name")
+    new_name = new_name_input
+
+    folder_value = new_folder if new_folder else None
+
+    # collision check
+    collision = db.execute(
+        select(pf.project_files).where(
+            pf.project_files.c.project_id == project.id,
+            pf.project_files.c.folder == folder_value,
+            pf.project_files.c.name == new_name,
+            pf.project_files.c.id != file_id,
+        )
+    ).first()
+    if collision is not None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="name collision")
+
+    # storage copy+delete if key changes
+    old_key = m["storage_key"]
+    org_id = m["organization_id"]
+    if org_id is None:
+        org_id = project.organization_id
+    new_key = pf.build_storage_key(org_id, project.id, new_folder, new_name)
+    content_type = m["content_type"] or "application/octet-stream"
+    if new_key != old_key:
+        try:
+            data = get_storage().get(old_key)
+        except Exception:
+            data = None
+        if data is None:
+            # storage missing; still update metadata key? keep old_key to avoid broken link
+            new_key = old_key
+        else:
+            try:
+                get_storage().put(new_key, data, content_type)
+                get_storage().delete(old_key)
+            except Exception:
+                raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="storage update failed")
+
+    db.execute(
+        pf.project_files.update()
+        .where(pf.project_files.c.id == file_id)
+        .values(folder=folder_value, name=new_name, storage_key=new_key)
+    )
+    db.commit()
+
+    updated = db.execute(select(pf.project_files).where(pf.project_files.c.id == file_id)).first()
+    body = pf.row_to_dict(updated)
+
+    log_event(
+        db,
+        action="project_file.rename",
+        org_id=org_id,
+        actor_user_id=getattr(user, "id", None),
+        resource_type="project_file",
+        resource_id=file_id,
+        metadata={"project_id": project.id, "name": new_name, "folder": folder_value},
+    )
+    return body
+
+
+@router.delete("/{project_id}/files/{file_id}")
+def delete_project_file(
+    project_id: int,
+    file_id: int,
+    user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    project = get_project(db, project_id, user)
+    pf.ensure_table(db)
+    row = _project_file_row(db, project, file_id)
+    m = row._mapping
+
+    storage_key = m["storage_key"]
+    storage_missing = False
+    try:
+        get_storage().get(storage_key)
+    except Exception:
+        storage_missing = True
+    try:
+        get_storage().delete(storage_key)
+    except Exception:
+        pass
+
+    doc_id = m.get("memory_document_id")
+    if doc_id is not None:
+        pf.delete_memory_document(db, project, doc_id)
+
+    db.execute(pf.project_files.delete().where(pf.project_files.c.id == file_id))
+    db.commit()
+
+    org_id = m["organization_id"]
+    if org_id is None:
+        org_id = project.organization_id
+
+    log_event(
+        db,
+        action="project_file.delete",
+        org_id=org_id,
+        actor_user_id=getattr(user, "id", None),
+        resource_type="project_file",
+        resource_id=file_id,
+        metadata={"project_id": project.id},
+    )
+
+    response = {"id": file_id, "deleted": True}
+    if storage_missing:
+        response["note"] = "storage object missing"
+    return response

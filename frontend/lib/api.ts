@@ -59,8 +59,9 @@ export async function apiFetch<T = unknown>(
 ): Promise<T> {
   const token = getToken();
   const method = (options.method || "GET").toUpperCase();
+  const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
   const headers: Record<string, string> = {
-    "Content-Type": "application/json",
+    ...(isFormData ? {} : { "Content-Type": "application/json" }),
     ...(options.headers as Record<string, string> | undefined),
   };
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -127,12 +128,39 @@ export async function apiFetch<T = unknown>(
 
 export const api = {
   get: <T = unknown>(path: string) => apiFetch<T>(path),
-  post: <T = unknown>(path: string, body?: unknown) =>
-    apiFetch<T>(path, { method: "POST", body: body ? JSON.stringify(body) : undefined }),
-  patch: <T = unknown>(path: string, body?: unknown) =>
-    apiFetch<T>(path, { method: "PATCH", body: body ? JSON.stringify(body) : undefined }),
-  put: <T = unknown>(path: string, body?: unknown) =>
-    apiFetch<T>(path, { method: "PUT", body: body ? JSON.stringify(body) : undefined }),
+  post: <T = unknown>(path: string, body?: unknown) => {
+    const isFd = typeof FormData !== "undefined" && body instanceof FormData;
+    return apiFetch<T>(path, {
+      method: "POST",
+      body: (body === undefined || body === null
+        ? undefined
+        : isFd
+        ? (body as any)
+        : JSON.stringify(body)) as any,
+    });
+  },
+  patch: <T = unknown>(path: string, body?: unknown) => {
+    const isFd = typeof FormData !== "undefined" && body instanceof FormData;
+    return apiFetch<T>(path, {
+      method: "PATCH",
+      body: (body === undefined || body === null
+        ? undefined
+        : isFd
+        ? (body as any)
+        : JSON.stringify(body)) as any,
+    });
+  },
+  put: <T = unknown>(path: string, body?: unknown) => {
+    const isFd = typeof FormData !== "undefined" && body instanceof FormData;
+    return apiFetch<T>(path, {
+      method: "PUT",
+      body: (body === undefined || body === null
+        ? undefined
+        : isFd
+        ? (body as any)
+        : JSON.stringify(body)) as any,
+    });
+  },
   delete: <T = unknown>(path: string) => apiFetch<T>(path, { method: "DELETE" }),
 };
 
@@ -246,3 +274,53 @@ export const getMetrics = () => api.get<MetricsSnapshot>("/metrics");
 // otherwise a relative URL for /artifacts/{id}/download).
 export const getArtifactUrl = (artifactId: number) =>
   api.get<{ url: string; signed_url?: string }>(`/artifacts/${artifactId}/url`);
+
+// Project files (multipart). CSRF handling stays in apiFetch for mutating calls.
+export interface ProjectFile {
+  id: number;
+  name: string;
+  folder?: string | null;
+  size?: number | null;
+  content_type?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+export const listProjectFiles = (projectId: number) =>
+  api.get<ProjectFile[] | { files?: ProjectFile[] }>(`/projects/${projectId}/files`);
+
+export const uploadProjectFile = (projectId: number, file: File, folder?: string) => {
+  const form = new FormData();
+  form.append("file", file);
+  if (folder && folder.trim()) form.append("folder", folder.trim());
+  return api.post<ProjectFile>(`/projects/${projectId}/files`, form);
+};
+
+export const renameProjectFile = (projectId: number, fileId: number, body: { name?: string; folder?: string | null }) =>
+  api.patch<ProjectFile>(`/projects/${projectId}/files/${fileId}`, body);
+
+export const deleteProjectFile = (projectId: number, fileId: number) =>
+  api.delete<void>(`/projects/${projectId}/files/${fileId}`);
+
+export async function downloadProjectFile(projectId: number, fileId: number, filename?: string): Promise<void> {
+  const token = getToken();
+  const headers: Record<string, string> = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(`${API_BASE}/projects/${projectId}/files/${fileId}/download`, {
+    credentials: "include",
+    headers,
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    throw new ApiError(text || `HTTP ${res.status}`, res.status);
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename || `file-${fileId}`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
