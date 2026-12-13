@@ -46,6 +46,9 @@ __all__ = [
     "record_quality_feedback",
     "model_stats",
     "satisfaction_stats",
+    "quality_history",
+    "quality_history_for_models",
+    "user_affinity",
     "recompute_aggregates",
     "parse_domain",
     "wilson_interval",
@@ -324,6 +327,196 @@ def satisfaction_stats(
         "correction_rate": correction_rate,
         "n_outcomes": total,
     }
+
+
+# --------------------------------------------------------------------------- #
+# Learning-grade quality history (P1): evidence that may influence routing
+# --------------------------------------------------------------------------- #
+#: Kind weights for quality evidence.  Validation outcomes are the strongest
+#: signal; a bare API execution the weakest.  Regeneration/correction alone
+#: contributes NOTHING (a user asking for a variant is not a quality verdict).
+_QUALITY_KIND_WEIGHTS = {
+    "validation": 2.0,
+    "task": 1.0,
+    "execution": 0.5,
+    "acceptance": 1.5,
+    "user": 1.0,
+}
+QUALITY_PRIOR = 0.55
+QUALITY_PRIOR_WEIGHT = 2.0
+QUALITY_CONFIDENCE_SCALE = 3.0
+
+
+def _org_execution_ids(db: Any, organization_id: Any) -> set[int]:
+    ids: set[int] = set()
+    try:
+        from sqlalchemy import text as _sa_text
+
+        for _r in db.execute(
+            _sa_text("SELECT id FROM executions WHERE organization_id=:org"),
+            {"org": organization_id},
+        ).all():
+            try:
+                ids.add(int(_r[0]))
+            except Exception:
+                pass
+    except Exception:
+        pass
+    return ids
+
+
+def _quality_events(
+    rows: list[dict[str, Any]],
+) -> list[tuple[float, float, dict[str, Any]]]:
+    """(value 0..1, decayed weight, row) for each usable quality evidence row."""
+    now = datetime.now(timezone.utc)
+    events: list[tuple[float, float, dict[str, Any]]] = []
+    for row in rows:
+        if bool(row.get("provider_error")):
+            continue  # provider failures never lower semantic quality (P1)
+        kind = row.get("outcome_kind") or "execution"
+        if kind == "validation":
+            if row.get("success") is None:
+                continue
+            value = 1.0 if bool(row.get("success")) else 0.0
+        elif kind == "acceptance":
+            if row.get("accepted") is None:
+                continue
+            value = 1.0 if bool(row.get("accepted")) else 0.0
+        elif kind == "user":
+            rating = row.get("user_rating")
+            if rating is None:
+                continue  # regeneration/correction-only rows: no verdict
+            value = max(0.0, min(1.0, float(rating) / 5.0))
+        elif kind in ("task", "execution"):
+            if row.get("success") is None:
+                continue
+            value = 1.0 if bool(row.get("success")) else 0.0
+        else:
+            continue
+        base_weight = _QUALITY_KIND_WEIGHTS.get(str(kind), 0.5)
+        moment = _aware(row.get("created_at"))
+        age_days = max(0.0, (now - moment).total_seconds() / 86400.0) if moment else 0.0
+        weight = base_weight * (0.5 ** (age_days / HALF_LIFE_DAYS))
+        events.append((value, weight, row))
+    return events
+
+
+def quality_history(
+    db: Any,
+    model_id: int,
+    domain: str | None = None,
+    complexity: str | None = None,
+    organization_id: Any = None,
+) -> dict[str, Any]:
+    """Confidence-aware, decayed quality history for routing decisions.
+
+    Returns shrunk ``quality_score`` (prior ``0.55`` when no evidence),
+    ``raw_score`` (None without evidence), ``confidence`` in 0..1,
+    ``n_evidence``, per-kind counts, and ``last_at``.  Provider errors are
+    always excluded; regeneration/correction alone never counts.
+    """
+    _ensure_table(db)
+    statement = select(model_outcomes).where(model_outcomes.c.model_id == _to_int(model_id))
+    raw_rows = [dict(row) for row in db.execute(statement).mappings().all()]
+    if organization_id is not None:
+        org_execs = _org_execution_ids(db, organization_id)
+        raw_rows = [r for r in raw_rows if r.get("execution_id") in org_execs]
+    wanted_domain = str(domain) if domain is not None else None
+    wanted_complexity = str(complexity).strip().lower() if complexity is not None else None
+    if wanted_complexity is not None and wanted_complexity not in COMPLEXITIES:
+        wanted_complexity = None
+    rows: list[dict[str, Any]] = []
+    for row in raw_rows:
+        row_domain, row_complexity = parse_domain(row.get("domain"))
+        if wanted_domain is not None and row_domain != wanted_domain:
+            continue
+        if wanted_complexity is not None and row_complexity != wanted_complexity:
+            continue
+        rows.append(row)
+
+    events = _quality_events(rows)
+    weight_sum = sum(w for _, w, _ in events)
+    raw_score = (
+        sum(v * w for v, w, _ in events) / weight_sum if weight_sum > 0 else None
+    )
+    quality_score = (weight_sum * (raw_score or 0.0) + QUALITY_PRIOR_WEIGHT * QUALITY_PRIOR) / (
+        weight_sum + QUALITY_PRIOR_WEIGHT
+    )
+    confidence = weight_sum / (weight_sum + QUALITY_CONFIDENCE_SCALE) if weight_sum > 0 else 0.0
+    by_kind: dict[str, int] = {}
+    for _, _, row in events:
+        k = str(row.get("outcome_kind") or "execution")
+        by_kind[k] = by_kind.get(k, 0) + 1
+    moments = [_aware(r.get("created_at")) for _, _, r in events]
+    moments = [m for m in moments if m is not None]
+    return {
+        "model_id": _to_int(model_id),
+        "domain": wanted_domain,
+        "complexity": wanted_complexity,
+        "quality_score": quality_score,
+        "raw_score": raw_score,
+        "confidence": confidence,
+        "n_evidence": len(events),
+        "n_by_kind": by_kind,
+        "last_at": max(moments).isoformat() if moments else None,
+    }
+
+
+def user_affinity(db: Any, user_id: Any, model_id: int) -> dict[str, Any]:
+    """This user's own acceptance/rating affinity for one model (P1).
+
+    Only the caller's own outcomes count (executions.user_id match), so one
+    tenant/user cannot manipulate another's preferences.  ``affinity`` is
+    None with fewer than 2 events — no preference is inferred from a single
+    interaction.
+    """
+    _ensure_table(db)
+    statement = select(model_outcomes).where(model_outcomes.c.model_id == _to_int(model_id))
+    rows = [dict(row) for row in db.execute(statement).mappings().all()]
+    user_execs: set[int] = set()
+    try:
+        from sqlalchemy import text as _sa_text
+
+        for _r in db.execute(
+            _sa_text("SELECT id FROM executions WHERE user_id=:uid"), {"uid": user_id}
+        ).all():
+            try:
+                user_execs.add(int(_r[0]))
+            except Exception:
+                pass
+    except Exception:
+        user_execs = set()
+    rows = [r for r in rows if r.get("execution_id") in user_execs]
+    events = _quality_events(
+        [r for r in rows if (r.get("outcome_kind") or "") in ("user", "acceptance")]
+    )
+    # _quality_events applies kind weights; affinity uses unweighted event mean
+    # of values (accept=1/reject=0, rating/5) for interpretability.
+    values = [v for v, _w, _r in events]
+    n = len(values)
+    affinity = (sum(values) / n) if n >= 2 else None
+    return {"user_id": user_id, "model_id": _to_int(model_id), "affinity": affinity, "n": n}
+
+
+def quality_history_for_models(
+    db: Any,
+    model_ids: Any,
+    domain: str | None = None,
+    complexity: str | None = None,
+    organization_id: Any = None,
+) -> dict[int, dict[str, Any]]:
+    """Batch ``quality_history`` keyed by integer model id."""
+    out: dict[int, dict[str, Any]] = {}
+    for mid in model_ids or []:
+        try:
+            mid_int = int(mid)  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            continue
+        out[mid_int] = quality_history(
+            db, mid_int, domain=domain, complexity=complexity, organization_id=organization_id
+        )
+    return out
 
 
 def model_stats(

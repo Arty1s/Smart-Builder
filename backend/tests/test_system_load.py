@@ -303,10 +303,9 @@ def test_router_diverts_from_saturated_model():
 
     decision = ModelRouter().route(_analysis(), [], "BALANCED", None, _router_candidates(), strategy="BALANCED")
     assert decision.selected_model_id == "free"
-    bd = decision.score_breakdown or {}
-    assert bd["busy"]["load_score"] == 0.0
-    assert bd["busy"]["load_saturated"] is True
-    assert bd["busy"]["load_latency_inflation"] == pytest.approx(3.0)
+    # RU-17: canonical eligibility now hard-rejects saturated models.
+    rejected_ids = [r["model_id"] for r in (decision.rejected or [])]
+    assert "busy" in rejected_ids
 
 
 def test_router_fastest_picks_less_loaded_identical_latency():

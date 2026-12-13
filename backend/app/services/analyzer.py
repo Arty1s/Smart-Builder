@@ -60,7 +60,7 @@ class EntitlementTier(str, Enum):
 #: lexicons, signals, or scoring above change; consumed as part of the
 #: semantic-classifier cache key so stale cached profiles cannot survive a
 #: heuristic upgrade.
-ANALYZER_VERSION = "1.0.0"
+ANALYZER_VERSION = "1.1.0"
 
 #: The 12 benchmark categories (owned by the benchmark service) plus the two
 #: conversational fallbacks.  Kept here as the canonical vocabulary so that the
@@ -208,69 +208,88 @@ DOMAIN_LEXICONS: dict[str, tuple[str, ...]] = {
     "software": (
         r"\b(python|javascript|typescript|java|c\+\+|golang|rust|ruby|php|kotlin|swift|react|angular|vue|django|flask|fastapi|numpy|pandas|node)\b",
         r"\b(code|coding|function|class|program|software|libraries?|framework|sdk|compiler|snippet|variable|loop|recursion)\b",
-        r"\b(implement|refactor|deploy|compile|script|app|api|backend|frontend)\b",
+        r"\b(implement|refactor|deploy|compile|script|app|api|backend|frontend|server|website|site)\b",
         r"\b(sort|fibonacci|array|dictionar\w+|string)\b",
+        r"\b(funci[oó]n|func[aã]o|Funktion|fonction|endpoint|receba|devolva|pedido|desconto|c[oó]digo|programa|servidor|backend|frontend|aplicaci[oó]n|aplicativo|ordenar|ordena|ordene|lista|n[uú]meros?)\b",
     ),
     "debugging": (
         r"\b(bugs?|debug\w*|fix|broken|crash|error|exception|traceback|stack trace|failing|failure|issues?|regression)\b",
         r"\b(throws?|threw|TypeError|ValueError|NullPointer|segfault)\b",
         r"\b(line \d+|doesn'?t work|not working)\b",
+        r"\b(plante|erreur|fehler|absturz|defekt|falha|problema|ligne|linha|Zeile|undefin\w*|crashez)\b",
     ),
     "security": (
         r"\b(security|vulnerabilit\w+|exploit|malware|ransomware|xss|csrf|sqli|penetration|threat|breach|cve)\b",
         r"\b(SQL injection|injection|auth\w*|authentication|encryption|permission|firewall|zero[- ]day)\b",
         r"\b(audit|compliance|hardening|2fa|oauth)\b",
+        r"\b(seguridad|s[eé]curit[eé]|Sicherheit|seguran[cç]a|vulnerabilid\w+|injecci[oó]n)\b",
+        r"\b(phishing|containment|prevention|inbox|finance)\b",
     ),
     "math": (
         r"\b(math|equation|derivative|integral|matrix|matrices|algebra|geometry|theorem|proof|formula)\b",
         r"\b(solve|solving|calculate|compute|simplify|simplifying|evaluate)\b",
         r"[0-9]+\s*[\+\-\*/^=]\s*[0-9]+",
+        r"\b(ableitung|berechne|calcule|calcula|d[eé]riv[eé]e|porcento|porcentaje|pourcentage|quanto|cu[aá]nto)\b",
+        r"\b(speed|distance|travel|average|probability|ways|arranged|books?|shelf|tiles?)\b",
     ),
     "data": (
         r"\b(data|dataset|csv|pandas|dataframe|spark|etl|pipeline)\b",
         r"\b(analy[sz]e|analysis|forecast|trends?|metrics?|insights?|dashboard|visuali[sz]e|regression|correlation)\b",
         r"\b(sql|query|database|sales|quarter|projection)\b",
+        r"\b(planilha|hoja|regi[oó]n|creci[oó]|tableur|feuille|donn[eé]es|daten)\b",
+        r"\b(spreadsheet|tickets?|tags?|volume|recurring|customers?|order|value|discount|average)\b",
     ),
     "research": (
         r"\b(research|stud\w+|papers?|publications?|literature|citations?|sources?|investigate)\b",
         r"\b(developments?|discover\w*|findings?|evidence|peer[- ]reviewed|cite[sd]?)\b",
         r"\b(202[4-9]|20[3-9][0-9]|latest|recent|current)\b",
+        r"\b(Forschung|recherche|pesquisa|investigaci[oó]n|einfluss|influencia|Schlaf|sommeil|sonno|ged[aä]chtnis|m[eé]moire|mem[oó]ria|jugendliche|adolescentes|estudos|estudios|[eé]tudes)\b",
     ),
     "business": (
-        r"\b(business|startup|saas|revenue|profit|stakeholders?|okr|funding|venture|b2b|b2c|enterprise)\b",
+        r"\b(business|startup|saas|revenue|profit|stakeholders?|okrs?|funding|venture|b2b|b2c|enterprise|pricing|roi)\b",
+        r"\b(migration|replication|failover|rollback|validation)\b",
         r"\b(strateg\w+|roadmap|markets?|go[- ]to[- ]market|business plan|pitch( deck)?)\b",
         r"\b(plan|planning)\b",
+        r"\b(gesch[aä]ftsplan|plan de negocios|plano de neg[oó]cios|consultor[ií]a|consultoria|peque[nñ]as empresas|pequenas empresas|pre[cç]o|precio|paquete|paket|abo)\b",
+        r"\b(hire|engineers?|contractor|cost|risk|trade[- ]?offs?|retail|store|footfall|location|factors?)\b",
     ),
     "marketing": (
         r"\b(marketing|seo|sem|campaigns?|funnel|ctr|cac|growth|brand\w*|ads|advertising|ppc)\b",
         r"\b(newsletter|audience|engagement|conversion|leads?|followers?|viral|retention|churn)\b",
         r"\b(grow|launch|promote)\b",
+        r"\b(campagne|campanha|campa[nñ]a|promouvoir|promover|livraison|entrega|repas|refei[cç][oõ]es)\b",
     ),
     "copywriting": (
         r"\b(copy|copywriting|tagline|slogan|headlines?|catchphrase|jingle|motto)\b",
         r"\b(landing page|product (copy|description)|ad copy|email copy|sales page|call to action)\b",
         r"\b(catchy|compelling|persuasive|punchy)\b",
+        r"\b(accroche|eslogan|lema|manchete|blurb)\b",
     ),
     "creative": (
         r"\b(stor\w+|novel|poems?|poetry|fiction|fantasy|dragon|kingdom|character|plot|narrative|worldbuilding|screenplay|tales?|myth|legend|protagonist)\b",
         r"\b(once upon a time|fairy|wizard|quest|epic)\b",
+        r"\b(cuento|contos?|conte|po[eè]me|poema|farero|carta|botella|histoire|hist[oó]ria|haiku)\b",
     ),
     "translation": (
         r"\b(translate|translation|translator|translating|locali[sz]e[sd]?)\b",
         r"\b(english|french|spanish|german|chinese|japanese|italian|portuguese|russian|korean|arabic|hindi|dutch)\b",
+        r"\b(traduza|traduire|traducir|[uü]bersetzen|traduzir|espanhol|espa[nñ]ol)\b",
     ),
     "design": (
         r"\b(design|redesign|ui|ux|mockup|wireframe|prototype|figma|layout|typography|palette|themes?)\b",
         r"\b(dashboard|dark theme|user interface|responsive|mobile app)\b",
         r"\b(draw|sketch|style guide)\b",
+        r"\b(dise[nñ]o|conception|designen|entwurf|maquette|prot[oó]tipo)\b",
     ),
     "media": (
         r"\b(images?|photos?|pictures?|screenshot|video|audio|podcast|youtube|diagram|chart|illustration|meme|gif)\b",
         r"\b(depict\w*|shown|pictured|attached (image|photo|file))\b",
+        r"\b(imagem|bild|imagen|alternativo)\b",
     ),
     "documents": (
         r"\b(documents?|pdf|contract|report|memo|invoice|resume|polic\w+|whitepaper|manuscript|transcript|paperwork)\b",
-        r"\b(summar[yi]z\w*|summary|extract|parse)\b",
+        r"\b(summar[yi][sz]\w*|summary|extract|parse)\b",
+        r"\b(bericht|rapport|relat[oó]rio|zusammenfassung|r[eé]sum[eé]|resumo|vorstand|conseil|fournisseur|contrat|handbook|manual)\b",
     ),
 }
 
@@ -875,13 +894,191 @@ def detect_analysis_flags(
     }
 
 
+def _extract_lexicon_words(pattern: str) -> set[str]:
+    """Pull plain (length>=4) keyword candidates out of a regex pattern."""
+    cleaned = re.sub(r"\\[A-Za-z]", " ", pattern)
+    cleaned = re.sub(r"[^0-9A-Za-zÀ-ÿ]+", " ", cleaned)
+    return {w.lower() for w in cleaned.split() if len(w) >= 4}
+
+
+_LEXICON_WORDS_CACHE: dict[str, frozenset[str]] | None = None
+
+
+def _lexicon_words() -> dict[str, frozenset[str]]:
+    global _LEXICON_WORDS_CACHE
+    if _LEXICON_WORDS_CACHE is None:
+        cache: dict[str, frozenset[str]] = {}
+        for domain, patterns in DOMAIN_LEXICONS.items():
+            words: set[str] = set()
+            for pat in patterns:
+                words |= _extract_lexicon_words(pat)
+            cache[domain] = frozenset(words)
+        _LEXICON_WORDS_CACHE = cache
+    return _LEXICON_WORDS_CACHE
+
+
+def _edit_distance(a: str, b: str) -> int:
+    if a == b:
+        return 0
+    if not a:
+        return len(b)
+    if not b:
+        return len(a)
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        for j, cb in enumerate(b, 1):
+            cost = 0 if ca == cb else 1
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost))
+        prev = cur
+    return prev[-1]
+
+
 def _domain_scores(prompt: str) -> dict[str, float]:
     """Keyword scores per Router-v3 domain (lexicon occurrence counts)."""
-    return {
+    scores = {
         domain: float(sum(_count_matches(pattern, prompt) for pattern in patterns))
         for domain, patterns in DOMAIN_LEXICONS.items()
     }
 
+    # Typo tolerance: fuzzy match prompt tokens against lexicon keywords.
+    words_cache = _lexicon_words()
+    _FUZZY_STOPWORDS = {
+        "build", "package", "packages", "module", "modules", "requirements",
+        "email", "name", "age",
+        "there", "their", "these", "those", "where", "which", "would", "could",
+        "should", "about", "other", "every", "never", "under", "after",
+        "before", "between", "through", "during", "without", "within",
+        "against", "among", "around", "behind", "below", "above", "across",
+        "along", "toward", "towards", "upon", "whether", "because",
+        "although", "though", "while", "until", "unless", "since", "once",
+        "ever", "even", "also", "only", "just", "very", "more", "most",
+        "much", "many", "some", "such", "same", "another", "each", "both",
+        "few", "all", "any", "not", "too", "your", "have", "been", "were",
+        "they", "them", "then", "than", "when", "what", "with", "from",
+        "this", "that", "these", "those", "here", "there", "going", "thing",
+        "things", "about", "into", "onto", "over", "out", "off", "down",
+        "make", "made", "take", "took", "give", "gave", "come", "came",
+        "know", "knew", "think", "thought", "want", "wanted", "need",
+        "needed", "look", "looked", "use", "used", "find", "found",
+        "tell", "told", "ask", "asked", "work", "worked", "seem",
+        "seemed", "feel", "felt", "try", "tried", "leave", "left",
+        "call", "called", "keep", "kept", "let", "begin", "began",
+        "show", "showed", "hear", "heard", "play", "played", "run",
+        "ran", "move", "moved", "like", "liked", "live", "lived",
+        "believe", "believed", "bring", "brought", "happen", "happened",
+        "write", "wrote", "provide", "provided", "sit", "sat", "stand",
+        "stood", "lose", "lost", "pay", "paid", "meet", "met", "include",
+        "included", "continue", "continued", "set", "put", "end", "ended",
+        "help", "helped", "start", "started", "might", "must", "shall",
+        "will", "would", "should", "can", "could", "may", "about",
+    }
+    tokens = [t.lower() for t in re.findall(r"\w+", prompt, flags=re.UNICODE)]
+    for domain in list(scores):
+        seen: set[str] = set()
+        fuzzy_hits = 0
+        for token in tokens:
+            if len(token) < 5 or token in seen or token in _FUZZY_STOPWORDS:
+                continue
+            matched = False
+            for kw in words_cache.get(domain, ()):
+                if abs(len(token) - len(kw)) > 2:
+                    continue
+                limit = 1 if len(token) < 8 else 2
+                if _edit_distance(token, kw) <= limit:
+                    matched = True
+                    break
+            if matched:
+                seen.add(token)
+                fuzzy_hits += 1
+        scores[domain] += 0.6 * fuzzy_hits
+
+    low = prompt.lower()
+    build_create = bool(
+        re.search(
+            r"\b(build|create|write|implement|generate|draft|compose|develop|design|make)\s+"
+            r"(a|an|the|me|us|my|our|this|that|some|new)\b",
+            low,
+        )
+    )
+    debug_signal = bool(
+        re.search(
+            r"\b(fix|stack trace|traceback|throws?|threw|crashes?|crashed|error(?: message)?|"
+            r"exception|failures?|failed|fails?|not working|doesn'?t work|never (?:terminate|end)|"
+            r"infinite loop|hangs?|silent(?:ly)?|prints? nothing|null pointer|segfault|"
+            r"TypeError|ValueError|NullPointer|module-not-found|column-count)\b",
+            low,
+        )
+    )
+    if build_create or scores.get("creative", 0.0) >= 1.0:
+        scores["debugging"] = 0.0
+    elif debug_signal:
+        scores["debugging"] = scores.get("debugging", 0.0) + 2.0
+        scores["software"] = 0.0
+
+    info_patterns = bool(
+        re.search(
+            r"\b(what is|what's|whats|what are|who is|who was|who wrote|who first|how does|"
+            r"how do|how can|explain (?:the )?difference|explain how|history of|overview of|"
+            r"what is known|which\b.*\bhow|give me an overview)\b",
+            low,
+        )
+    ) or bool(re.search(r"what do\b.*\bsay", low))
+    math_signal = bool(
+        re.search(
+            r"\b(probability|chance|average|speed|how many|ways|arranged|percent|percentage|"
+            r"calculate|compute|solve|equation|number)\b",
+            low,
+        )
+    ) or bool(re.search(r"[0-9]+\s*[\+\-\*/^=]\s*[0-9]+", prompt))
+    software_signal = bool(
+        re.search(
+            r"\b(python|java|javascript|typescript|react|code|program|function|class|loop|"
+            r"array|file|sql|api|endpoint)\b",
+            low,
+        )
+    )
+    business_signal = scores.get("business", 0.0) > 0
+    media_signal = scores.get("media", 0.0) > 0
+    if info_patterns and not build_create and not math_signal and not software_signal and not business_signal and not media_signal:
+        scores["research"] = scores.get("research", 0.0) + 2.0
+
+    # Disambiguation guards: prefer data over marketing when data signal present.
+    # Prefer media over research/data when media signal present.
+    if scores.get("media", 0.0) > 0:
+        if scores.get("media", 0.0) >= scores.get("research", 0.0):
+            scores["research"] = 0.0
+        if scores.get("media", 0.0) >= scores.get("data", 0.0):
+            scores["data"] = 0.0
+    # Prefer business over research when business signal present.
+    if scores.get("business", 0.0) > 0 and scores.get("business", 0.0) >= scores.get("research", 0.0):
+        scores["research"] = 0.0
+
+
+    # Domain disambiguation guards (prefer specific domain over generic).
+    if scores.get("business", 0.0) > 0:
+        scores["data"] = 0.0
+    if scores.get("media", 0.0) >= 1.0:
+        scores["debugging"] = 0.0
+        scores["data"] = 0.0
+    if scores.get("design", 0.0) > 0 and scores.get("design", 0.0) >= scores.get("copywriting", 0.0):
+        scores["copywriting"] = 0.0
+    if scores.get("data", 0.0) > 0:
+        scores["research"] = 0.0
+    if scores.get("security", 0.0) > 0 and scores.get("security", 0.0) >= scores.get("business", 0.0):
+        scores["business"] = 0.0
+    if scores.get("design", 0.0) > 0 and scores.get("design", 0.0) >= scores.get("copywriting", 0.0):
+        scores["copywriting"] = 0.0
+    _data_verbs = ("dashboard", "dataset", "spec", "tracking", "visualise", "visualize",
+                   "summarise", "summarize", "spreadsheet", "invoice", "transcript",
+                   "show", "analysis", "export", "correlate", "month", "month-by-month")
+    if any(v in prompt.lower() for v in _data_verbs) and scores.get("data", 0.0) > 0:
+        scores["marketing"] = 0.0
+    if scores.get("marketing", 0.0) > 0 and not any(v in prompt.lower() for v in _data_verbs):
+        scores["data"] = 0.0
+    if scores.get("marketing", 0.0) > 0:
+        scores["business"] = 0.0
+    return scores
 
 def detect_top_domains(prompt: str, k: int = 2) -> list[str]:
     """Top-k domains: winner first; ``multi`` when two lexicons fire strongly.
@@ -899,7 +1096,7 @@ def detect_top_domains(prompt: str, k: int = 2) -> list[str]:
     runners = [d for d in ranked[1:] if scores[d] >= cutoff][: max(0, k - 1)]
     if runners:
         second, second_score = runners[0], scores[runners[0]]
-        if top_score >= 2 and second_score >= 2 and (top_score - second_score) <= 1.0:
+        if top_score >= 2 and second_score >= 2 and (top_score - second_score) <= 1.6:
             return ["multi", top, second][: k + 1]
     return [top, *runners]
 

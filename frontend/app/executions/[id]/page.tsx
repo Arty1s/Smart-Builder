@@ -15,6 +15,7 @@ import type { Execution, ExecutionEvent } from "@/lib/types";
 import RoutingTransparency from "@/components/execution/RoutingTransparency";
 import EfficiencyReport from "@/components/efficiency/EfficiencyReport";
 import ApprovalBanner from "@/components/execution/ApprovalBanner";
+import FeedbackBar from "@/components/execution/FeedbackBar";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -366,6 +367,8 @@ export default function ExecutionDetailPage() {
             load();
           }}
         />
+
+        <FeedbackBar executionId={id} status={execution?.status} />
 
         {events.length > 0 && (
           <Card>

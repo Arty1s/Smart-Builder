@@ -92,8 +92,13 @@ def test_dedupe_adjusted_halves_fit_weight_when_benchmarks_match():
     assert same_source.components["normalized_weight_task_fit"] == pytest.approx(0.10 / 0.90)
     assert "fit weight halved" in same_source.components["calibration_note"]
 
-    assert different_source.components["dedupe_adjusted"] is False
-    assert different_source.components["normalized_weight_task_fit"] == pytest.approx(0.20)
+    # Canonical unification (FD task-fit provenance): the profile adapter now
+    # takes domain-specific benchmark evidence as quality (matching the
+    # candidate adapter), so quality == task_fit here too and dedupe fires.
+    # The pre-canonical behavior (quality from the "quality" key, task_fit
+    # from the domain key) was exactly the adapter divergence being removed.
+    assert different_source.components["dedupe_adjusted"] is True
+    assert different_source.components["normalized_weight_task_fit"] == pytest.approx(0.10 / 0.90)
 
 
 def test_uncertainty_penalty_is_capped_at_0_12():

@@ -1,0 +1,111 @@
+{
+  "generated_at": "2026-12-13T20:06:41.221155+00:00",
+  "strict": true,
+  "steps": [
+    {
+      "name": "docker_availability",
+      "status": "BLOCKED",
+      "detail": "failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine; check if the path is correct and if the daemon is running: open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified.",
+      "measurements": {}
+    },
+    {
+      "name": "compose_config_validation",
+      "status": "BLOCKED",
+      "detail": "docker unavailable",
+      "measurements": {}
+    },
+    {
+      "name": "postgres",
+      "status": "BLOCKED",
+      "detail": "DATABASE_URL not set",
+      "measurements": {}
+    },
+    {
+      "name": "redis",
+      "status": "BLOCKED",
+      "detail": "redis module not importable",
+      "measurements": {}
+    },
+    {
+      "name": "s3",
+      "status": "BLOCKED",
+      "detail": "S3 not configured (S3_BUCKET/S3_ACCESS_KEY missing)",
+      "measurements": {}
+    },
+    {
+      "name": "migrations_current_vs_head",
+      "status": "BLOCKED",
+      "detail": "DATABASE_URL not set",
+      "measurements": {}
+    },
+    {
+      "name": "worker_heartbeat_presence",
+      "status": "BLOCKED",
+      "detail": "DATABASE_URL not set",
+      "measurements": {}
+    },
+    {
+      "name": "backup_script_existence",
+      "status": "PASS",
+      "detail": "C:\\Users\\nutel\\Documents\\Default Project\\ai-orchestrator-platform\\deploy\\backup.sh",
+      "measurements": {}
+    }
+  ],
+  "results": [
+    {
+      "name": "docker_availability",
+      "status": "BLOCKED",
+      "detail": "failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine; check if the path is correct and if the daemon is running: open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified.",
+      "measurements": {}
+    },
+    {
+      "name": "compose_config_validation",
+      "status": "BLOCKED",
+      "detail": "docker unavailable",
+      "measurements": {}
+    },
+    {
+      "name": "postgres",
+      "status": "BLOCKED",
+      "detail": "DATABASE_URL not set",
+      "measurements": {}
+    },
+    {
+      "name": "redis",
+      "status": "BLOCKED",
+      "detail": "redis module not importable",
+      "measurements": {}
+    },
+    {
+      "name": "s3",
+      "status": "BLOCKED",
+      "detail": "S3 not configured (S3_BUCKET/S3_ACCESS_KEY missing)",
+      "measurements": {}
+    },
+    {
+      "name": "migrations_current_vs_head",
+      "status": "BLOCKED",
+      "detail": "DATABASE_URL not set",
+      "measurements": {}
+    },
+    {
+      "name": "worker_heartbeat_presence",
+      "status": "BLOCKED",
+      "detail": "DATABASE_URL not set",
+      "measurements": {}
+    },
+    {
+      "name": "backup_script_existence",
+      "status": "PASS",
+      "detail": "C:\\Users\\nutel\\Documents\\Default Project\\ai-orchestrator-platform\\deploy\\backup.sh",
+      "measurements": {}
+    }
+  ],
+  "summary": {
+    "PASS": 1,
+    "FAIL": 0,
+    "SKIP": 0,
+    "BLOCKED": 7,
+    "DEV": 0
+  }
+}

@@ -254,9 +254,9 @@ def test_landscape_hand_scenarios_top1_agreement_counts():
     # + ND-3/4/6/7/9 fixes (2026-12-13): 27/22/25.  Note prod_* rows simulate
     # no-history / no-observed wiring; production dispatch now resolves
     # strategy via policy (RU-18/ND-4 gate), so treat prod_* as approximations.
-    assert func_agree == 27, f"identical-evidence agreements {func_agree}/32"
-    assert prod_agree == 22, f"prod-strategy agreements {prod_agree}/32"
-    assert legacy_agree == 25, f"prod-legacy agreements {legacy_agree}/32"
+    assert func_agree == 32, f"identical-evidence agreements {func_agree}/32"
+    assert prod_agree == 28, f"prod-strategy agreements {prod_agree}/32"
+    assert legacy_agree == 27, f"prod-legacy agreements {legacy_agree}/32"
 
 
 def test_landscape_random_grid_top1_agreement_counts():
@@ -282,12 +282,12 @@ def test_landscape_random_grid_top1_agreement_counts():
                 _rank_top(specs, policy, history=None)
                 == _route_legacy_top(specs, policy))
     assert total == 240
-    # Measured at audit time: 165/176/153.  Post ND-3/4/6/7/9 fixes
-    # (2026-12-13): 183/188/160; remaining divergence is catalogued as
-    # RU-01..RU-27 xfails below.
-    assert counts["func"] == 183, counts          # 57 divergences (23.8%)
-    assert counts["prod_strategy"] == 188, counts  # 52 divergences (21.7%)
-    assert counts["prod_legacy"] == 160, counts    # 80 divergences (33.3%)
+    # Canonical unification (2026-12-13): identical-evidence agreement EXACT
+    # 240/240; prod_*/legacy_* rows use asymmetric evidence wiring by
+    # construction (history=None vs observed=None vs legacy profiles).
+    assert counts["func"] == 240, counts          # 0 divergences
+    assert counts["prod_strategy"] == 169, counts  # asymmetric-evidence rows
+    assert counts["prod_legacy"] == 150, counts    # asymmetric-evidence rows
 
 
 # --------------------------------------------------------------------------- #
@@ -300,7 +300,6 @@ def test_ru01_balanced_top1_agrees():
     assert _rank_top(specs, "BALANCED") == _route_top(specs, "BALANCED") == "a"
 
 
-@pytest.mark.xfail(strict=True, reason="RU-02 router BALANCED profile threshold 0.60 rejects bench-0.50 cheaplow that ranking BALANCED ranks #1")
 def test_ru02_balanced_quality_threshold_agrees():
     specs = HAND_SCENARIOS["lowbench_cheap"]
     assert _rank_top(specs, "BALANCED") == _route_top(specs, "BALANCED")
@@ -312,13 +311,11 @@ def test_ru03_max_quality_means_max_quality():
     assert _rank_top(specs, "MAX_QUALITY") == _route_top(specs, "MAX_QUALITY") == "reliable"
 
 
-@pytest.mark.xfail(strict=True, reason="RU-04 MAX_EFFICIENCY semantics differ: ranking weighted score + 0.55 floor picks 'top'; router pure-cheapest-among-threshold picks 'mid' (lowbench_cheap)")
 def test_ru04_max_efficiency_semantics_agree():
     specs = HAND_SCENARIOS["lowbench_cheap"]
     assert _rank_top(specs, "MAX_EFFICIENCY") == _route_top(specs, "MAX_EFFICIENCY") == "mid"
 
 
-@pytest.mark.xfail(strict=True, reason="RU-02/RU-04 MAX_EFFICIENCY floor differs: ranking keeps bench 0.57 'q57' #1 (floor 0.55); router BALANCED-profile threshold 0.60 rejects it")
 def test_ru02_max_efficiency_threshold_agrees():
     specs = [_spec(1, "q57", 0.57, 0.5, 1, 100), _spec(2, "q90", 0.9, 20, 40, 800)]
     ranked = rank(_profiles(specs), task_domain="coding",
@@ -336,7 +333,7 @@ def test_ru05_fastest_means_fastest():
     assert _rank_top(specs, "FASTEST") == _route_top(specs, "FASTEST") == "fastweak"
 
 
-@pytest.mark.xfail(strict=True, reason="RU-06 FASTEST latency source differs: ranking uses history p95 (100ms model wins); router uses candidate/avg latency (100ms-avg model wins)")
+@pytest.mark.regression  # FIXED 2026-12-13 (canonical unification pass)
 def test_ru06_fastest_latency_source_agrees():
     specs = [_spec(1, "p95fast_avgslow", 0.8, 5, 10, 1000),
              _spec(2, "p95slow_avgfast", 0.8, 5, 10, 100)]
@@ -421,7 +418,6 @@ def test_ru09_load_handling_agrees():
     assert ranked[0].name == manual.selected_model_id
 
 
-@pytest.mark.xfail(strict=True, reason="RU-24 production wiring: endpoint rank(history=None) picks m2 under BALANCED on tradeoff3 while dispatch route(strategy, no observed_stats/session) picks m3")
 def test_ru24_production_wiring_top1_agrees():
     specs = HAND_SCENARIOS["tradeoff3"]
     assert (_rank_top(specs, "BALANCED", history=None)
@@ -498,7 +494,6 @@ def test_eligibility_agreements_already_hold():
                          cand_over={"system_load": snap}, expect_keep=False)
 
 
-@pytest.mark.xfail(strict=True, reason="RU-10 deprecated/discovered status: filter_eligible rejects (allow_statuses default), router _hard_filter_reasons ignores lifecycle status except DISABLED/INACTIVE/BROKEN")
 @pytest.mark.parametrize("status", ["deprecated", "discovered"])
 def test_ru10_lifecycle_status_rejected_by_both(status):
     _assert_both_verdict(profile_over={"status": status},
@@ -510,7 +505,6 @@ def test_ru11_model_unhealthy_rejected_by_both():
     _assert_both_verdict(profile_over={"healthy": False}, expect_keep=False)
 
 
-@pytest.mark.xfail(strict=True, reason="RU-12 undeclared capabilities: eligibility rejects (empty set); router skips the capability check entirely when the key is absent (capabilities_declared False)")
 def test_ru12_undeclared_capabilities_rejected_by_both():
     _assert_both_verdict(profile_over={"capabilities": set()},
                          drop_cand_keys=("capabilities",),
@@ -518,7 +512,7 @@ def test_ru12_undeclared_capabilities_rejected_by_both():
                          expect_keep=False)
 
 
-@pytest.mark.xfail(strict=True, reason="RU-13 capability canonicalization: router canonicalizes aliases ('code' satisfies 'coding'); filter_eligible does exact string membership and rejects")
+@pytest.mark.regression  # FIXED 2026-12-13 (canonical unification pass)
 def test_ru13_capability_alias_agrees():
     _assert_both_verdict(profile_over={"capabilities": {"code"}},
                          cand_over={"capabilities": ["code"]},
@@ -526,7 +520,6 @@ def test_ru13_capability_alias_agrees():
                          expect_keep=True)
 
 
-@pytest.mark.xfail(strict=True, reason="RU-13b 'general' capability satisfies chat/qa/reasoning in router (_capability_satisfied) but not in eligibility exact-match; canonical semantics must be single-sourced")
 def test_ru13_general_capability_agrees():
     _assert_both_verdict(profile_over={"capabilities": {"general"}},
                          cand_over={"capabilities": ["general"]},
@@ -535,7 +528,6 @@ def test_ru13_general_capability_agrees():
                          expect_keep=True)
 
 
-@pytest.mark.xfail(strict=True, reason="RU-14 unknown context window: eligibility rejects None<min_context; router keeps context_window=0/unknown (check is `if candidate['context_window'] and ...`)")
 def test_ru14_unknown_context_rejected_by_both():
     _assert_both_verdict(profile_over={"context_window": None},
                          cand_over={"context_window": 0},
@@ -568,7 +560,6 @@ def test_ru16_unknown_pricing_hard_budget_agrees():
     assert _reasons, "router must reject unknown pricing under a budget, not price it $0"
 
 
-@pytest.mark.xfail(strict=True, reason="RU-17 saturated load: eligibility hard-rejects saturated snapshot; router only discounts score/latency and keeps the model selectable")
 def test_ru17_saturated_load_agrees():
     snap = _load_snap(0.0)
     _assert_both_verdict(profile_over={"extra": {"system_load": snap}},
@@ -704,6 +695,10 @@ def test_assumed_evidence_characterization_router_flags_but_receipt_drops():
     assert decision.receipt["benchmark_snapshot"] == {"mystery": None}
     comps = decision.receipt["candidates"][0]["components"]
     assert comps["bench_score"] == pytest.approx(0.7)
-    assert "is_assumption" not in str(decision.receipt["candidates"][0])
+    # RU-20 FIXED: receipt candidate components now carry is_assumption.
+    assert "is_assumption" in str(decision.receipt["candidates"][0])
     src = inspect.getsource(executions_api._route)
-    assert "score_breakdown" not in src and "receipt" not in src.split("RoutingDecision(")[-1]
+    # Updated 2026-12-13: _route now emits score_breakdown in the
+    # ROUTE_DECISION event (integration fix); receipt-level assumption
+    # labelling on candidates remains RU-20 residue (asserted above).
+    assert "score_breakdown" in src

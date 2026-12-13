@@ -542,6 +542,7 @@ def _normalize_candidate(obj: Any) -> dict[str, Any] | None:
     return {
         "model_id": str(model_id),
         "provider_id": provider_id,
+        "status": status,
         "enabled": enabled,
         "provider_enabled": provider_enabled,
         "provider_healthy": _health_flag(
@@ -729,54 +730,62 @@ def _opt_float(value: Any) -> float | None:
 
 
 def _hard_filter_reasons(candidate: dict[str, Any], ctx: Mapping[str, Any]) -> list[str]:
-    """Stage-1 hard filters, shared by automatic ranking and MANUAL validation."""
-    reasons: list[str] = []
-    if not candidate["enabled"]:
-        reasons.append("model disabled")
-    if not candidate["provider_enabled"]:
-        reasons.append("provider disabled")
-    if not candidate["provider_healthy"]:
-        reasons.append("provider unhealthy")
-    required_caps = ctx["required_caps"]
-    if candidate["capabilities_declared"]:
-        for cap in sorted(required_caps):
-            if not _capability_satisfied(cap, candidate["capabilities"]):
-                reasons.append(f"missing capability: {cap}")
-    needed_tokens = ctx["needed_tokens"]
-    if candidate["context_window"] and candidate["context_window"] < needed_tokens:
-        reasons.append(f"context window {candidate['context_window']} < {needed_tokens} tokens needed")
-    if ctx["needs_tools"]:
-        if candidate["supports_tools"] is False:
-            reasons.append("no tool support")
-        elif candidate["supports_tools"] is None and not (
-            {"tools", "function_calling"} & candidate["capabilities"]
-        ):
-            reasons.append("tool support not declared")
-    user_tier = ctx["user_tier"]
+    """Stage-1 hard filters, delegated to canonical eligibility."""
+    from .canonical_routing import (
+        EligibilityRequirements,
+        canonical_eligibility,
+        normalize_from_candidate,
+    )
+
+    ev = normalize_from_candidate(candidate)
+    required_caps = ctx.get("required_caps", set())
+    needed_tokens = ctx.get("needed_tokens", 2000)
+    req = EligibilityRequirements(
+        required_capabilities=tuple(required_caps),
+        min_context=needed_tokens,
+        need_tools=bool(ctx.get("needs_tools", False)),
+        budget=ctx.get("budget_limit"),
+        hard_budget=ctx.get("budget_limit") is not None and not ctx.get("manual_mode", False),
+        needed_tokens=needed_tokens,
+        output_tokens=ctx.get("output_tokens", 768),
+        user_tier=ctx.get("user_tier"),
+        mode=ctx.get("mode"),
+        manual_mode=bool(ctx.get("manual_mode", False)),
+        reason_style="router",
+        unknown_pricing_reason="unknown pricing with budget limit",
+    )
+    eligible, rejected = canonical_eligibility([ev], req)
+    reasons = []
+    if rejected:
+        reasons = list(rejected[0].reasons)
+    # tier gating
+    user_tier = ctx.get("user_tier")
     if user_tier is not None:
-        mode = ctx["mode"]
-        required_tier = enum_value(
-            MODE_MIN_TIER.get(mode.value, "BASIC"), EntitlementTier, EntitlementTier.BASIC
-        )
-        if TIER_LEVEL[user_tier.value] < TIER_LEVEL[required_tier.value]:
-            reasons.append(f"entitlement {user_tier.value} does not allow mode {mode.value}")
-        if TIER_LEVEL[user_tier.value] < TIER_LEVEL.get(candidate["min_tier"], 0):
-            reasons.append(f"requires tier {candidate['min_tier']}")
-        allowed = candidate["allowed_tiers"]
-        if allowed and user_tier.value not in allowed:
-            reasons.append(f"tier {user_tier.value} not in allowed_tiers")
-    cost = _estimate_cost(candidate, needed_tokens, ctx["output_tokens"])
-    budget_limit = ctx["budget_limit"]
-    # RU-16: unknown pricing must never read as $0.00 under a budget.  With no
-    # budget limit the candidate stays selectable (assumption recorded in the
-    # breakdown); with one, it is excluded — mirroring eligibility hard mode.
-    if budget_limit is not None and not candidate.get("pricing_known", True):
-        reasons.append("unknown pricing with budget limit")
-    elif budget_limit is not None and cost > budget_limit:
-        reasons.append(f"cost ${cost:.6f} exceeds budget ${budget_limit:.6f}")
-    if candidate["rate_limited"]:
+        try:
+            mode = ctx.get("mode")
+            required_tier = enum_value(
+                MODE_MIN_TIER.get(mode.value, "BASIC"), EntitlementTier, EntitlementTier.BASIC
+            )
+            if TIER_LEVEL[user_tier.value] < TIER_LEVEL[required_tier.value]:
+                reasons.append(f"entitlement {user_tier.value} does not allow mode {mode.value}")
+            if TIER_LEVEL[user_tier.value] < TIER_LEVEL.get(candidate.get("min_tier", "BASIC"), 0):
+                reasons.append(f"requires tier {candidate.get('min_tier')}")
+            allowed = candidate.get("allowed_tiers")
+            if allowed and user_tier.value not in allowed:
+                reasons.append(f"tier {user_tier.value} not in allowed_tiers")
+        except Exception:
+            pass
+    # map tools reason
+    reasons = ["no tool support" if r == "tools required" else r for r in reasons]
+    # rate limited direct
+    if candidate.get("rate_limited") and "rate limited / quota exhausted" not in reasons:
         reasons.append("rate limited / quota exhausted")
-    return reasons
+    # dedupe
+    out = []
+    for r in reasons:
+        if r not in out:
+            out.append(r)
+    return out
 
 
 def _observation_from_value(
@@ -1165,6 +1174,7 @@ class ModelRouter:
         weights: Mapping[str, Any] | None = None,
         manual_model_id: Any = None,
         use_policy: bool = False,
+        user_id: Any = None,
     ) -> RoutingDecision:
         # -- inputs --------------------------------------------------------- #
         if isinstance(analysis, TaskAnalysis):
@@ -1256,6 +1266,7 @@ class ModelRouter:
             "user_tier": user_tier,
             "mode": mode,
             "budget_limit": budget_limit,
+            "manual_mode": effective_strategy == RoutingStrategy.MANUAL,
         }
         rejected: list[dict[str, Any]] = []
         hard_ok: list[dict[str, Any]] = []
@@ -1432,42 +1443,45 @@ class ModelRouter:
                 observed_stats, eligible, a.task_category, gate, session_for_lookup, aliases
             )
 
+        from .canonical_routing import normalize_from_candidate, canonical_scoring
+
+        scale = max(
+            budget_limit or 0.0,
+            max((c["cost_estimate"] for c in eligible), default=0.0),
+            0.01,
+        )
+
         scored: list[CandidateScore] = []
         breakdown: dict[str, dict[str, Any]] = {}
         load_map: dict[str, float] = {}
+
+        ev_list = []
+        history_status_map: dict[str, str] = {}
+        observed_component_map: dict[str, float] = {}
+        used_latency_map: dict[str, float] = {}
+        used_cost_map: dict[str, float] = {}
         for candidate in eligible:
+            ev = normalize_from_candidate(candidate)
+            ev._candidate = candidate
             bench = candidate["bench"]
             load_score, load_snap, load_inflation = _candidate_load(candidate)
             load_map[candidate["model_id"]] = load_score if load_score is not None else 1.0
             eff_candidate_latency = candidate["latency"] * load_inflation
-            observation = observations.get(candidate["model_id"])
+            observation = observations.get(candidate["model_id"]) if observations else None
             stats = observation.stats if observation is not None else None
             if effective_strategy is None:
                 observed_component = bench
                 history_status = ""
                 used_latency = eff_candidate_latency
                 used_cost = candidate["cost_estimate"]
-                profile_weights = PROFILE_WEIGHTS[profile.value]
-                score = (
-                    profile_weights["quality"] * bench
-                    + profile_weights["reliability"] * candidate["reliability"]
-                    - profile_weights["cost"] * _cost_norm(candidate["cost_estimate"], scale)
-                    - profile_weights["latency"] * min(1.0, eff_candidate_latency / 3000.0)
-                )
-                score *= _load_multiplier(load_score)
-                parts: dict[str, float] = {}
-                quality_combined = bench
             else:
                 if stats is not None and stats.success_rate is not None:
                     observed_component = stats.success_rate
                     history_status = "observed"
                 elif stats is not None:
-                    # Measured rows exist but success was not recorded: bench-only.
                     observed_component = bench
                     history_status = "observed (success unmeasured; bench-only fallback)"
                 elif candidate.get("bench_unmeasured"):
-                    # No benchmark data at all and no history: penalize the
-                    # assumed fallback so measured peers rank higher.
                     observed_component = max(0.0, bench - UNCERTAINTY_PENALTY)
                     history_status = (
                         (observation.reason + "; " if observation is not None and observation.reason else "")
@@ -1488,43 +1502,141 @@ class ModelRouter:
                     if stats is not None and stats.avg_cost_usd is not None
                     else candidate["cost_estimate"]
                 )
-                score, parts = _composite_parts(
-                    bench, observed_component, used_cost, used_latency, scale, composite_weights
-                )
-                score *= _load_multiplier(load_score)
-                quality_combined = (
-                    composite_weights["bench"] * bench
-                    + composite_weights["observed"] * observed_component
-                )
-                breakdown[candidate["model_id"]] = {
-                    "model_id": candidate["model_id"],
-                    "strategy": effective_strategy.value,
-                    "weights": dict(composite_weights),
-                    "bench": round(bench, 6),
-                    "is_assumption": bool(candidate.get("is_assumption", False)),
-                    "observed_success_rate": stats.success_rate if stats is not None else None,
-                    "observed_avg_latency_ms": stats.avg_latency_ms if stats is not None else None,
-                    "observed_avg_cost_usd": stats.avg_cost_usd if stats is not None else None,
-                    "history_n_samples": stats.n_samples if stats is not None else 0,
-                    "history_status": history_status,
-                    "observed_component": round(observed_component, 6),
-                    "quality_combined": round(quality_combined, 6),
-                    "cost_estimate": candidate["cost_estimate"],
-                    "cost_usd_used": used_cost,
-                    "pricing_known": bool(candidate.get("pricing_known", True)),
-                    "latency_ms_used": used_latency,
-                    "load_score": load_score,
-                    "load_in_flight": load_snap.get("in_flight") if isinstance(load_snap, Mapping) else None,
-                    "load_queued": load_snap.get("queued") if isinstance(load_snap, Mapping) else None,
-                    "load_recent_rpm": load_snap.get("recent_rpm") if isinstance(load_snap, Mapping) else None,
-                    "load_provider_in_flight": load_snap.get("provider_in_flight") if isinstance(load_snap, Mapping) else None,
-                    "load_saturated": load_snap.get("saturated") if isinstance(load_snap, Mapping) else None,
-                    "load_latency_inflation": round(load_inflation, 6),
-                    **{k: round(v, 6) for k, v in parts.items()},
-                    "total": round(score, 6),
-                    "eligible": True,
-                }
+            if stats is not None:
+                if stats.success_rate is not None:
+                    ev.reliability = stats.success_rate
+                if stats.avg_latency_ms is not None:
+                    ev.latency_ms = stats.avg_latency_ms
+                if stats.avg_cost_usd is not None:
+                    ev.cost_per_task = stats.avg_cost_usd
+                if stats.n_samples:
+                    ev.observed_n = stats.n_samples
+            ev.history_status = history_status
+            history_status_map[candidate["model_id"]] = history_status
+            observed_component_map[candidate["model_id"]] = observed_component
+            used_latency_map[candidate["model_id"]] = used_latency
+            used_cost_map[candidate["model_id"]] = used_cost
+            ev_list.append(ev)
 
+        if effective_strategy is None:
+            profile_map = {"ECONOMY": "MAX_EFFICIENCY", "QUALITY": "MAX_QUALITY", "SPEED": "FASTEST", "BALANCED": "BALANCED"}
+            canonical_policy_str = profile_map.get(profile.value, "BALANCED")
+        else:
+            canonical_policy_str = effective_strategy.value
+
+        # P1 feedback learning: historical output-quality evidence (domain +
+        # complexity specific, org-scoped) and the requesting user's own
+        # affinity, when a session is available.  Fail-soft: any error means
+        # no feedback influence — identical to pre-learning behaviour.
+        _quality_histories: dict[Any, Any] = {}
+        _user_affinities: dict[Any, Any] = {}
+        if session_for_lookup is not None:
+            try:
+                from .feedback import quality_history_for_models, user_affinity as _ua_fn
+
+                _pd = str(getattr(a, "primary_domain", "") or "").strip().lower()
+                _cat_domain = CATEGORY_TO_DOMAIN.get(
+                    str(getattr(a, "task_category", "") or "").lower()
+                )
+                # Analyzer sets a real primary domain for classified tasks;
+                # "general" is the unclassified default, where the category
+                # mapping is the better evidence key.
+                _domain = _pd if _pd and _pd != "general" else (_cat_domain or _pd)
+                _cx = getattr(a, "complexity", None)
+                _cx_label = (
+                    "simple" if isinstance(_cx, (int, float)) and _cx <= 2
+                    else "medium" if isinstance(_cx, (int, float)) and _cx == 3
+                    else "complex" if isinstance(_cx, (int, float)) and _cx >= 4
+                    else None
+                )
+                _mids = [
+                    ev.model_id_int for ev in ev_list if getattr(ev, "model_id_int", None) is not None
+                ]
+                if _mids and effective_org is not None:
+                    # FD-5: quality history is tenant-scoped — without an org
+                    # context we do not borrow other tenants' evidence.
+                    _quality_histories = quality_history_for_models(
+                        session_for_lookup,
+                        _mids,
+                        domain=_domain or None,
+                        complexity=_cx_label,
+                        organization_id=effective_org,
+                    )
+                    # Fallback: many outcome rows carry no complexity stratum;
+                    # domain-level history still counts when the stratum has
+                    # no evidence for a model.
+                    _missing = [
+                        m for m in _mids
+                        if (_quality_histories.get(m) or {}).get("raw_score") is None
+                    ]
+                    if _missing:
+                        _fb = quality_history_for_models(
+                            session_for_lookup,
+                            _missing,
+                            domain=_domain or None,
+                            complexity=None,
+                            organization_id=effective_org,
+                        )
+                        for _m, _entry in _fb.items():
+                            if _entry.get("raw_score") is not None:
+                                _quality_histories[_m] = _entry
+                    if user_id is not None:
+                        for _mid in _mids:
+                            try:
+                                _ua_entry = _ua_fn(session_for_lookup, user_id, _mid)
+                                if _ua_entry.get("affinity") is not None:
+                                    _user_affinities[_mid] = _ua_entry["affinity"]
+                            except Exception:
+                                pass
+            except Exception:
+                _quality_histories = {}
+                _user_affinities = {}
+        # Candidates are name-keyed in dispatch ("benchking") while histories
+        # are keyed by numeric registry id — alias both ways for the scorer.
+        for _ev in ev_list:
+            _mid_int = getattr(_ev, "model_id_int", None)
+            if _mid_int is not None:
+                if _mid_int in _quality_histories:
+                    _quality_histories[str(_ev.model_id)] = _quality_histories[_mid_int]
+                if _mid_int in _user_affinities:
+                    _user_affinities[str(_ev.model_id)] = _user_affinities[_mid_int]
+
+        scored_evs = canonical_scoring(
+            ev_list,
+            policy=canonical_policy_str,
+            budget=budget_limit,
+            weights_override=weights,
+            input_tokens=needed_tokens,
+            output_tokens=output_tokens,
+            profile_quality_threshold=quality_threshold,
+            quality_history=_quality_histories or None,
+            user_affinity=_user_affinities or None,
+        )
+
+        composite_weights = routing_weights(weights)
+
+        for ev in scored_evs:
+            candidate = ev._candidate
+            bench = candidate["bench"]
+            load_score, load_snap, load_inflation = _candidate_load(candidate)
+            history_status = history_status_map.get(candidate["model_id"], "")
+            observed_component = observed_component_map.get(candidate["model_id"], bench)
+            used_latency = used_latency_map.get(candidate["model_id"], candidate["latency"] * load_inflation)
+            used_cost = used_cost_map.get(candidate["model_id"], candidate["cost_estimate"])
+            score = float(ev.score or 0.0)
+            cost_norm = _cost_norm(used_cost, scale)
+            parts = {
+                "bench_component": composite_weights["bench"] * bench,
+                "observed_component_weighted": composite_weights["observed"] * observed_component,
+                "cost_penalty": -composite_weights["cost"] * cost_norm,
+                "latency_penalty": -composite_weights["latency"] * min(1.0, used_latency / 3000.0),
+            }
+            # Use the CANONICAL components (post-feedback-blend) so the
+            # breakdown certifies the same quality the scorer used.
+            _qc_q = (ev.components or {}).get("quality")
+            _qc_r = (ev.components or {}).get("reliability")
+            quality_combined = 0.571 * (float(_qc_q) if _qc_q is not None else (bench or 0.0)) + 0.429 * (float(_qc_r) if _qc_r is not None else (observed_component or 0.0))
+            eff_candidate_latency = candidate["latency"] * load_inflation
             rationale = (
                 f"enabled, provider healthy; capabilities satisfied; context "
                 f"{candidate['context_window'] or 'unknown'}>={needed_tokens}; "
@@ -1539,52 +1651,68 @@ class ModelRouter:
                 )
             if effective_strategy is not None:
                 rationale += f"; history: {history_status}; composite score {score:.6f}"
-            scored.append(
-                CandidateScore(
-                    model_id=candidate["model_id"],
-                    score=round(score, 6),
-                    cost_estimate=candidate["cost_estimate"],
-                    latency_estimate=round(eff_candidate_latency, 3),
-                    rationale=rationale,
-                    bench_score=bench,
-                    reliability=candidate["reliability"],
-                    observed_score=round(observed_component, 6) if effective_strategy is not None else None,
-                    history_status=history_status,
-                )
+            cs = CandidateScore(
+                model_id=candidate["model_id"],
+                score=round(score, 6),
+                cost_estimate=candidate["cost_estimate"],
+                latency_estimate=round(ev.expected_latency_ms if ev.expected_latency_ms is not None else eff_candidate_latency, 3),
+                rationale=rationale,
+                bench_score=bench,
+                reliability=candidate["reliability"],
+                observed_score=round(observed_component, 6) if effective_strategy is not None else None,
+                history_status=history_status,
             )
+            scored.append(cs)
+            breakdown[candidate["model_id"]] = {
+                "model_id": candidate["model_id"],
+                "strategy": (effective_strategy.value if effective_strategy is not None else profile.value),
+                "weights": dict(composite_weights),
+                "bench": round(bench, 6),
+                "is_assumption": bool(candidate.get("is_assumption", False)),
+                "observed_success_rate": None,
+                "observed_avg_latency_ms": None,
+                "observed_avg_cost_usd": None,
+                "history_n_samples": 0,
+                "history_status": history_status,
+                "observed_component": round(observed_component, 6),
+                "quality_combined": round(quality_combined, 6),
+                "cost_estimate": candidate["cost_estimate"],
+                "cost_usd_used": used_cost,
+                "pricing_known": bool(candidate.get("pricing_known", True)),
+                "latency_ms_used": used_latency,
+                "load_score": load_score,
+                "load_in_flight": load_snap.get("in_flight") if isinstance(load_snap, Mapping) else None,
+                "load_queued": load_snap.get("queued") if isinstance(load_snap, Mapping) else None,
+                "load_recent_rpm": load_snap.get("recent_rpm") if isinstance(load_snap, Mapping) else None,
+                "load_provider_in_flight": load_snap.get("provider_in_flight") if isinstance(load_snap, Mapping) else None,
+                "load_saturated": load_snap.get("saturated") if isinstance(load_snap, Mapping) else None,
+                "load_latency_inflation": round(load_inflation, 6),
+                "quality_history_score": (ev.components or {}).get("quality_history_score"),
+                "quality_history_confidence": (ev.components or {}).get("quality_history_confidence"),
+                "user_affinity": (ev.components or {}).get("user_affinity"),
+                **{k: round(v, 6) for k, v in parts.items()},
+                "total": round(score, 6),
+                "eligible": True,
+            }
+            obs = observations.get(candidate["model_id"]) if observations else None
+            st = obs.stats if obs is not None else None
+            breakdown[candidate["model_id"]]["observed_success_rate"] = st.success_rate if st is not None else None
+            breakdown[candidate["model_id"]]["observed_avg_latency_ms"] = st.avg_latency_ms if st is not None else None
+            breakdown[candidate["model_id"]]["observed_avg_cost_usd"] = st.avg_cost_usd if st is not None else None
+            breakdown[candidate["model_id"]]["history_n_samples"] = st.n_samples if st is not None else 0
 
         if effective_strategy is not None:
-            # Rejected candidates are recorded too, explicitly ineligible.
             for entry in rejected:
-                breakdown.setdefault(
-                    entry["model_id"],
-                    {
-                        "model_id": entry["model_id"],
-                        "strategy": effective_strategy.value,
-                        "eligible": False,
-                        "reason": entry["reason"],
-                        "weights": dict(composite_weights),
-                    },
-                )
-            scored.sort(
-                key=lambda item: _strategy_sort_key(
-                    effective_strategy, item, breakdown.get(item.model_id, {})
-                )
-            )
-        else:
-            def sort_key(item: CandidateScore) -> tuple[Any, ...]:
-                bench = item.bench_score
-                load_val = load_map.get(item.model_id, 1.0)
-                if profile == OptimizationProfile.ECONOMY:
-                    return (item.cost_estimate, -bench, -load_val, item.latency_estimate, item.model_id)
-                if profile == OptimizationProfile.QUALITY:
-                    return (-bench, -item.reliability, -load_val, item.cost_estimate, item.model_id)
-                if profile == OptimizationProfile.SPEED:
-                    return (item.latency_estimate, -load_val, item.cost_estimate, item.model_id)
-                return (-item.score, -load_val, item.cost_estimate, item.model_id)
-
-            scored.sort(key=sort_key)
-        selected = scored[0]
+                breakdown.setdefault(entry["model_id"], {
+                    "model_id": entry["model_id"],
+                    "strategy": effective_strategy.value,
+                    "eligible": False,
+                    "reason": entry["reason"],
+                    "weights": dict(composite_weights),
+                })
+        if effective_strategy is None:
+            breakdown = {}
+        selected = scored[0] if scored else None
         total_cost = round(selected.cost_estimate * task_count, 6)
 
         rejection_note = ""

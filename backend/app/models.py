@@ -709,8 +709,8 @@ class UsageRecord(Base, TimestampMixin):
         ForeignKey("models.id", ondelete="SET NULL"), nullable=True, index=True
     )
     unit: Mapped[str] = mapped_column(String(32), default="chat", nullable=False)
-    input_tokens: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    output_tokens: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    input_tokens: Mapped[int | None] = mapped_column(Integer, default=None, nullable=True)
+    output_tokens: Mapped[int | None] = mapped_column(Integer, default=None, nullable=True)
     cached_tokens: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     cost_estimate: Mapped[float | None] = mapped_column(Numeric(12, 6), nullable=True)
 

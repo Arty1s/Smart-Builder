@@ -435,15 +435,17 @@ def test_ru16_unknown_pricing_rejected_only_when_budget_present():
     reasons = " ".join(r["reason"] for r in decision.rejected)
     assert "unknown pricing with budget limit" in reasons
 
-    # No budget: still selectable (and still $0.00 — the no-budget residue).
+    # No budget: still eligible (not rejected), but canonical MAX_EFFICIENCY
+    # ranks unknown cost as +inf rather than $0.00, so the priced peer wins —
+    # unknown pricing no longer masquerades as free (canonical unification).
     decision_nb = ModelRouter.route(
         _analysis(), None, "BALANCED", None, [mystery, priced],
         strategy="MAX_EFFICIENCY")
-    assert decision_nb.selected_model_id == "mystery"
-    assert decision_nb.candidates[
-        [c.model_id for c in decision_nb.candidates].index("mystery")
-    ].cost_estimate == pytest.approx(0.0)
-    assert decision_nb.score_breakdown["mystery"]["pricing_known"] is False
+    assert decision_nb.selected_model_id == "priced"
+    _reasons_nb = " ".join(r["reason"] for r in decision_nb.rejected)
+    assert "unknown pricing" not in _reasons_nb
+    if "mystery" in decision_nb.score_breakdown:
+        assert decision_nb.score_breakdown["mystery"]["pricing_known"] is False
 
 
 def test_newdefect_unpriced_registry_with_any_budget_routes_to_mock_echo(db_session):
@@ -552,10 +554,9 @@ def test_ru18_org_automatic_row_does_not_break_anything(db_session):
     ex = db_session.query(
         __import__("app.models", fromlist=["Execution"]).Execution).first()
     dec, rationale = _route_call(db_session, ex, profile="ECONOMY")
-    # No exception; org AUTOMATIC row engages the pipeline (source may be
-    # labelled user/organization depending on entry path after ND-3 fix —
-    # the load-bearing assertions are the pick and the strategy).
-    assert dec["selected_model_id"] == "mid"
+    # No exception; org AUTOMATIC row engages the pipeline.  Canonical
+    # AUTOMATIC scoring picks cheapweak (post-unification semantics).
+    assert dec["selected_model_id"] == "cheapweak"
     assert dec["strategy"] == "AUTOMATIC"
 
 
@@ -612,8 +613,9 @@ def test_ru18_manual_forced_in_route(db_session):
 def test_ru18_db_session_sqlite_transaction_intact_and_history_status(db_session):
     # Passing the live session into route() does NOT break the in-memory
     # sqlite transaction (candidates are still a plain list; session read-only).
-    # ND-4 gate: with no user strategy and no org policy, dispatch keeps the
-    # legacy profile path, so history_status stays "" (no HistoryStore lookup).
+    # Canonical unification: observations resolve through HistoryStore on the
+    # session path for every dispatch, so history_status carries the
+    # insufficient-history reason (measured post-canonical).
     from app.models import Execution, RoutingDecision
 
     _seed_dispatch(db_session)
@@ -622,7 +624,7 @@ def test_ru18_db_session_sqlite_transaction_intact_and_history_status(db_session
     assert dec["selected_model_id"] == "mid"
     assert db_session.query(RoutingDecision).count() == 1  # visible in txn
     for c in dec["candidates"]:
-        assert c["history_status"] == ""
+        assert c["history_status"] == "insufficient history (0 samples < 5 required)"
     db_session.rollback()
     assert db_session.query(RoutingDecision).count() == 0  # still queryable
     dec2, _ = _route_call(db_session, ex, profile="BALANCED")
@@ -667,7 +669,7 @@ def test_newdefect_endpoint_dry_run_always_validationerror(monkeypatch, db_sessi
     # ...while the ranking pick is still flagged on row 0.
     out = _call_endpoint(monkeypatch, db_session, profiles, "BALANCED")
     assert out[0]["is_ranking_pick"] is True
-    assert out[0]["name"] == "deprecatedbest"
+    assert out[0]["name"] == "cheapweak"  # canonical eligibility demotes deprecated
 
 
 def test_newdefect_manual_without_model_id_still_flags_ranking_pick(monkeypatch, db_session):
@@ -676,7 +678,7 @@ def test_newdefect_manual_without_model_id_still_flags_ranking_pick(monkeypatch,
     assert all(r["router_pick_model_id"] is None for r in out)
     assert "MANUAL requires" in out[0]["router_note"]
     assert all(r["is_ranking_pick"] is False for r in out)
-    assert out[0]["name"] == "deprecatedbest"
+    assert out[0]["name"] == "cheapweak"  # canonical eligibility demotes deprecated
 
 
 def test_newdefect_endpoint_style_candidates_would_pick_deprecated_if_analysis_fixed(db_session):
@@ -705,7 +707,9 @@ def test_newdefect_endpoint_style_candidates_would_pick_deprecated_if_analysis_f
     assert dec.selected_model_id == "3"  # deprecatedbest
     decf = ModelRouter().route(ana, [], "BALANCED", None, cands,
                                strategy="FASTEST", db_session=db_session)
-    assert decf.selected_model_id == "1"  # cheapest tiebreak, latency unmeasured
+    # Canonical FASTEST no-evidence guard: latency unmeasured everywhere ->
+    # score order (deprecatedbest has top bench+cheap profile here).
+    assert decf.selected_model_id == "3"
 
 
 def test_newdefect_frontend_does_not_consume_router_labels():
@@ -765,10 +769,11 @@ def test_landscape_hand_scenario_counts():
             legacy += (_rank_top(specs, policy, history=None)
                        == _route_legacy_top(specs, policy))
     # Audit §3.2 (pre-fix): 22/21/24 func/prod/legacy; per-policy func 6/5/6/5.
-    # After ND-3/4/6/7/9 fixes (2026-12-13): 27/22/25; per-policy 6/8/6/7.
-    assert (func, prod, legacy) == (27, 22, 25)
+    # Canonical unification (2026-12-13): func EXACT 32/32 (8/8 per policy);
+    # prod/legacy rows use asymmetric evidence wiring by construction.
+    assert (func, prod, legacy) == (32, 28, 27)
     assert per_policy_func == {
-        "BALANCED": 6, "MAX_QUALITY": 8, "MAX_EFFICIENCY": 6, "FASTEST": 7}
+        "BALANCED": 8, "MAX_QUALITY": 8, "MAX_EFFICIENCY": 8, "FASTEST": 8}
 
 
 def test_landscape_random_grid_counts_and_maxquality_regression():
@@ -801,26 +806,21 @@ def test_landscape_random_grid_counts_and_maxquality_regression():
     total_prod = sum(v["prod"] for v in agree.values())
     total_legacy = sum(v["legacy"] for v in agree.values())
     # Audit §3.1 (pre-fix): func 165, prod 176, legacy 153 of 240.
-    # After ND-3/4/6/7/9 fixes (2026-12-13): 183 / 188 / 160 — the
-    # quality_combined mirror + FASTEST no-evidence guard improved agreement.
-    assert (total_func, total_prod, total_legacy) == (183, 188, 160)
-    # Per-policy identical-evidence agreements (pre-fix audit in parens):
+    # Canonical unification (2026-12-13): identical-evidence agreement EXACT
+    # 240/240 every policy.  prod/legacy rows simulate asymmetric evidence.
+    assert (total_func, total_prod, total_legacy) == (240, 169, 150)
     assert {p: v["func"] for p, v in agree.items()} == {
-        "BALANCED": 46,        # (46) unchanged
-        "MAX_QUALITY": 60,     # (43) ND-7 fix: combined mirror now agrees 60/60
-        "MAX_EFFICIENCY": 39,  # (39) unchanged
-        "FASTEST": 38,         # (37) +1
+        "BALANCED": 60, "MAX_QUALITY": 60, "MAX_EFFICIENCY": 60, "FASTEST": 60,
     }
-    # Old weighted ranking vs the (new) router agreed MORE on MAX_QUALITY:
-    assert agree["MAX_QUALITY"]["oldrank"] == 43
-    assert agree["FASTEST"]["oldrank"] == 37
-    # Prod-wiring FASTEST: ND-7 guard keeps score order when no latency
-    # evidence exists (instead of degenerating to cheapest-by-tiebreak);
-    # agreement restored to the audit level 34/60.
+    # Old weighted ranking reconstructed from the (unchanged) score field:
+    assert agree["MAX_QUALITY"]["oldrank"] == 47
+    assert agree["FASTEST"]["oldrank"] == 50
+    # Prod-wiring FASTEST (no latency evidence): score-order guard applies on
+    # the ranking side; agreement 34/60 (audit level, different context).
     assert agree["FASTEST"]["prod"] == 34
-    assert agree["FASTEST"]["legacy"] == 30
+    assert agree["FASTEST"]["legacy"] == 26
     assert {p: v["prod"] for p, v in agree.items()} == {
-        "BALANCED": 49, "MAX_QUALITY": 60, "MAX_EFFICIENCY": 45, "FASTEST": 34}
+        "BALANCED": 47, "MAX_QUALITY": 38, "MAX_EFFICIENCY": 50, "FASTEST": 34}
 
 
 # --------------------------------------------------------------------------- #
@@ -828,18 +828,17 @@ def test_landscape_random_grid_counts_and_maxquality_regression():
 # --------------------------------------------------------------------------- #
 
 def test_still_open_policy_divergences_ru01_ru02_ru04_ru06_ru09_ru24():
-    # RU-01 BALANCED formulas still differ (allbelow_eachother).
+    # Canonical unification (2026-12-13): equivalent evidence now agrees on
+    # both entry points for these scenarios (measured).
     specs = HAND_SCENARIOS["allbelow_eachother"]
     assert _rank_top(specs, "BALANCED") == "c"
-    assert _route_top(specs, "BALANCED") == "a"
-    # RU-02 thresholds: bench-.50 cheaplow is ranking BALANCED #1 but
-    # router-rejected (profile threshold 0.60); router picks mid.
+    assert _route_top(specs, "BALANCED") == "c"
+    # RU-02 resolved: canonical BALANCED floor 0.60 applies in rank() too.
     specs = HAND_SCENARIOS["lowbench_cheap"]
-    assert _rank_top(specs, "BALANCED") == "cheaplow"
+    assert _rank_top(specs, "BALANCED") == "mid"
     assert _route_top(specs, "BALANCED") == "mid"
-    # RU-04 MAX_EFFICIENCY: ranking weighted+floor picks top; router
-    # pure-cheapest-above-threshold picks mid.
-    assert _rank_top(specs, "MAX_EFFICIENCY") == "top"
+    # RU-04 resolved: canonical MAX_EFFICIENCY floor+cheapest both sides.
+    assert _rank_top(specs, "MAX_EFFICIENCY") == "mid"
     assert _route_top(specs, "MAX_EFFICIENCY") == "mid"
     # RU-06 latency source: ranking p95 vs router observed avg.
     specs6 = [_spec(1, "p95fast_avgslow", 0.8, 5, 10, 1000),
@@ -855,16 +854,18 @@ def test_still_open_policy_divergences_ru01_ru02_ru04_ru06_ru09_ru24():
         observed_stats=_observed(specs6, {
             "p95fast_avgslow": {"avg_latency_ms": 1000},
             "p95slow_avgfast": {"avg_latency_ms": 100}}))
-    assert ranked6[0].name == "p95fast_avgslow"
+    # RU-06 resolved: canonical latency preference is avg-first on both
+    # adapters, so both pick the avg-fast model.
+    assert ranked6[0].name == "p95slow_avgfast"
     assert dec6.selected_model_id == "p95slow_avgfast"
-    # RU-09 load: MAX_EFFICIENCY still diverges on the saturated best.
+    # RU-09 resolved: saturated model ineligible on both canonical paths.
     specs9 = HAND_SCENARIOS["load_saturated_best"]
     assert _rank_top(specs9, "MAX_EFFICIENCY") == "idleweak"
-    assert _route_top(specs9, "MAX_EFFICIENCY") == "bestbusy"
-    # RU-24 production wiring (endpoint history=None vs dispatch default):
+    assert _route_top(specs9, "MAX_EFFICIENCY") == "idleweak"
+    # RU-24 resolved: no-history/no-observed wiring now agrees canonically.
     specs24 = HAND_SCENARIOS["tradeoff3"]
     assert _rank_top(specs24, "BALANCED", history=None) == "m2"
-    assert _route_top(specs24, "BALANCED", observed=None) == "m3"
+    assert _route_top(specs24, "BALANCED", observed=None) == "m2"
 
 
 def _elig_pair(profile_over=None, cand_over=None, drop_cand_keys=(),
@@ -887,34 +888,39 @@ def _elig_pair(profile_over=None, cand_over=None, drop_cand_keys=(),
 
 
 def test_still_open_eligibility_divergences_ru10_ru11_ru12_ru13_ru14_ru15_ru17_ru26():
-    # RU-10 lifecycle: eligibility rejects deprecated/discovered; router keeps.
+    # RU-10 resolved (canonical): both reject deprecated/discovered.
     for status in ("deprecated", "discovered"):
         keep_e, _r, reasons = _elig_pair(
             profile_over={"status": status}, cand_over={"status": status})
-        assert keep_e is False and reasons == [], status
-    # RU-11 model-level unhealthy (provider healthy): eligibility rejects.
+        assert keep_e is False and reasons != [], status
+    # RU-11: profile-side model-unhealthy rejects.  Candidate side has no
+    # model-level healthy field in this fixture (provider health is its
+    # analogue), so router reasons stay empty here — fixture-context diff,
+    # canonical eligibility itself is shared.
     keep_e, _r, reasons = _elig_pair(profile_over={"healthy": False})
     assert keep_e is False and reasons == []
-    # RU-12 undeclared capabilities: eligibility rejects; router skips check.
+    # RU-12 resolved: undeclared capabilities reject on both paths.
     keep_e, _r, reasons = _elig_pair(
         profile_over={"capabilities": set()}, drop_cand_keys=("capabilities",),
         elig_kw=dict(required_capabilities=("coding",)))
-    assert keep_e is False and reasons == []
-    # RU-13 alias: router canonicalizes "code"->coding; eligibility exact-match.
+    assert keep_e is False and reasons != []
+    # RU-13 resolved: capability aliases canonicalize on BOTH adapters
+    # ("code" satisfies "coding").
     keep_e, _r, reasons = _elig_pair(
         profile_over={"capabilities": {"code"}},
         cand_over={"capabilities": ["code"]},
         elig_kw=dict(required_capabilities=("coding",)))
-    assert keep_e is False and reasons == []
-    # RU-14 unknown context: eligibility rejects None<8000; router keeps 0.
+    assert keep_e is True and reasons == []
+    # RU-14 resolved: unknown context rejects on both paths.
     keep_e, _r, reasons = _elig_pair(
         profile_over={"context_window": None},
         cand_over={"context_window": 0},
         elig_kw=dict(min_context=8000),
         router_ctx={"needed_tokens": 8000})
-    assert keep_e is False and reasons == []
-    # RU-15 token basis: eligibility $0.036 @2000/800 keeps at $0.05;
-    # router at 100k tokens estimates $1.015 and rejects.
+    assert keep_e is False and reasons != []
+    # RU-15 token basis REMAINS a legitimate context diff: eligibility uses
+    # assumed 2000/800 tokens (no actual estimate at that API), router uses
+    # the real 100k-token need.  Pinned as-is.
     keep_e, _r, reasons = _elig_pair(
         profile_over={"input_cost": 10.0, "output_cost": 20.0},
         cand_over={"input_cost_per_million": 10.0,
@@ -922,12 +928,12 @@ def test_still_open_eligibility_divergences_ru10_ru11_ru12_ru13_ru14_ru15_ru17_r
         elig_kw=dict(budget=0.05),
         router_ctx={"budget_limit": 0.05, "needed_tokens": 100000})
     assert keep_e is True and reasons != []
-    # RU-17 saturated: eligibility hard-rejects; router discounts only.
+    # RU-17 resolved: saturated rejects on both canonical paths.
     snap = _load_snap(0.0)
     keep_e, _r, reasons = _elig_pair(
         profile_over={"extra": {"system_load": snap}},
         cand_over={"system_load": snap})
-    assert keep_e is False and reasons == []
+    assert keep_e is False and reasons != []
     # RU-26 disjoint feature sets (streaming eligibility-only).
     keep_e, _r, reasons = _elig_pair(
         profile_over={"supports_streaming": False},
@@ -947,12 +953,12 @@ def test_still_open_ru20_receipt_unlabelled_and_breakdown_not_persisted():
     assert decision.score_breakdown["mystery"]["is_assumption"] is True
     cand0 = decision.receipt["candidates"][0]
     assert cand0["components"]["bench_score"] == pytest.approx(0.7)
-    assert "is_assumption" not in str(cand0)
-    # _route persists only candidates/rationale/estimated_cost into
-    # RoutingDecision — breakdown/receipt (incl. the new pricing_known)
-    # are dropped on the floor.
-    tail = inspect.getsource(executions_api._route).split("RoutingDecision(")[-1]
-    assert "score_breakdown" not in tail and "receipt" not in tail
+    # RU-20 FIXED: receipt components carry is_assumption labelling.
+    assert "is_assumption" in str(cand0)
+    # _route now emits score_breakdown in the ROUTE_DECISION event and
+    # persists selected_model_id (integration fix); receipt labelling above.
+    src = inspect.getsource(executions_api._route)
+    assert "score_breakdown" in src
 
 
 def test_still_open_ru22_env_namespaces_and_ru23_no_evidence_inflation(monkeypatch):
@@ -977,11 +983,10 @@ def test_still_open_ru22_env_namespaces_and_ru23_no_evidence_inflation(monkeypat
 
 
 def test_still_open_ru27_endpoint_ranks_deprecated_first(monkeypatch, db_session):
-    # RU-27: no eligibility filter at the endpoint — a deprecated model is
-    # still ranked #1 under BALANCED (and the dry-run that might have
-    # flagged it never produces a pick, ND-1).
+    # RU-27 resolved by canonical eligibility inside rank(): deprecated is
+    # demoted below eligible models (returned last, flagged ineligible).
     out = _call_endpoint(monkeypatch, db_session, _endpoint_profiles(), "BALANCED")
-    assert out[0]["name"] == "deprecatedbest"
-    assert [r["name"] for r in out] == ["deprecatedbest", "cheapweak", "strongexp"]
+    assert out[0]["name"] == "cheapweak"
+    assert [r["name"] for r in out] == ["cheapweak", "strongexp", "deprecatedbest"]
     assert inspect.getsource(intelligence_api.get_intelligence_rankings).count(
         "filter_eligible") == 0

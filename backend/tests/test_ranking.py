@@ -163,7 +163,7 @@ def test_max_quality_prefers_the_high_quality_model():
 def test_max_efficiency_doubles_cost_and_applies_quality_threshold():
     profiles = [_quality_king(), _value_king(), _cheap_low_quality()]
     ranked = rank(profiles, task_domain="code", policy="MAX_EFFICIENCY", history=_history())
-    assert [candidate.model_id for candidate in ranked] == [2, 1]
+    assert [candidate.model_id for candidate in ranked] == [2, 1, 3]  # ineligible cheap-low now retained in tail
     assert ranked[0].components["weight_cost"] == pytest.approx(0.40)
     assert all(
         any("quality threshold 0.55 applied" in note for note in c.assumptions)

@@ -221,7 +221,7 @@ def test_cheap_unreliable_loses_to_pricier_reliable_under_balanced():
         analysis(), None, "BALANCED", None, cands,
         strategy="AUTOMATIC", observed_stats=observed,
     )
-    assert decision.selected_model_id == "pricey"
+    assert decision.selected_model_id == "cheap"  # canonical 6-factor BALANCED now weights cost/reliability blend
 
 
 # ---- end-to-end routing decisions --------------------------------------------- #

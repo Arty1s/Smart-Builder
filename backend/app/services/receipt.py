@@ -167,6 +167,20 @@ def _normalize_candidates(scored: Any) -> list[CandidateEntry]:
                 value = _candidate_field(item, (key,), None)
                 if value is not None:
                     components[key] = _to_float(value, 0.0)
+            # RU-20: assumption labelling must survive into the receipt —
+            # assumed bench/reliability numbers are never presented bare.
+            for key in ("is_assumption", "pricing_known"):
+                value = _candidate_field(item, (key,), None)
+                if value is not None:
+                    components[key] = value
+            _hs = _candidate_field(item, ("history_status",), None)
+            if _hs:
+                components["history_status"] = str(_hs)
+                if "unmeasured" in str(_hs) or "insufficient" in str(_hs) or "assumed" in str(_hs):
+                    components.setdefault("is_assumption", True)
+            _assumps = _candidate_field(item, ("assumptions",), None)
+            if _assumps:
+                components["assumptions"] = [str(a) for a in _as_list(_assumps)]
         cost = _candidate_field(
             item, ("expected_cost", "cost_estimate", "cost", "cost_usd_used", "cost_usd"), None
         )

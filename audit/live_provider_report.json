@@ -1,0 +1,272 @@
+{
+  "generated_at": "2026-12-13T20:06:31.153951+00:00",
+  "mode": "dry-run",
+  "provider": "opencode",
+  "key_present": false,
+  "max_budget_usd": 1.0,
+  "estimated_spend_usd": 0.0,
+  "budget_aborted": false,
+  "steps": [
+    {
+      "step": 1,
+      "name": "connectivity_models_list",
+      "status": "SKIP",
+      "detail": "dry-run: no network, no execution",
+      "measurements": {}
+    },
+    {
+      "step": 2,
+      "name": "discovery",
+      "status": "SKIP",
+      "detail": "dry-run: no network, no execution",
+      "measurements": {}
+    },
+    {
+      "step": 3,
+      "name": "pricing_presence_audit",
+      "status": "SKIP",
+      "detail": "dry-run: no network, no execution",
+      "measurements": {}
+    },
+    {
+      "step": 4,
+      "name": "basic_inference",
+      "status": "SKIP",
+      "detail": "dry-run: no network, no execution",
+      "measurements": {}
+    },
+    {
+      "step": 5,
+      "name": "streaming_probe",
+      "status": "SKIP",
+      "detail": "dry-run: no network, no execution",
+      "measurements": {}
+    },
+    {
+      "step": 6,
+      "name": "structured_output_probe",
+      "status": "SKIP",
+      "detail": "dry-run: no network, no execution",
+      "measurements": {}
+    },
+    {
+      "step": 7,
+      "name": "tool_call_probe",
+      "status": "SKIP",
+      "detail": "dry-run: no network, no execution",
+      "measurements": {}
+    },
+    {
+      "step": 8,
+      "name": "token_usage_capture",
+      "status": "SKIP",
+      "detail": "dry-run: no network, no execution",
+      "measurements": {}
+    },
+    {
+      "step": 9,
+      "name": "latency_cost_measurement",
+      "status": "SKIP",
+      "detail": "dry-run: no network, no execution",
+      "measurements": {}
+    },
+    {
+      "step": 10,
+      "name": "capability_mini_eval_arithmetic",
+      "status": "SKIP",
+      "detail": "dry-run: no network, no execution",
+      "measurements": {}
+    },
+    {
+      "step": 11,
+      "name": "capability_mini_eval_code_fix",
+      "status": "SKIP",
+      "detail": "dry-run: no network, no execution",
+      "measurements": {}
+    },
+    {
+      "step": 12,
+      "name": "capability_mini_eval_json_extraction",
+      "status": "SKIP",
+      "detail": "dry-run: no network, no execution",
+      "measurements": {}
+    },
+    {
+      "step": 13,
+      "name": "dispatch_dry_run_single",
+      "status": "SKIP",
+      "detail": "dry-run: no network, no execution",
+      "measurements": {}
+    },
+    {
+      "step": 14,
+      "name": "dispatch_dry_run_same_model_multi",
+      "status": "SKIP",
+      "detail": "dry-run: no network, no execution",
+      "measurements": {}
+    },
+    {
+      "step": 15,
+      "name": "dispatch_dry_run_multi_model_multi",
+      "status": "SKIP",
+      "detail": "dry-run: no network, no execution",
+      "measurements": {}
+    },
+    {
+      "step": 16,
+      "name": "dispatch_dry_run_auto",
+      "status": "SKIP",
+      "detail": "dry-run: no network, no execution",
+      "measurements": {}
+    },
+    {
+      "step": 17,
+      "name": "failure_fallback_probe",
+      "status": "SKIP",
+      "detail": "dry-run: no network, no execution",
+      "measurements": {}
+    },
+    {
+      "step": 18,
+      "name": "competitive_arms_pointer",
+      "status": "SKIP",
+      "detail": "dry-run: no network, no execution",
+      "measurements": {}
+    }
+  ],
+  "results": [
+    {
+      "step": 1,
+      "name": "connectivity_models_list",
+      "status": "SKIP",
+      "detail": "dry-run: no network, no execution",
+      "measurements": {}
+    },
+    {
+      "step": 2,
+      "name": "discovery",
+      "status": "SKIP",
+      "detail": "dry-run: no network, no execution",
+      "measurements": {}
+    },
+    {
+      "step": 3,
+      "name": "pricing_presence_audit",
+      "status": "SKIP",
+      "detail": "dry-run: no network, no execution",
+      "measurements": {}
+    },
+    {
+      "step": 4,
+      "name": "basic_inference",
+      "status": "SKIP",
+      "detail": "dry-run: no network, no execution",
+      "measurements": {}
+    },
+    {
+      "step": 5,
+      "name": "streaming_probe",
+      "status": "SKIP",
+      "detail": "dry-run: no network, no execution",
+      "measurements": {}
+    },
+    {
+      "step": 6,
+      "name": "structured_output_probe",
+      "status": "SKIP",
+      "detail": "dry-run: no network, no execution",
+      "measurements": {}
+    },
+    {
+      "step": 7,
+      "name": "tool_call_probe",
+      "status": "SKIP",
+      "detail": "dry-run: no network, no execution",
+      "measurements": {}
+    },
+    {
+      "step": 8,
+      "name": "token_usage_capture",
+      "status": "SKIP",
+      "detail": "dry-run: no network, no execution",
+      "measurements": {}
+    },
+    {
+      "step": 9,
+      "name": "latency_cost_measurement",
+      "status": "SKIP",
+      "detail": "dry-run: no network, no execution",
+      "measurements": {}
+    },
+    {
+      "step": 10,
+      "name": "capability_mini_eval_arithmetic",
+      "status": "SKIP",
+      "detail": "dry-run: no network, no execution",
+      "measurements": {}
+    },
+    {
+      "step": 11,
+      "name": "capability_mini_eval_code_fix",
+      "status": "SKIP",
+      "detail": "dry-run: no network, no execution",
+      "measurements": {}
+    },
+    {
+      "step": 12,
+      "name": "capability_mini_eval_json_extraction",
+      "status": "SKIP",
+      "detail": "dry-run: no network, no execution",
+      "measurements": {}
+    },
+    {
+      "step": 13,
+      "name": "dispatch_dry_run_single",
+      "status": "SKIP",
+      "detail": "dry-run: no network, no execution",
+      "measurements": {}
+    },
+    {
+      "step": 14,
+      "name": "dispatch_dry_run_same_model_multi",
+      "status": "SKIP",
+      "detail": "dry-run: no network, no execution",
+      "measurements": {}
+    },
+    {
+      "step": 15,
+      "name": "dispatch_dry_run_multi_model_multi",
+      "status": "SKIP",
+      "detail": "dry-run: no network, no execution",
+      "measurements": {}
+    },
+    {
+      "step": 16,
+      "name": "dispatch_dry_run_auto",
+      "status": "SKIP",
+      "detail": "dry-run: no network, no execution",
+      "measurements": {}
+    },
+    {
+      "step": 17,
+      "name": "failure_fallback_probe",
+      "status": "SKIP",
+      "detail": "dry-run: no network, no execution",
+      "measurements": {}
+    },
+    {
+      "step": 18,
+      "name": "competitive_arms_pointer",
+      "status": "SKIP",
+      "detail": "dry-run: no network, no execution",
+      "measurements": {}
+    }
+  ],
+  "summary": {
+    "PASS": 0,
+    "FAIL": 0,
+    "SKIP": 18,
+    "BLOCKED": 0
+  },
+  "verdict": "see steps"
+}

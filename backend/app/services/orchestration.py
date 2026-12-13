@@ -272,8 +272,8 @@ class AgentRun:
     from_checkpoint: bool = False
     cost_usd: float = 0.0
     # Additive token telemetry used by adaptive complexity detection.
-    input_tokens: int = 0
-    output_tokens: int = 0
+    input_tokens: Optional[int] = None
+    output_tokens: Optional[int] = None
     started_at: Optional[str] = None
     finished_at: Optional[str] = None
 
@@ -1864,8 +1864,8 @@ class AgentOrchestrator:
         run: AgentRun,
         ctx: _RunContext,
         cost: float,
-        input_tokens: int,
-        output_tokens: int,
+        input_tokens: Optional[int],
+        output_tokens: Optional[int],
         *,
         kind: str = "agent_chat",
     ) -> None:
@@ -1877,10 +1877,10 @@ class AgentOrchestrator:
                 cap="max_cost_usd", limit=float(max_cost),
             )
         ctx.spent_usd += cost
-        ctx.total_tokens += int(input_tokens) + int(output_tokens)
+        ctx.total_tokens += int(input_tokens or 0) + int(output_tokens or 0)
         run.cost_usd += cost
-        run.input_tokens = int(input_tokens)
-        run.output_tokens = int(output_tokens)
+        run.input_tokens = input_tokens
+        run.output_tokens = output_tokens
         if self.usage is not None:
             try:
                 self.usage.record_usage(
@@ -1949,13 +1949,15 @@ class AgentOrchestrator:
         return str(response)
 
     @staticmethod
-    def _extract_usage(response: Any) -> tuple[float, int, int]:
+    def _extract_usage(response: Any) -> tuple[float, Optional[int], Optional[int]]:
         """Read usage from dicts, pydantic models and plain provider objects.
 
         Provider adapters (including MockProvider) expose token counts directly
         on the response object without a nested ``usage`` mapping. Those fields
         are part of the provider contract and must be accounted for, otherwise a
-        successful chat would be billed as zero tokens.
+        successful chat would be billed as zero tokens. When a provider does not
+        expose token counts, ``None`` is returned (never ``0``) so callers can
+        distinguish "unknown" from "zero tokens".
         """
         direct_cost: Any = None
         direct_input: Any = None
@@ -1982,17 +1984,26 @@ class AgentOrchestrator:
         cost = _field(usage, "cost_usd", "total_cost", "cost", default=direct_cost)
         input_tokens = _field(
             usage, "input_tokens", "prompt_tokens", default=direct_input
-        ) or 0
+        )
         output_tokens = _field(
             usage, "output_tokens", "completion_tokens", default=direct_output
-        ) or 0
+        )
         # Cached tokens are accounted for in the usage record by callers that
         # expose them; keep them here for completeness of the extracted tuple.
         _field(usage, "cached_tokens", default=direct_cached)
         try:
-            return float(cost or 0), int(input_tokens), int(output_tokens)
+            cost_val = float(cost) if cost is not None else 0.0
         except (TypeError, ValueError):
-            return 0.0, 0, 0
+            cost_val = 0.0
+        try:
+            in_val = None if input_tokens is None else int(input_tokens)
+        except (TypeError, ValueError):
+            in_val = None
+        try:
+            out_val = None if output_tokens is None else int(output_tokens)
+        except (TypeError, ValueError):
+            out_val = None
+        return cost_val, in_val, out_val
 
     # ------------------------------------------------------------------
     # Artifact sharing / progress

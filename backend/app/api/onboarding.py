@@ -178,7 +178,7 @@ def _status_payload(db: Session, user: Any) -> dict[str, Any]:
 
 
 @router.get("/status")
-def onboarding_status(user=Depends(get_current_user), db: Session = Depends(get_db)):
+def onboarding_status(user=Depends(require_admin), db: Session = Depends(get_db)):
     return _status_payload(db, user)
 
 

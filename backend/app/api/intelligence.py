@@ -442,8 +442,27 @@ def get_intelligence_rankings(
         profiles = enrich_profiles(profiles, db)
     except Exception:
         pass
+    # P1: historical output-quality evidence feeds the canonical scorer so
+    # simulation reflects the same learning signal as dispatch (fail-soft).
+    _quality_histories: dict = {}
     try:
-        ranked = rank(profiles, task_domain=domain, policy=policy)
+        from app.services.feedback import quality_history_for_models
+
+        _quality_histories = quality_history_for_models(
+            db,
+            [getattr(p, "model_id", None) for p in (profiles or [])],
+            domain=domain or None,
+            organization_id=org_id,
+        )
+    except Exception:
+        _quality_histories = {}
+    try:
+        ranked = rank(
+            profiles,
+            task_domain=domain,
+            policy=policy,
+            quality_history=_quality_histories or None,
+        )
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"ranking failed: {exc}")
     # RU unification: the simulation above is NOT dispatch.  Run the actual

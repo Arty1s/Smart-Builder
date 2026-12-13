@@ -610,8 +610,8 @@ class UsageTracker:
         task_id: Optional[str] = None,
         reservation_id: Optional[str] = None,
         kind: str = "chat",
-        input_tokens: int = 0,
-        output_tokens: int = 0,
+        input_tokens: Optional[int] = None,
+        output_tokens: Optional[int] = None,
         cached_tokens: int = 0,
         total_tokens: Optional[int] = None,
         allowance_tokens: Optional[int] = None,
@@ -625,14 +625,18 @@ class UsageTracker:
         deliberately separate: a plan may include free allowance tokens while
         still accruing real money for overages.
         """
-        input_tokens = int(input_tokens or 0)
-        output_tokens = int(output_tokens or 0)
+        if input_tokens is not None:
+            input_tokens = int(input_tokens)
+        if output_tokens is not None:
+            output_tokens = int(output_tokens)
         cached_tokens = int(cached_tokens or 0)
-        total = int(
-            total_tokens
-            if total_tokens is not None
-            else input_tokens + output_tokens + cached_tokens
-        )
+        if total_tokens is None:
+            if input_tokens is None and output_tokens is None:
+                total = None
+            else:
+                total = int((input_tokens or 0) + (output_tokens or 0) + cached_tokens)
+        else:
+            total = int(total_tokens)
         record = {
             "session_id": session_id or self.default_session_id,
             "org_id": org_id,
@@ -644,7 +648,7 @@ class UsageTracker:
             "output_tokens": output_tokens,
             "cached_tokens": cached_tokens,
             "total_tokens": total,
-            "allowance_tokens": int(allowance_tokens if allowance_tokens is not None else total),
+            "allowance_tokens": int(allowance_tokens if allowance_tokens is not None else (total or 0)),
             "cost_usd": float(_dec(cost_usd)),
             "cost_source": cost_source or self._cost_source(model_id),
             "task_id": task_id,

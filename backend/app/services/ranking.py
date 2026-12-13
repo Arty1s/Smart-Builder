@@ -523,252 +523,122 @@ def rank(
     task_profile: Any = None,
     complexity: Any = None,
     validation: Any = None,
+    quality_history: dict | None = None,
+    user_affinity: dict | None = None,
 ) -> list[ScoredCandidate]:
-    """Score and order candidates; ties break deterministically on ``model_id``.
-
-    ``task_profile`` / ``complexity`` / ``validation`` only affect ``AUTO``
-    policy; without them ``AUTO`` is identical to ``BALANCED``.
-    """
-    candidates = list(profiles)
-    policy_weights, canonical_policy = _policy_adjustments(
-        policy, _resolve_weights(weights)
+    from .canonical_routing import (
+        canonical_eligibility,
+        canonical_scoring,
+        normalize_from_profile,
+        EligibilityRequirements,
     )
-    auto_notes: list[str] = []
-    # ``AUTO`` aliases to BALANCED for scoring compatibility; adaptation is
-    # keyed on the *requested* policy so explicit complexity/validation can
-    # still reshape the weights without changing the legacy no-evidence path.
-    if str(policy).strip().lower() in ("auto", "automatic"):
-        adaptive_source: Any = task_profile
-        if complexity is not None or validation is not None:
-            adaptive_source = {
-                "complexity": complexity if complexity is not None else _profile_value(task_profile, ("complexity",)),
-                "validation": validation if validation is not None else _profile_value(task_profile, ("validation",)),
-            }
-        policy_weights, auto_notes = _auto_adapt_weights(policy_weights, adaptive_source)
 
-    per_model: list[dict[str, Any]] = []
+    candidates = list(profiles)
+    evidences = []
     for profile in candidates:
         observed = _history_for(history, task_domain, profile.model_id)
-        assumptions: list[str] = []
+        load_snap = None
+        extra = getattr(profile, "extra", None)
+        if isinstance(extra, Mapping):
+            load_snap = extra.get("system_load")
+        ev = normalize_from_profile(profile, observed, load_snap, task_domain=task_domain)
+        ev._profile = profile
+        evidences.append(ev)
 
-        retry, notes = retry_factor(observed)
-        assumptions.extend(notes)
-        cost, notes = expected_cost(
-            profile,
-            input_tokens=input_tokens,
-            output_tokens=expected_output_tokens,
-            retry=retry,
-        )
-        assumptions.extend(notes)
-        fit = task_fit_unit(profile, task_domain)
-        if fit is None:
-            assumptions.append("no benchmark evidence: task_fit excluded")
-        quality = quality_unit(profile)
-        reliability, notes = reliability_unit(observed)
-        assumptions.extend(notes)
+    elig_evs, _ = canonical_eligibility(
+        evidences,
+        # Parity with dispatch: a present budget makes unknown pricing
+        # ineligible (same canonical rule both entry points).
+        EligibilityRequirements(budget=budget, hard_budget=budget is not None, reason_style="profile"),
+    )
+    eligible_ids = {id(ev) for ev in elig_evs}
+    for ev in evidences:
+        ev.eligible = id(ev) in eligible_ids
+    canonical_policy = _POLICY_ALIASES.get(str(policy).strip().lower(), 'BALANCED')
+    if canonical_policy in ('BALANCED', 'AUTOMATIC'):
+        for ev in evidences:
+            if ev.quality is not None and ev.quality < 0.60:
+                ev.eligible = False
 
-        latency = latency_value(observed)
-        if canonical_policy == "FASTEST":
-            full_latency = end_to_end_latency_ms(observed)
-            if full_latency is not None:
-                latency = full_latency
-                assumptions.append(
-                    "FASTEST uses expected_end_to_end_latency_s from model history"
-                )
+    scored_evs = canonical_scoring(
+        evidences,
+        policy=policy,
+        budget=budget,
+        weights_override=weights,
+        input_tokens=input_tokens,
+        output_tokens=expected_output_tokens,
+        task_profile=task_profile,
+        complexity=complexity,
+        validation=validation,
+        quality_history=quality_history,
+        user_affinity=user_affinity,
+    )
 
-        # Real-time load (only when a snapshot was attached): queueing inflates
-        # effective latency, and the final score is discounted below.  Without
-        # a snapshot both adjustments are exact no-ops.
-        load_score, load_snap = _profile_load(profile)
-        inflation = load_latency_inflation(load_score)
-        if load_score is not None and latency is not None and inflation > 1.0:
-            latency = latency * inflation
-            assumptions.append(
-                f"real-time load {load_score:.3f}: latency inflated x{inflation:.2f} for queueing"
-            )
+    id2elig = {id(ev): (id(ev) in eligible_ids) for ev in evidences}
+    for ev in evidences:
+        if ev.quality is not None and ev.quality < 0.60:
+            id2elig[id(ev)] = False
 
-        per_model.append(
-            {
-                "profile": profile,
-                "history": observed,
-                "assumptions": assumptions,
-                "cost": cost,
-                "latency": latency,
-                "units": {
-                    "quality": quality,
-                    "task_fit": fit,
-                    "cost": None,
-                    "speed": None,
-                    "reliability": reliability,
-                    "availability": availability_unit(profile),
-                },
-                "confidence": confidence_value(observed),
-                "load_score": load_score,
-                "load_snap": load_snap,
-                "load_inflation": inflation,
-            }
-        )
+    eligible_evs_list = [ev for ev in evidences if id2elig.get(id(ev), False)]
+    ineligible_evs_list = [ev for ev in evidences if not id2elig.get(id(ev), False)]
 
-    known_costs = [item["cost"] for item in per_model if item["cost"] is not None]
-    known_latencies = [item["latency"] for item in per_model if item["latency"] is not None]
-    for item in per_model:
-        units = item["units"]
-        units["cost"] = cost_unit(item["cost"], known_costs, budget)
-        units["speed"] = speed_unit(item["latency"], known_latencies)
-        if units["speed"] is None:
-            item["assumptions"].append("no p95 latency history: speed component excluded")
+    scored_eligible = canonical_scoring(
+        eligible_evs_list,
+        policy=policy,
+        budget=budget,
+        weights_override=weights,
+        input_tokens=input_tokens,
+        output_tokens=expected_output_tokens,
+        task_profile=task_profile,
+        complexity=complexity,
+        validation=validation,
+        quality_history=quality_history,
+        user_affinity=user_affinity,
+    )
+    scored_ineligible = canonical_scoring(
+        ineligible_evs_list,
+        policy=policy,
+        budget=budget,
+        weights_override=weights,
+        input_tokens=input_tokens,
+        output_tokens=expected_output_tokens,
+        task_profile=task_profile,
+        complexity=complexity,
+        validation=validation,
+        quality_history=quality_history,
+        user_affinity=user_affinity,
+    )
+    for ev in scored_eligible:
+        ev.eligible = True
+    for ev in scored_ineligible:
+        ev.eligible = False
+    scored_evs = scored_eligible + scored_ineligible
 
-        missing = sum(1 for name in FACTORS if units[name] is None)
-        missing_ratio = missing / len(FACTORS)
-        penalty = calibrated_uncertainty_penalty(
-            missing_ratio, item["confidence"], observed_n(item["history"])
-        )
+    eligible_scored = [ev for ev in scored_evs if getattr(ev, "eligible", True)]
+    ineligible_scored = [ev for ev in scored_evs if not getattr(ev, "eligible", True)]
+    returned_ids = {id(ev) for ev in scored_evs}
+    for ev in evidences:
+        if id(ev) not in returned_ids and not getattr(ev, "eligible", True):
+            ineligible_scored.append(ev)
+    final_evs = eligible_scored + ineligible_scored
 
-        deduped, dedupe_adjusted = _dedupe_weights(units, policy_weights)
-        calibrated = normalize_weights(deduped)
-        weighted = 0.0
-        denominator = 0.0
-        for name in FACTORS:
-            unit = units[name]
-            if unit is None:
-                continue
-            weight = calibrated[name]
-            weighted += weight * unit
-            denominator += weight
-        base = weighted / denominator if denominator > 0 else 0.0
-        item["score"] = _clamp01(base + penalty)
-        if item.get("load_score") is not None:
-            # Load discount: idle keeps the score, fully saturated keeps 60%
-            # (enough to divert AUTO traffic to a peer, never enough to make a
-            # MANUAL/only-choice model unselectable here -- ranking never
-            # excludes, eligibility does).
-            multiplier = 0.6 + 0.4 * float(item["load_score"])
-            item["score"] = _clamp01(item["score"] * multiplier)
-            item["assumptions"].append(
-                f"real-time load score {float(item['load_score']):.3f} applied (x{multiplier:.3f})"
-            )
-        item["missing_ratio"] = missing_ratio
-        item["penalty"] = penalty
-        item["base"] = base
-        item["calibrated"] = calibrated
-        item["dedupe_adjusted"] = dedupe_adjusted
-        if dedupe_adjusted:
-            item["assumptions"].append(
-                "task_fit equals quality benchmark: fit weight halved (dedupe_adjusted)"
-            )
-
-    scored = [
-        ScoredCandidate(
-            model_id=item["profile"].model_id,
-            name=item["profile"].name,
-            score=item["score"],
-            components={
-                **{name: item["units"][name] for name in FACTORS},
-                # Historical raw policy-adjusted weights (backward compatible).
-                "weights": dict(policy_weights),
-                **{f"weight_{name}": float(policy_weights[name]) for name in FACTORS},
-                # Calibrated weights actually used for scoring: sum to 1.
-                "normalized_weights": dict(item["calibrated"]),
-                **{
-                    f"normalized_weight_{name}": float(item["calibrated"][name])
-                    for name in FACTORS
-                },
-                "dedupe_adjusted": bool(item["dedupe_adjusted"]),
-                # Real-time load evidence (None = no snapshot attached).
-                "load_score": item.get("load_score"),
-                "load_in_flight": (item.get("load_snap") or {}).get("in_flight"),
-                "load_queued": (item.get("load_snap") or {}).get("queued"),
-                "load_recent_rpm": (item.get("load_snap") or {}).get("recent_rpm"),
-                "load_saturated": (item.get("load_snap") or {}).get("saturated"),
-                "load_latency_inflation": item.get("load_inflation", 1.0),
-                "missing_component_ratio": item["missing_ratio"],
-                "uncertainty_penalty": item["penalty"],
-                "penalty": item["penalty"],
-                "base_score": item["base"],
-                "confidence_kind": _CONFIDENCE_KIND,
-                "calibration_note": _calibration_note(item, auto_notes),
-            },
-            expected_cost=item["cost"],
-            expected_latency_ms=item["latency"],
-            confidence=item["confidence"],
-            assumptions=list(item["assumptions"]),
-            confidence_kind=_CONFIDENCE_KIND,
-        )
-        for item in per_model
-    ]
-    scored.sort(key=lambda candidate: (-candidate.score, candidate.model_id))
-
-    # RU-03/RU-05: policy NAMES must mean what they say.  A weighted blend
-    # can crown a lower-quality model under MAX_QUALITY or a slower model
-    # under FASTEST; the dispatch router sorts those strategies
-    # lexicographically.  Mirror that here so simulation and dispatch agree:
-    # scores stay exposed for transparency, ordering follows the named
-    # criterion first.
-    if canonical_policy == "MAX_QUALITY":
-        # ND-7/RU-03: mirror the router's quality_combined (bench + observed
-        # success blend, weights renormalized 0.571/0.429) instead of
-        # bench-only lexicographic, which diverged MORE from dispatch.
-        def _mq_key(c):
-            q = c.components.get("quality")
-            r = c.components.get("reliability")
-            qv = float(q) if isinstance(q, (int, float)) else 0.0
-            rv = float(r) if isinstance(r, (int, float)) else qv
-            return (
-                -(0.571 * qv + 0.429 * rv),
-                -(r if isinstance(r, (int, float)) else 0.0),
-                c.expected_cost if c.expected_cost is not None else float("inf"),
-                c.model_id,
-            )
-
-        scored.sort(key=_mq_key)
-        for candidate in scored:
-            candidate.assumptions.append(
-                "MAX_QUALITY ordering: bench+observed quality_combined first (mirrors dispatch router)"
-            )
-        return scored
-    if canonical_policy == "FASTEST" and any(
-        c.expected_latency_ms is not None for c in scored
-    ):
-        scored.sort(
-            key=lambda c: (
-                c.expected_latency_ms if c.expected_latency_ms is not None else float("inf"),
-                -(c.components.get("load_score") if isinstance(c.components.get("load_score"), (int, float)) else 1.0),
-                c.expected_cost if c.expected_cost is not None else float("inf"),
-                c.model_id,
+    out = []
+    for ev in final_evs:
+        profile = getattr(ev, "_profile", None)
+        components = dict(ev.components or {})
+        if "weights" not in components:
+            components["weights"] = {}
+        out.append(
+            ScoredCandidate(
+                model_id=profile.model_id if profile is not None else (ev.model_id_int or 0),
+                name=profile.name if profile is not None else ev.name,
+                score=float(ev.score or 0.0),
+                components=components,
+                expected_cost=ev.expected_cost,
+                expected_latency_ms=ev.expected_latency_ms,
+                confidence=float(ev.confidence or 0.0),
+                assumptions=list(ev.assumptions or []),
+                confidence_kind="heuristic",
             )
         )
-        for candidate in scored:
-            candidate.assumptions.append(
-                "FASTEST ordering: effective latency first (lexicographic, mirrors dispatch router)"
-            )
-        return scored
-    if canonical_policy == "FASTEST":
-        # ND-7: no latency evidence at all — lexicographic ordering would
-        # degenerate to cheapest-by-tiebreak.  Keep score order and say so.
-        for candidate in scored:
-            candidate.assumptions.append(
-                "FASTEST: latency unmeasured for all candidates — ordering by score, not speed"
-            )
-
-    if canonical_policy == "MAX_EFFICIENCY":
-        # Applied after weight normalization / calibration, never before.
-        threshold = efficiency_quality_threshold()
-        qualified = [
-            candidate
-            for candidate in scored
-            if (candidate.components.get("quality") or 0.0) >= threshold
-        ]
-        if not qualified and scored:
-            best = scored[0]
-            best.assumptions.append(
-                f"quality threshold {threshold:g} excluded all candidates: "
-                "kept highest-scoring model"
-            )
-            qualified = [best]
-        for candidate in qualified:
-            candidate.assumptions.append(
-                f"MAX_EFFICIENCY quality threshold {threshold:g} applied"
-            )
-        return qualified
-
-    return scored
+    return out

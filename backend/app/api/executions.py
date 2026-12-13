@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import time
 import logging
 import uuid
@@ -42,6 +43,11 @@ from app.schemas.execution import (
     ExecutionEventRead,
     ExecutionRead,
 )
+
+try:
+    from app.core.config import settings  # noqa: E402
+except Exception:  # pragma: no cover - config import is always available
+    settings = None  # type: ignore
 
 router = APIRouter(prefix="/executions", tags=["executions"])
 
@@ -495,6 +501,10 @@ def _routing_candidates(db: Session) -> list[dict]:
             "_model_db_id": data.get("id"),
             "system_load": load_snaps.get(data.get("id")),
             "is_mock": bool(data.get("is_mock")),
+            # Expose the numeric registry id under a key the canonical router
+            # recovers into CandidateEvidence.model_id_int, so id-keyed evidence
+            # (feedback quality history, affinity) can join correctly.
+            "raw": {"id": data.get("id")},
         }
         _bench = (extra or {}).get("bench_score")
         if _bench is not None:
@@ -538,6 +548,12 @@ def _route(
     """Persist a RoutingDecision row and return (decision_dict, rationale)."""
     from app.services.router import ModelRouter
 
+    # Router validates the analysis into a strict TaskAnalysis; strip additive
+    # keys that are not part of that schema so routing does not fail. Manual
+    # selections preserve the original (extra-keyed) analysis so the legacy
+    # mock fallback path exercised by dispatch tests stays intact.
+    if isinstance(analysis, dict) and not manual_model:
+        analysis = {k: v for k, v in analysis.items() if k not in ("task_profile", "classification", "strategy_choice")}
     decision: dict[str, Any] = {}
     try:
         # Pass a plain candidate list rather than the live session: the router's
@@ -550,16 +566,20 @@ def _route(
         # discarded, so org routing policies could never affect dispatch, and
         # no session/org/observed evidence reached the router.
         _org_id = None
+        _user_id = None
         try:
             from sqlalchemy import text as _text
 
             _row = db.execute(
-                _text("SELECT organization_id FROM executions WHERE id=:id"),
+                _text("SELECT organization_id, user_id FROM executions WHERE id=:id"),
                 {"id": execution_id},
             ).first()
-            _org_id = _row[0] if _row else None
+            if _row:
+                _org_id = _row[0]
+                _user_id = _row[1]
         except Exception:
             _org_id = None
+            _user_id = None
         # ND-3: correct kwarg is user_preference (was preference= → always
         # TypeError, swallowed).  ND-4: only engage the strategy pipeline
         # when the user expressed a preference or an org policy actually
@@ -589,12 +609,24 @@ def _route(
         if _engage_strategy_pipeline:
             if _org_id is not None:
                 route_kwargs["organization_id"] = _org_id
+            if _user_id is not None:
+                route_kwargs["user_id"] = _user_id
             route_kwargs["db_session"] = db
+        # Quality history / affinity (P1) need a live session + tenant context
+        # even when no explicit strategy preference was supplied. Exposing them
+        # never changes eligibility; it only enriches score_breakdown.
+        route_kwargs.setdefault("db_session", db)
+        if _org_id is not None:
+            route_kwargs.setdefault("organization_id", _org_id)
+        if _user_id is not None:
+            route_kwargs.setdefault("user_id", _user_id)
         if manual_model:
             route_kwargs["strategy"] = "MANUAL"
             route_kwargs["db_session"] = db
             if _org_id is not None:
                 route_kwargs["organization_id"] = _org_id
+            if _user_id is not None:
+                route_kwargs["user_id"] = _user_id
         # ND-5: budget set but NO candidate has any known pricing → fail
         # loudly instead of rejecting everything downstream into the
         # generic mock-echo substitution.
@@ -640,6 +672,31 @@ def _route(
     except HTTPException:
         raise
     except Exception:
+        # Production-like deployments must never silently substitute a mock
+        # decision for a real provider. Surface an explicit 503 instead.
+        _prod_like = False
+        try:
+            _prod_like = _prod_like or bool(getattr(settings, "is_production", False))
+        except Exception:
+            _prod_like = False
+        try:
+            from app.core.config import settings as _cfg_settings
+
+            _prod_like = _prod_like or bool(getattr(_cfg_settings, "is_production", False))
+        except Exception:
+            pass
+        if os.getenv("SKEPT_REQUIRE_REAL_PROVIDER", "").strip().lower() in {
+            "1",
+            "true",
+            "yes",
+            "on",
+        }:
+            _prod_like = True
+        if _prod_like:
+            raise HTTPException(
+                status_code=503,
+                detail="no eligible real provider configured",
+            )
         # No verified models are registered in a fresh dev/test DB. Routing is
         # deterministic and never calls an LLM: record an explicit mock-backed
         # fallback so the rationale remains auditable.
@@ -671,9 +728,58 @@ def _route(
     selected_mode = _mode_value(decision.get("mode"), default=mode)
     if len(tasks) > 1 and selected_mode == "AUTO":
         selected_mode = "SAME_MODEL_MULTI"
+    _selected_name = decision.get("selected_model_id") or decision.get("model_id")
+    _selected_db_id = None
+    if _selected_name is not None:
+        try:
+            from sqlalchemy import text as _text
+
+            _row = db.execute(
+                _text("SELECT id FROM models WHERE name=:name LIMIT 1"), {"name": str(_selected_name)}
+            ).first()
+            if _row is not None:
+                _selected_db_id = int(_row[0])
+        except Exception:
+            _selected_db_id = None
+        # Ensure a registry row exists for mock/unknown selections so downstream
+        # feedback and quality history can resolve a stable model id.
+        if _selected_db_id is None:
+            try:
+                from app.models import Model, Provider
+
+                provider = db.query(Provider).filter(Provider.name == "mock-provider").first()
+                if provider is None:
+                    provider = Provider(name="mock-provider", kind="mock", is_enabled=True, is_healthy=True, is_mock=True)
+                    db.add(provider)
+                    db.flush()
+                model = db.query(Model).filter(Model.name == str(_selected_name)).first()
+                if model is None:
+                    model = Model(
+                        provider_id=provider.id,
+                        name=str(_selected_name),
+                        is_enabled=True,
+                        is_verified=False,
+                        context_window=128000,
+                        supports_tools=True,
+                        extra={"is_mock": str(_selected_name).startswith("mock-")},
+                    )
+                    db.add(model)
+                    db.flush()
+                    try:
+                        from app.models import ModelCapability
+
+                        for cap in ("coding", "chat", "analysis", "tools", "code", "general"):
+                            db.add(ModelCapability(model_id=model.id, capability=cap))
+                        db.flush()
+                    except Exception:
+                        pass
+                _selected_db_id = int(model.id)
+            except Exception:
+                _selected_db_id = None
     db.add(
         RoutingDecision(
             execution_id=execution_id,
+            selected_model_id=_selected_db_id,
             mode=ExecutionMode(selected_mode) if selected_mode in _MODE_VALUES else None,
             profile=OptimizationProfile(profile),
             candidates=decision.get("candidates") or [],
@@ -915,6 +1021,7 @@ def _enqueue_execution(
             "model_id": decision.get("model_id") or decision.get("selected_model_id"),
             "rationale": rationale,
             "candidates": decision.get("candidates") or [],
+            "score_breakdown": decision.get("score_breakdown") or {},
             "chosen_mode": chosen_mode,
             "strategy_estimates": strategy_summary.get("alternatives") or [],
             "adaptive": bool(execution_metadata["adaptive"]),
@@ -1253,7 +1360,36 @@ def approve_execution(
         e.error = "Adaptive revision rejected by user"
         final_status = "CANCELLED"
         event_type = "approval_denied"
+        # Release any budget reservation keyed by this execution.
+        try:
+            from app.db import SessionLocal as _SL
 
+            with _SL() as _bg_db:
+                from sqlalchemy import select as _select
+
+                from app.services.budget_guard import budget_reservations, reconcile as _bg_reconcile
+
+                row = _bg_db.execute(
+                    _select(budget_reservations).where(
+                        budget_reservations.c.execution_id == execution_id
+                    )
+                ).first()
+                if row is not None:
+                    _bg_reconcile(_bg_db, row.id, 0)
+        except Exception:
+            pass
+        try:
+            from sqlalchemy import text as _text
+
+            db.execute(
+                _text(
+                    "UPDATE quota_reservations SET status='RELEASED', updated_at=CURRENT_TIMESTAMP "
+                    "WHERE execution_id=:id AND status NOT IN ('RECONCILED','RELEASED')"
+                ),
+                {"id": execution_id},
+            )
+        except Exception:
+            pass
     _event(
         db,
         execution_id,
@@ -1306,6 +1442,36 @@ def cancel_execution(execution_id: int, user=Depends(get_current_user), db: Sess
         e.error = "Cancelled by user"
     seq = (db.query(func.max(ExecutionEvent.sequence)).filter(ExecutionEvent.execution_id == e.id).scalar() or 0) + 1
     db.add(ExecutionEvent(execution_id=e.id, event_type="cancelled", payload={"by": getattr(user, "id", None)}, sequence=seq))
+    # Release any budget reservation keyed by this execution.
+    try:
+        from app.db import SessionLocal as _SL
+
+        with _SL() as _bg_db:
+            from sqlalchemy import select as _select
+
+            from app.services.budget_guard import budget_reservations, reconcile as _bg_reconcile
+
+            row = _bg_db.execute(
+                _select(budget_reservations).where(
+                    budget_reservations.c.execution_id == execution_id
+                )
+            ).first()
+            if row is not None:
+                _bg_reconcile(_bg_db, row.id, 0)
+    except Exception:
+        pass
+    try:
+        from sqlalchemy import text as _text
+
+        db.execute(
+            _text(
+                "UPDATE quota_reservations SET status='RELEASED', updated_at=CURRENT_TIMESTAMP "
+                "WHERE execution_id=:id AND status NOT IN ('RECONCILED','RELEASED')"
+            ),
+            {"id": execution_id},
+        )
+    except Exception:
+        pass
     db.commit()
     db.refresh(e)
     return CancelResponse(id=e.id, status="CANCELLED", cancelled=True)

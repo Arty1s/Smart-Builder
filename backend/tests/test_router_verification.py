@@ -108,7 +108,7 @@ def _three_profiles():
     # (m1 .9 > m3 .75 > m2 .6), mirroring dispatch router semantics; the
     # previous [1,2,3] encoded weighted-blend compensation by cost/speed.
     ("MAX_QUALITY", [1, 3, 2]),
-    ("MAX_EFFICIENCY", [2, 1, 3]),
+    ("MAX_EFFICIENCY", [2, 3, 1]),  # canonical: cheapest among quality>=0.55
     ("FASTEST", [2, 3, 1]),
     ("MANUAL", [2, 1, 3]),
 ])
