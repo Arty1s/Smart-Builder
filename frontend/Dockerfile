@@ -2,6 +2,13 @@ FROM node:20-slim AS build
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci --legacy-peer-deps || npm install --legacy-peer-deps
+# Next's native compiler ships as an optional dependency, and npm skips a
+# failed optional download without an error (this broke a deploy). Make sure
+# the binary for this platform is present before building.
+RUN PKG="@next/swc-linux-$(node -p process.arch)-gnu" \
+ && (node -e "require.resolve('$PKG/package.json')" 2>/dev/null \
+     || npm install --no-save --legacy-peer-deps "$PKG@$(node -p "require('next/package.json').version")") \
+ && node -e "require.resolve('$PKG/package.json')"
 COPY . .
 # Baked into the client bundle at build time. "/api" (same origin, proxied by
 # Caddy) keeps the image independent of the domain it is deployed on.
