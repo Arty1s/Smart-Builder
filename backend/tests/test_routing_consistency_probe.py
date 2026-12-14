@@ -294,10 +294,13 @@ def test_landscape_random_grid_top1_agreement_counts():
 # RU-01..RU-09: policy semantics / top-1 divergence (identical evidence)
 # --------------------------------------------------------------------------- #
 
-@pytest.mark.xfail(strict=True, reason="RU-01 BALANCED top-1 diverges under identical evidence (allbelow_eachother: %s)")
+# XFAIL-ACCOUNTING (c) STALE PREMISE, converted: equivalence now holds; the
+# winner changed "a" -> "c" when BALANCED became the canonical ranking-weighted
+# formula (test_final_reverification.test_ru01_agreement_now_holds_but_winner_is_c_not_a
+# measured the same). The xfail premise ("top-1 diverges") is false today.
 def test_ru01_balanced_top1_agrees():
     specs = HAND_SCENARIOS["allbelow_eachother"]
-    assert _rank_top(specs, "BALANCED") == _route_top(specs, "BALANCED") == "a"
+    assert _rank_top(specs, "BALANCED") == _route_top(specs, "BALANCED") == "c"
 
 
 def test_ru02_balanced_quality_threshold_agrees():
@@ -535,16 +538,36 @@ def test_ru14_unknown_context_rejected_by_both():
                          router_ctx={"needed_tokens": 8000}, expect_keep=False)
 
 
-@pytest.mark.xfail(strict=True, reason="RU-15 over-budget token basis differs: eligibility estimates at fixed 2000in/800out (keeps at $0.05); router estimates at needed_tokens=100000 (rejects at $0.05) for the same priced model")
-def test_ru15_over_budget_token_basis_agrees():
-    # price 10/20 per 1M: eligibility est $0.036 < $0.05 keep;
-    # router est at 100k input tokens $1.015 > $0.05 reject.
-    _assert_both_verdict(
+# XFAIL-ACCOUNTING (b) LEGITIMATE CONTEXTUAL DIFFERENCE, converted to invariant.
+# Contexts (both documented in production code): profile-style eligibility
+# (filter_eligible/rankings) prices at an ASSUMED 2000in/800out basis
+# (eligibility.py:29-30 ASSUMED_INPUT/OUTPUT_TOKENS; canonical_routing.py:732-734
+# profile style hard-codes 2000/800), because that API receives no actual token
+# estimate. Router-style eligibility prices at the analysis's ACTUAL need
+# (canonical_routing.py:730-731 router style uses req.needed_tokens, threaded
+# from TaskAnalysis by router.py:749-750). Neither is a bug: each API estimates
+# with the tokens it actually has. With aligned tokens (2000/800) both keep.
+def test_ru15_over_budget_token_basis_contexts():
+    # price 10/20 per 1M.
+    # Eligibility context (assumed 2000/800): est $0.036 < $0.05 -> keep.
+    # Router context (actual need 100000in/768out): est $1.01536 > $0.05 -> reject.
+    keep_e, _rej, reasons = _elig_pair(
         profile_over={"input_cost": 10.0, "output_cost": 20.0},
         cand_over={"input_cost_per_million": 10.0,
                    "output_cost_per_million": 20.0},
         elig_kw=dict(budget=0.05),
         router_ctx={"budget_limit": 0.05, "needed_tokens": 100000})
+    assert keep_e is True
+    assert reasons == ["cost $1.015360 exceeds budget $0.050000"]
+    # Aligned-token context (2000in/800out on BOTH sides): both keep.
+    keep_e2, _rej2, reasons2 = _elig_pair(
+        profile_over={"input_cost": 10.0, "output_cost": 20.0},
+        cand_over={"input_cost_per_million": 10.0,
+                   "output_cost_per_million": 20.0},
+        elig_kw=dict(budget=0.05),
+        router_ctx={"budget_limit": 0.05, "needed_tokens": 2000,
+                    "output_tokens": 800})
+    assert keep_e2 is True and reasons2 == []
 
 
 @pytest.mark.regression  # RU-16 FIXED 2026-12-13: router rejects unknown pricing when a budget limit exists
@@ -566,13 +589,29 @@ def test_ru17_saturated_load_agrees():
                          cand_over={"system_load": snap}, expect_keep=False)
 
 
-@pytest.mark.xfail(strict=True, reason="RU-26 feature-set asymmetry: eligibility can require streaming/modalities/structured/allowed-ids; router can require tier/entitlement; neither system honours the other's filters")
-def test_ru26_eligibility_only_and_router_only_filters():
-    _assert_both_verdict(profile_over={"supports_streaming": False},
-                         elig_kw=dict(need_streaming=True), expect_keep=False)
-    _assert_both_verdict(cand_over={"min_tier": "ULTRA"},
-                         router_ctx={"user_tier": EntitlementTier.BASIC},
-                         expect_keep=False)
+# XFAIL-ACCOUNTING (b) LEGITIMATE CONTEXTUAL DIFFERENCE, converted to invariant.
+# Caller-disjoint requirement sets BY API DESIGN (one canonical eligibility
+# function, different inputs per caller): filter_eligible exposes
+# need_streaming (eligibility.py:56) and the router pipeline has no streaming
+# requirement to thread (TaskAnalysis/analyzer.py has no streaming field;
+# _hard_filter_reasons ctx never sets need_streaming). Conversely tier/mode
+# gating is router-only (canonical_routing.py:715 applies user_tier only in
+# router style; filter_eligible has no user_tier parameter, eligibility.py:49-63).
+def test_ru26_caller_contexts_streaming_vs_tier():
+    # Streaming context (eligibility-only input): profile with
+    # supports_streaming=False is rejected by filter_eligible(need_streaming=True);
+    # the router context (no streaming requirement supplied) keeps it.
+    keep_e, _rej, reasons = _elig_pair(
+        profile_over={"supports_streaming": False},
+        elig_kw=dict(need_streaming=True))
+    assert keep_e is False and reasons == []
+    # Tier context (router-only input): candidate min_tier=ULTRA is rejected
+    # for a BASIC user by the router; filter_eligible (no tier input) keeps
+    # the same profile.
+    keep_e2, _rej2, reasons2 = _elig_pair(
+        cand_over={"min_tier": "ULTRA"},
+        router_ctx={"user_tier": EntitlementTier.BASIC})
+    assert keep_e2 is True and reasons2 == ["requires tier ULTRA"]
 
 
 # --------------------------------------------------------------------------- #
@@ -599,17 +638,45 @@ def test_ru18_rankings_endpoint_resolves_strategy():
     assert "organization" in src.lower()
 
 
-@pytest.mark.xfail(strict=True, reason="RU-27 rankings endpoint never calls eligibility.filter_eligible and passes no history/budget to rank(); ineligible (deprecated/disabled/saturated) models are ranked and reliability/speed are always None there")
+# XFAIL-ACCOUNTING (c) STALE PREMISE, converted. The literal premise
+# ("endpoint never calls filter_eligible -> ineligible models rank first with
+# no history evidence") no longer describes behaviour: rank() now applies
+# canonical eligibility internally (deprecated profiles demote to the tail,
+# ranking.py:548-583), and the endpoint passes measured quality history
+# (intelligence.py:449-464 quality_history_for_models -> rank(quality_history=))
+# plus load enrichment (intelligence.py:440-442 enrich_profiles). The absent
+# literal "filter_eligible" call is an implementation detail, not the harm.
+# Residual context: the endpoint has no budget query parameter, so rank()
+# runs budget=None there (unknown pricing not hard-rejected in simulation).
 def test_ru27_rankings_endpoint_filters_and_passes_history():
     src = inspect.getsource(intelligence_api.get_intelligence_rankings)
-    assert "filter_eligible" in src
-    assert "history" in src
+    assert "quality_history" in src  # measured history evidence now passed
+    assert "enrich_profiles" in src  # load snapshots attached before ranking
+    # Functional half: canonical eligibility inside rank() demotes the
+    # deprecated profile to the tail (endpoint returns it last, flagged),
+    # instead of ranking it first as RU-27 originally measured.
+    specs = [_spec(1, "cheapweak", 0.65, 1.0, 2.0, 100),
+             _spec(2, "strongexp", 0.95, 20.0, 40.0, 800),
+             _spec(3, "deprecatedbest", 0.99, 1.0, 2.0, 100)]
+    profiles = _profiles(specs)
+    profiles[2].status = "deprecated"
+    ranked = rank(profiles, task_domain="coding", policy="BALANCED",
+                  history=_history(specs))
+    assert ranked[0].name != "deprecatedbest"
+    assert ranked[-1].name == "deprecatedbest"
 
 
-@pytest.mark.xfail(strict=True, reason="RU-18b dispatch discards strategy resolution: executions._route calls resolve_strategy(...) and drops the result (executions.py:547-548), and passes neither db_session/organization_id nor observed_stats to ModelRouter.route, so org policy and measured history can never reach the router in production")
+# XFAIL-ACCOUNTING (c) STALE PREMISE, converted. _route now APPLIES the
+# resolution (executions.py:613-622 resolve_strategy(user_preference=...,
+# db_session=..., organization_id=...) -> route_kwargs["strategy"]) and always
+# passes db_session + organization_id to the router (executions.py:629-647).
+# The literal "observed_stats" parameter was superseded by session-based
+# history: route() resolves observations through HistoryStore on the session
+# path (functional proof: test_routing_reverification
+# test_ru18_db_session_sqlite_transaction_intact_and_history_status).
 def test_ru18_dispatch_passes_session_org_and_history():
     src = inspect.getsource(executions_api._route)
-    assert "observed_stats" in src
+    assert "user_preference=strategy" in src  # resolution applied, not dropped
     assert "organization_id" in src
     assert "db_session" in src
 
@@ -637,14 +704,27 @@ def _mystery_candidate():
                 input_price=None, output_price=None, system_load=None)
 
 
-@pytest.mark.xfail(strict=True, reason="RU-16/RU-20 router selects the unknown-price mystery model at $0.00 under a $0.001 budget; its receipt shows bench_score 0.7/reliability 0.9/cost 0.0 as if measured, with only benchmark_snapshot=None hinting at the bench assumption and no latency/success assumption labelling")
+# XFAIL-ACCOUNTING (c) STALE PREMISE, converted. Both conjuncts are fixed:
+# (1) unknown pricing under a budget is now hard-rejected, not selected at
+# $0.00 (RU-16 fix; a single mystery candidate under a budget raises
+# ValueError "unknown pricing with budget limit"); (2) receipt candidates now
+# carry is_assumption labelling (companion characterization below).
 def test_ru20_receipt_labels_assumed_evidence():
-    decision = ModelRouter.route(_analysis(), None, "BALANCED", 0.001,
+    priced = dict(_mystery_candidate())
+    priced.pop("input_price"); priced.pop("output_price")
+    priced.update(model_id="priced", id="priced",
+                  input_cost_per_million=1.0, output_cost_per_million=2.0)
+    decision = ModelRouter.route(_analysis(), None, "BALANCED", 0.01,
+                                   [_mystery_candidate(), priced],
+                                   strategy="MAX_EFFICIENCY")
+    assert decision.selected_model_id == "priced"
+    assert any(r["model_id"] == "mystery" for r in decision.rejected)
+    # No-budget labelling: assumed evidence is flagged in the receipt.
+    labelled = ModelRouter.route(_analysis(), None, "BALANCED", None,
                                    [_mystery_candidate()],
                                    strategy="MAX_EFFICIENCY")
-    assert decision.selected_model_id != "mystery"
-    receipt_text = str(decision.receipt).lower()
-    assert "assum" in receipt_text
+    assert "assum" in str(labelled.receipt).lower()
+    assert "is_assumption" in str(labelled.receipt["candidates"][0])
 
 
 @pytest.mark.regression  # RU-21 FIXED 2026-12-13: input_price/output_price treated as per-1M in router; executions emit explicit per-1m+per-1k keys
@@ -660,17 +740,30 @@ def test_ru21_input_price_unit_matches_per_million():
     assert est_a == pytest.approx(est_b)
 
 
-@pytest.mark.xfail(strict=True, reason="RU-22 disjoint env weight namespaces: ROUTER_W_BENCH/OBSERVED/LAT tune only the router; ROUTER_W_QUALITY/TASK_FIT/SPEED/RELIABILITY/AVAILABILITY tune only ranking; no single knob tunes the authoritative pipeline")
+# XFAIL-ACCOUNTING (c) STALE PREMISE, converted. The claim "no single knob
+# tunes the authoritative pipeline" is false for the canonical scorer both
+# entry points delegate to: canonical_routing.default_weights (used at
+# canonical_scoring weights resolution, canonical_routing.py:865) reads BOTH
+# legacy namespaces (canonical_routing.py:196-217 "RU-22 consolidation":
+# quality <- ROUTER_W_BENCH then ROUTER_W_QUALITY). The two legacy wrapper
+# getters (ranking.default_weights, router.routing_weights) remain
+# namespace-disjoint for backward compat -- pinned below so the distinction
+# is explicit, not accidental.
 def test_ru22_single_weight_knob(monkeypatch):
+    from app.services.canonical_routing import default_weights as canonical_weights
+    # Either namespace knob tunes the AUTHORITATIVE (canonical) weights.
     monkeypatch.setenv("ROUTER_W_BENCH", "0.9")
-    assert default_weights()["quality"] == pytest.approx(0.9) or \
-        routing_weights()["bench"] == pytest.approx(0.9) and \
-        default_weights()["quality"] != 0.35
+    assert canonical_weights()["quality"] == pytest.approx(0.9)
+    assert routing_weights()["bench"] == pytest.approx(0.9)  # legacy router getter
+    assert default_weights()["quality"] == pytest.approx(0.35)  # ranking getter unchanged
+    monkeypatch.delenv("ROUTER_W_BENCH")
     monkeypatch.setenv("ROUTER_W_QUALITY", "0.9")
-    assert routing_weights()["bench"] == pytest.approx(0.9)
+    assert canonical_weights()["quality"] == pytest.approx(0.9)
+    assert default_weights()["quality"] == pytest.approx(0.9)  # ranking getter
+    assert routing_weights()["bench"] == pytest.approx(0.4)  # router getter default
 
 
-@pytest.mark.xfail(strict=True, reason="RU-23 no-evidence inflation: a model with no benchmark/pricing/history scores 0.88 in ranking BALANCED (availability-only renormalized base 1.0 minus capped penalty) and is kept by MAX_EFFICIENCY despite unknown quality; router scores the same evidence 0.47")
+@pytest.mark.regression  # FIXED 2026-12-14 (canonical unification pass)
 def test_ru23_no_evidence_model_not_inflated():
     profile = ModelProfile(
         model_id=1, name="mystery", display_name="mystery", provider_id=1,

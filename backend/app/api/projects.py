@@ -7,7 +7,7 @@ import json
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
 from pydantic import BaseModel
 from fastapi.responses import Response
 from sqlalchemy import select
@@ -472,9 +472,15 @@ async def upload_project_file(
     db.commit()
     file_id = result.inserted_primary_key[0]
 
+    try:
+        pf.record_version(db, file_id, project.id, storage_key, data)
+    except Exception:
+        pass
+
     row = db.execute(select(pf.project_files).where(pf.project_files.c.id == file_id)).first()
     body = pf.row_to_dict(row)
     body["memory_ingested"] = bool(ingested)
+    body["version"] = pf.current_version(db, file_id)
 
     log_event(
         db,
@@ -638,6 +644,186 @@ def update_project_file(
         resource_type="project_file",
         resource_id=file_id,
         metadata={"project_id": project.id, "name": new_name, "folder": folder_value},
+    )
+    return body
+
+
+@router.put("/{project_id}/files/{file_id}/content")
+async def update_project_file_content(
+    project_id: int,
+    file_id: int,
+    request: Request,
+    file: UploadFile = File(...),
+    expected_version: int | None = Form(default=None),
+    user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    project = get_project(db, project_id, user)
+    pf.ensure_table(db)
+    row = _project_file_row(db, project, file_id)
+    m = row._mapping
+
+    if expected_version is None:
+        hv = request.headers.get("If-Match-Version")
+        if hv:
+            try:
+                expected_version = int(str(hv).strip().strip('\"'))
+            except (TypeError, ValueError):
+                expected_version = None
+
+    max_bytes = int(os.getenv("PROJECT_FILE_MAX_BYTES", str(10 * 1024 * 1024)))
+    _buf = bytearray()
+    while True:
+        _chunk = await file.read(1024 * 1024)
+        if not _chunk:
+            break
+        _buf.extend(_chunk)
+        if len(_buf) > max_bytes:
+            raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="file too large")
+    data = bytes(_buf)
+
+    content_type = pf.sanitize_content_type(file.content_type or "application/octet-stream")
+
+    existing_folder = m.get("folder") or ""
+    existing_name = m.get("name")
+
+    try:
+        body = pf.put_file_versioned(
+            db,
+            project=project,
+            user=user,
+            folder=existing_folder,
+            name=existing_name,
+            data=data,
+            content_type=content_type,
+            execution_id=None,
+            expected_version=expected_version,
+        )
+    except pf.ConflictError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"current_version": getattr(exc, "current_version", 0)},
+        )
+    except ValueError:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="invalid path")
+
+    org_id = m.get("organization_id")
+    if org_id is None:
+        org_id = project.organization_id
+    log_event(
+        db,
+        action="project_file.content_update",
+        org_id=org_id,
+        actor_user_id=getattr(user, "id", None),
+        resource_type="project_file",
+        resource_id=file_id,
+        metadata={"project_id": project.id, "version": body.get("version")},
+    )
+    return body
+
+
+@router.get("/{project_id}/files/{file_id}/versions")
+def list_project_file_versions(
+    project_id: int,
+    file_id: int,
+    user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    project = get_project(db, project_id, user)
+    pf.ensure_table(db)
+    _project_file_row(db, project, file_id)
+
+    rows = pf.list_versions(db, file_id)
+    out = []
+    for r in rows:
+        mapping = getattr(r, "_mapping", None)
+        if mapping is None:
+            mapping = r
+        created = mapping.get("created_at")
+        if isinstance(created, datetime):
+            created = created.isoformat()
+        out.append(
+            {
+                "version": mapping.get("version"),
+                "size": mapping.get("size"),
+                "sha256": mapping.get("sha256"),
+                "created_at": created,
+                "execution_id": mapping.get("execution_id"),
+                "note": mapping.get("note"),
+            }
+        )
+    return out
+
+
+class _RollbackBody(BaseModel):
+    version: int
+
+
+@router.post("/{project_id}/files/{file_id}/rollback")
+def rollback_project_file(
+    project_id: int,
+    file_id: int,
+    payload: _RollbackBody,
+    user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    project = get_project(db, project_id, user)
+    pf.ensure_table(db)
+    row = _project_file_row(db, project, file_id)
+    m = row._mapping
+
+    target = None
+    for r in pf.list_versions(db, file_id):
+        mm = getattr(r, "_mapping", None)
+        if mm is None:
+            mm = r
+        if mm.get("version") == payload.version:
+            target = mm
+            break
+    if target is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="version not found")
+
+    try:
+        data = get_storage().get(target.get("storage_key"))
+    except Exception:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="version content not available")
+
+    content_type = m.get("content_type") or "application/octet-stream"
+    existing_folder = m.get("folder") or ""
+    existing_name = m.get("name")
+
+    try:
+        body = pf.put_file_versioned(
+            db,
+            project=project,
+            user=user,
+            folder=existing_folder,
+            name=existing_name,
+            data=data,
+            content_type=content_type,
+            execution_id=None,
+            expected_version=None,
+            note=f"rollback_of:{payload.version}",
+        )
+    except pf.ConflictError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"current_version": getattr(exc, "current_version", 0)},
+        )
+    except ValueError:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="invalid path")
+
+    org_id = m.get("organization_id")
+    if org_id is None:
+        org_id = project.organization_id
+    log_event(
+        db,
+        action="project_file.rollback",
+        org_id=org_id,
+        actor_user_id=getattr(user, "id", None),
+        resource_type="project_file",
+        resource_id=file_id,
+        metadata={"project_id": project.id, "version": payload.version},
     )
     return body
 

@@ -1180,9 +1180,19 @@ class ModelRouter:
         if isinstance(analysis, TaskAnalysis):
             a = analysis
         elif isinstance(analysis, Mapping):
-            a = TaskAnalysis.model_validate(
-                {k: v for k, v in dict(analysis).items() if k in TaskAnalysis.model_fields}
-            )
+            _adict = {k: v for k, v in dict(analysis).items() if k in TaskAnalysis.model_fields}
+            # WV-B3: stage capabilities from planner templates (validation,
+            # summarization) are routing intents, not TaskAnalysis
+            # capabilities — drop unknown tokens instead of failing validation.
+            _caps = _adict.get("required_capabilities")
+            if isinstance(_caps, (list, tuple)):
+                try:
+                    from .analyzer import KNOWN_CAPABILITIES as _KC
+
+                    _adict["required_capabilities"] = [c for c in _caps if c in _KC]
+                except Exception:
+                    pass
+            a = TaskAnalysis.model_validate(_adict)
         else:
             raise TypeError("analysis must be a TaskAnalysis or a mapping")
 

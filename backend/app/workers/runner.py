@@ -1203,6 +1203,7 @@ class ExecutionWorker:
         self.chat_fn = chat_fn or _default_mock_chat_fn(
             self.provider, self.config.provider_timeout_s
         )
+        self.image_fn = self._make_image_fn()
         if orchestrator is None:
             from ..services.usage import InMemoryUsageStore, UsageTracker
 
@@ -1216,8 +1217,102 @@ class ExecutionWorker:
                 usage=UsageTracker(store=usage_store),
                 validator=validator,
                 max_duration_s=self.config.max_duration_s,
+                image_fn=self.image_fn,
+                asset_writer=self._asset_writer,
             )
+        else:
+            try:
+                if getattr(orchestrator, "image_fn", None) is None:
+                    orchestrator.image_fn = self.image_fn
+                if getattr(orchestrator, "asset_writer", None) is None:
+                    orchestrator.asset_writer = self._asset_writer
+            except Exception:
+                pass
         self.orchestrator = orchestrator
+
+    def _make_image_fn(self):
+        """Image-generation callable iff the configured provider supports it.
+
+        Returns None otherwise — asset tasks then fail explicitly at the
+        orchestration boundary instead of fabricating images via chat.
+        """
+        prov = self.provider
+        gen = getattr(prov, "generate_image", None)
+        if not callable(gen):
+            return None
+        try:
+            if not prov.supports_image_generation():
+                return None
+        except Exception:
+            return None
+
+        async def image_fn(task: Any, model_id: Any, prompt: Any) -> Any:
+            from ..services.providers.base import ImageRequest
+            from ..services.providers.gateway import ModelLockViolation, get_model_lock
+
+            _lock = get_model_lock()
+            if _lock is not None:
+                _lock_model = _lock[1] if len(_lock) > 1 else None
+                if _lock_model and str(model_id or "").strip().casefold() != str(_lock_model).strip().casefold():
+                    raise ModelLockViolation(
+                        f"model lock violation: locked to {_lock_model!r}, got {model_id!r}"
+                    )
+            return await gen(ImageRequest(prompt=prompt, model=str(model_id)))
+
+        return image_fn
+
+    async def _asset_writer(self, task: Any, data: bytes, content_type: str, ctx: Any) -> str | None:
+        """Persist generated asset bytes into the project tree (versioned)."""
+        try:
+            from types import SimpleNamespace
+
+            from sqlalchemy import text
+
+            meta = getattr(ctx, "metadata", {}) or {}
+            project_id = meta.get("project_id")
+            execution_id = meta.get("execution_id")
+            with self.store._session() as db:
+                if project_id is None and execution_id is not None:
+                    _row = db.execute(
+                        text("SELECT project_id, organization_id FROM executions WHERE id=:id"),
+                        {"id": execution_id},
+                    ).first()
+                    if _row:
+                        project_id, _org = _row[0], _row[1]
+                    else:
+                        return None
+                else:
+                    _org = meta.get("org_id")
+                if project_id is None:
+                    return None
+                from app.services import project_files as pf
+
+                _ext = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif"}.get(
+                    str(content_type or "").lower(), "bin"
+                )
+                _task_id = str(getattr(task, "id", "asset") or "asset")
+                _row = pf.put_file_versioned(
+                    db,
+                    project=SimpleNamespace(id=project_id, organization_id=_org),
+                    user=None,
+                    folder="assets",
+                    name=f"{_task_id}.{_ext}",
+                    data=data,
+                    content_type=content_type,
+                    execution_id=execution_id,
+                )
+                return _row.get("storage_key") if isinstance(_row, Mapping) else None
+        except Exception:
+            return None
+
+    def _asset_exists(self, ref: str) -> bool:
+        try:
+            from app.services.storage import get_storage
+
+            get_storage().get(ref)
+            return True
+        except Exception:
+            return False
         self.stop_requested = False
 
     # -- discovery / claim ---------------------------------------------------
@@ -1961,6 +2056,8 @@ class ExecutionWorker:
                     "prompt": prompt,
                     "org_id": record.get("organization_id"),
                     "user_id": record.get("user_id"),
+                    "project_id": record.get("project_id"),
+                    "asset_exists": self._asset_exists,
                     "provider": "mock",
                     "session_id": str(execution_id),
                     "db_session": None,
@@ -2105,38 +2202,107 @@ class ExecutionWorker:
                     ).first()
                     _pid = _row[0] if _row else None
                     _org = _row[1] if _row else None
+                    try:
+                        _exec_id = int(record.get("id"))
+                    except (TypeError, ValueError):
+                        _exec_id = record.get("id")
+
+                    class _Proj:
+                        pass
+
+                    class _User:
+                        pass
+
+                    _proj = _Proj()
+                    _proj.id = _pid
+                    _proj.organization_id = _org
+                    _user = _User()
+                    _user.id = None
+                    _user.organization_id = _org
+
                     if _pid is not None and content:
                         from app.services import project_files as pf
-                        from app.services.storage import get_storage
-                        import uuid as _uuid
 
-                        pf.ensure_table(_db)
-                        _data = content.encode("utf-8")
-                        _existing = _db.execute(
-                            _sa_text(
-                                "SELECT id, storage_key FROM project_files "
-                                "WHERE project_id=:pid AND name='deliverable.md' LIMIT 1"
-                            ),
-                            {"pid": _pid},
-                        ).first()
-                        _key = f"projects/{_org}/{_pid}/{_uuid.uuid4().hex}-deliverable.md"
-                        get_storage().put(_key, _data, "text/markdown")
-                        if _existing:
-                            _db.execute(
-                                _sa_text(
-                                    "UPDATE project_files SET storage_key=:k, size=:s, content_type='text/markdown' WHERE id=:fid"
-                                ),
-                                {"k": _key, "s": len(_data), "fid": _existing[0]},
+                        try:
+                            pf.put_file_versioned(
+                                _db,
+                                project=_proj,
+                                user=_user,
+                                folder="",
+                                name="deliverable.md",
+                                data=content.encode("utf-8"),
+                                content_type="text/markdown",
+                                execution_id=_exec_id,
                             )
-                        else:
-                            _db.execute(
-                                _sa_text(
-                                    "INSERT INTO project_files (project_id, organization_id, uploaded_by, folder, name, storage_key, content_type, size, memory_ingested, memory_document_id, created_at) "
-                                    "VALUES (:pid, :org, NULL, NULL, 'deliverable.md', :k, 'text/markdown', :s, 0, NULL, CURRENT_TIMESTAMP)"
-                                ),
-                                {"pid": _pid, "org": _org, "k": _key, "s": len(_data)},
-                            )
-                        _db.commit()
+                        except Exception:
+                            pass
+
+                    # Per-task output_files sync (COMPLETED gate above).
+                    if _pid is not None:
+                        from app.services import project_files as pf
+                        from pathlib import PurePosixPath
+
+                        _outputs = outputs or {}
+                        _tasks = []
+                        try:
+                            _tasks = self.store.get_tasks(record.get("id")) or []
+                        except Exception:
+                            _tasks = []
+                        for _t in _tasks:
+                            try:
+                                _meta = _t.get("metadata") if isinstance(_t, dict) else {}
+                                if not isinstance(_meta, dict):
+                                    _meta = {}
+                                _of = _meta.get("output_files")
+                                if not isinstance(_of, list):
+                                    _req = _meta.get("request")
+                                    if isinstance(_req, dict):
+                                        _of = _req.get("output_files")
+                                if not isinstance(_of, list):
+                                    _raw = _meta.get("metadata")
+                                    if isinstance(_raw, dict):
+                                        _of = _raw.get("output_files")
+                                if not isinstance(_of, list) or not _of:
+                                    continue
+                                _path = str(_of[0])
+                                _pp = PurePosixPath(_path)
+                                _name = _pp.name
+                                _folder = str(_pp.parent)
+                                if _folder in ("", "."):
+                                    _folder = ""
+                                if not _name:
+                                    continue
+                                _tid = _t.get("id")
+                                if _tid is None:
+                                    _tid = _t.get("task_id")
+                                _text = _outputs.get(_tid)
+                                if _text is None and _tid is not None:
+                                    _text = _outputs.get(str(_tid))
+                                if not isinstance(_text, str):
+                                    if _text is None:
+                                        continue
+                                    _text = str(_text)
+                                if not _text:
+                                    continue
+                                try:
+                                    pf.put_file_versioned(
+                                        _db,
+                                        project=_proj,
+                                        user=_user,
+                                        folder=_folder,
+                                        name=_name,
+                                        data=_text.encode("utf-8"),
+                                        content_type="text/markdown",
+                                        execution_id=_exec_id,
+                                    )
+                                except Exception:
+                                    pass
+                            except Exception:
+                                pass
+                        try:
+                            _db.commit()
+                        except Exception:
+                            pass
             except Exception:
                 pass
         return status

@@ -7,6 +7,7 @@ sanitization, storage-key construction, and project-memory ingestion.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import uuid
@@ -14,7 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Any, Optional
 
-from sqlalchemy import Boolean, Column, DateTime, Integer, MetaData, String, Table, select
+from sqlalchemy import Boolean, Column, DateTime, Integer, MetaData, String, Table, Text, select, func
 
 try:  # package import (normal application path)
     from .. import models as _models
@@ -30,7 +31,9 @@ except ImportError:  # pragma: no cover
 
 __all__ = [
     "project_files",
+    "project_file_versions",
     "ensure_table",
+    "ConflictError",
     "TEXT_READABLE_EXTENSIONS",
     "is_text_like",
     "sanitize_folder",
@@ -40,6 +43,10 @@ __all__ = [
     "ingest_into_memory",
     "delete_memory_document",
     "row_to_dict",
+    "record_version",
+    "list_versions",
+    "current_version",
+    "put_file_versioned",
 ]
 
 
@@ -67,6 +74,14 @@ def _ensure_metadata():
 
 _ensure_metadata()
 
+class ConflictError(Exception):
+    """Raised when an optimistic-concurrency version check fails."""
+
+    def __init__(self, current_version: int = 0, message: str = "version conflict"):
+        super().__init__(message)
+        self.current_version = int(current_version or 0)
+
+
 project_files = Table(
     "project_files",
     _metadata,
@@ -86,10 +101,28 @@ project_files = Table(
 )
 
 
+project_file_versions = Table(
+    "project_file_versions",
+    _metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("file_id", Integer, nullable=False, index=True),
+    Column("project_id", Integer, nullable=False, index=True),
+    Column("version", Integer, nullable=False),
+    Column("storage_key", String(1024), nullable=False),
+    Column("size", Integer, nullable=False, default=0),
+    Column("sha256", String(64), nullable=False),
+    Column("execution_id", Integer, nullable=True),
+    Column("note", Text, nullable=True),
+    Column("created_at", DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)),
+    extend_existing=True,
+)
+
+
 def ensure_table(db: Any) -> None:
     bind = db.get_bind() if hasattr(db, "get_bind") else getattr(db, "bind", None)
     if bind is not None:
         project_files.create(bind=bind, checkfirst=True)
+        project_file_versions.create(bind=bind, checkfirst=True)
 
 
 def _now() -> datetime:
@@ -324,3 +357,186 @@ def row_to_dict(row: Any) -> dict[str, Any]:
         "memory_document_id": mapping.get("memory_document_id"),
         "created_at": created,
     }
+
+
+def current_version(db: Any, file_id: Any) -> int:
+    ensure_table(db)
+    try:
+        val = db.execute(
+            select(func.max(project_file_versions.c.version)).where(
+                project_file_versions.c.file_id == file_id
+            )
+        ).scalar()
+    except Exception:
+        return 0
+    if val is None:
+        return 0
+    try:
+        return int(val)
+    except (TypeError, ValueError):
+        return 0
+
+
+def record_version(
+    db: Any,
+    file_id: Any,
+    project_id: Any,
+    storage_key: str,
+    data: Any,
+    execution_id: Any = None,
+    note: Any = None,
+) -> int:
+    ensure_table(db)
+    if isinstance(data, str):
+        data = data.encode("utf-8")
+    data = bytes(data)
+    digest = hashlib.sha256(data).hexdigest()
+    new_version = current_version(db, file_id) + 1
+    now = datetime.now(timezone.utc)
+    db.execute(
+        project_file_versions.insert().values(
+            file_id=file_id,
+            project_id=project_id,
+            version=new_version,
+            storage_key=storage_key,
+            size=len(data),
+            sha256=digest,
+            execution_id=execution_id,
+            note=note,
+            created_at=now,
+        )
+    )
+    try:
+        db.commit()
+    except Exception:
+        try:
+            db.flush()
+        except Exception:
+            pass
+    return new_version
+
+
+def list_versions(db: Any, file_id: Any) -> list[Any]:
+    ensure_table(db)
+    rows = db.execute(
+        select(project_file_versions)
+        .where(project_file_versions.c.file_id == file_id)
+        .order_by(project_file_versions.c.version.asc())
+    ).all()
+    return list(rows)
+
+
+def put_file_versioned(
+    db: Any,
+    *,
+    project: Any,
+    user: Any,
+    folder: Any = "",
+    name: Any,
+    data: Any,
+    content_type: Any = None,
+    execution_id: Any = None,
+    expected_version: Any = None,
+    note: Any = None,
+) -> dict[str, Any]:
+    ensure_table(db)
+    if isinstance(data, str):
+        data = data.encode("utf-8")
+    data = bytes(data)
+
+    safe_folder = sanitize_folder(folder) if folder is not None else ""
+    validate_name(name)
+    folder_value = safe_folder if safe_folder else None
+
+    project_id = getattr(project, "id", None)
+    org_id = getattr(project, "organization_id", None)
+    if org_id is None and user is not None:
+        org_id = getattr(user, "organization_id", None)
+
+    ct = sanitize_content_type(content_type or "application/octet-stream")
+
+    # find existing
+    existing = db.execute(
+        select(project_files).where(
+            project_files.c.project_id == project_id,
+            project_files.c.folder == folder_value,
+            project_files.c.name == name,
+        )
+    ).first()
+
+    file_id = None
+    if existing is not None:
+        file_id = existing._mapping.get("id") if hasattr(existing, "_mapping") else existing[0]
+        current = current_version(db, file_id)
+        if expected_version is not None:
+            try:
+                ev = int(expected_version)
+            except (TypeError, ValueError):
+                ev = expected_version
+            if ev != current:
+                raise ConflictError(current)
+
+    # storage put new key
+    storage_key = build_storage_key(org_id, project_id, safe_folder, name)
+    try:
+        from app.services.storage import get_storage
+
+        get_storage().put(storage_key, data, ct)
+    except Exception:
+        # fall back: try relative import style
+        try:
+            from .storage import get_storage as _gs
+
+            _gs().put(storage_key, data, ct)
+        except Exception:
+            raise
+
+    now = datetime.now(timezone.utc)
+    if existing is not None:
+        fid = file_id
+        db.execute(
+            project_files.update()
+            .where(project_files.c.id == fid)
+            .values(
+                storage_key=storage_key,
+                content_type=ct,
+                size=len(data),
+                uploaded_by=getattr(user, "id", None) if user is not None else None,
+            )
+        )
+    else:
+        result = db.execute(
+            project_files.insert().values(
+                project_id=project_id,
+                organization_id=org_id,
+                uploaded_by=getattr(user, "id", None) if user is not None else None,
+                folder=folder_value,
+                name=name,
+                storage_key=storage_key,
+                content_type=ct,
+                size=len(data),
+                memory_ingested=False,
+                memory_document_id=None,
+                created_at=now,
+            )
+        )
+        fid = result.inserted_primary_key[0]
+
+    db.flush()
+
+    version = record_version(
+        db,
+        fid,
+        project_id,
+        storage_key,
+        data,
+        execution_id=execution_id,
+        note=note,
+    )
+
+    db.commit()
+
+    row = db.execute(select(project_files).where(project_files.c.id == fid)).first()
+    body = row_to_dict(row)
+    body["version"] = version
+    return body

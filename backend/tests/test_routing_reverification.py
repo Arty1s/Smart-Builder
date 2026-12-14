@@ -969,17 +969,17 @@ def test_still_open_ru22_env_namespaces_and_ru23_no_evidence_inflation(monkeypat
     monkeypatch.setenv("ROUTER_W_QUALITY", "0.9")
     assert default_weights()["quality"] == pytest.approx(0.9)
     assert routing_weights()["bench"] == pytest.approx(0.9)  # still from BENCH
-    # RU-23: no-evidence model still scores 0.88 BALANCED and survives the
-    # MAX_EFFICIENCY floor via the kept-best fallback.
+    # RU-23 FIXED: no-evidence score capped (<0.5) and unknown quality no
+    # longer passes the MAX_EFFICIENCY floor via kept-best fallback.
     profile = ModelProfile(
         model_id=1, name="mystery", display_name="mystery", provider_id=1,
         provider_name="p", status="active", enabled=True, healthy=True,
         capabilities={"coding"}, context_window=128000, supports_tools=True,
         input_cost=None, output_cost=None, benchmark={}, extra={})
     balanced = rank([profile], task_domain="coding", policy="BALANCED")
-    assert balanced[0].score == pytest.approx(0.88)
+    assert balanced[0].score < 0.5
     eff = rank([profile], task_domain="coding", policy="MAX_EFFICIENCY")
-    assert [c.name for c in eff] == ["mystery"]
+    assert eff == []
 
 
 def test_still_open_ru27_endpoint_ranks_deprecated_first(monkeypatch, db_session):

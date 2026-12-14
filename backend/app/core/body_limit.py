@@ -104,33 +104,37 @@ class BodyLimitMiddleware:
                 await self._reject(send, limit)
                 return
 
+        # Pre-read the streamed body with a hard cap: downstream parsers turn
+        # mid-stream aborts into 400/422 responses before we can answer 413
+        # (chunked-transfer bypass).  Buffering is bounded by `limit`
+        # (default 2 MiB; uploads 12 MiB) — the same order downstream parsing
+        # would hold anyway.  Oversized → clean 413 before the app runs.
+        buffered: list[dict] = []
         total = 0
-        exceeded = False
-        response_started = False
+        while True:
+            message = await receive()
+            if message["type"] != "http.request":
+                buffered.append(message)
+                break
+            body = message.get("body", b"") or b""
+            total += len(body)
+            if total > limit:
+                logger.warning("rejecting streamed request body over %s bytes for %s", limit, path)
+                await self._reject(send, limit)
+                return
+            buffered.append(message)
+            if not message.get("more_body", False):
+                break
+
+        replay = iter(buffered)
 
         async def limited_receive():
-            nonlocal total, exceeded
-            message = await receive()
-            if message["type"] == "http.request":
-                body = message.get("body", b"") or b""
-                total += len(body)
-                if total > limit:
-                    exceeded = True
-                    # Truncate the stream so downstream parsers cannot consume
-                    # the oversized payload even if no Content-Length was sent.
-                    return {"type": "http.request", "body": b"", "more_body": False}
-            return message
+            try:
+                return next(replay)
+            except StopIteration:
+                return await receive()
 
-        async def limited_send(message):
-            nonlocal response_started
-            if message["type"] == "http.response.start":
-                response_started = True
-            await send(message)
-
-        await self.app(scope, limited_receive, limited_send)
-        if exceeded and not response_started:
-            logger.warning("rejecting streamed request body over %s bytes for %s", limit, path)
-            await self._reject(send, limit)
+        await self.app(scope, limited_receive, send)
 
 
 def setup_body_limit(app: FastAPI) -> None:

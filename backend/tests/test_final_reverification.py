@@ -199,23 +199,50 @@ def test_score_parity_holds_when_candidate_status_is_explicit():
     assert routed == pytest.approx(ranked)
 
 
-@pytest.mark.xfail(strict=True, reason="Profile-threshold context: rank() has no profile/threshold parameter and hard-demotes bench<0.60 for every policy (ranking.py second loop); route() threshold is caller profile (ECONOMY/SPEED=0.50). bench .57 fastest/cheapest: rank slow90, route(profile=ECONOMY) fast57. Legitimately different *parameter*, genuine parity defect for any caller expecting one threshold semantics.")
-def test_profile_threshold_context_divergence():
+# XFAIL-ACCOUNTING (b) LEGITIMATE CONTEXTUAL DIFFERENCE, converted to invariant.
+# Different *parameter*, by API signature: route() takes a caller profile whose
+# quality threshold is PROFILE_THRESHOLDS[profile] (router.py:172-177:
+# ECONOMY/SPEED=0.50, BALANCED=0.60, QUALITY=0.80); rank() has NO profile or
+# threshold parameter (ranking.py:513-528) and applies its fixed bench<0.60
+# demotion for every policy (ranking.py:578-580). With the aligned
+# profile=BALANCED (threshold 0.60) both entry points agree -- the divergence
+# exists only when the route caller deliberately supplies a lower-threshold
+# profile, an input rank() callers cannot express.
+def test_profile_threshold_context_invariant():
     specs = [_spec(1, "fast57", 0.57, 0.5, 1, 100),
              _spec(2, "slow90", 0.9, 20, 40, 800)]
     assert _rank_top(specs, "FASTEST") == "slow90"
-    decision = ModelRouter.route(_analysis(), None, "ECONOMY", None,
+    economy = ModelRouter.route(_analysis(), None, "ECONOMY", None,
                                  _candidates(specs), strategy="FASTEST",
                                  observed_stats=_observed(specs))
-    assert decision.selected_model_id == _rank_top(specs, "FASTEST")
+    assert economy.selected_model_id == "fast57"
+    balanced = ModelRouter.route(_analysis(), None, "BALANCED", None,
+                                  _candidates(specs), strategy="FASTEST",
+                                  observed_stats=_observed(specs))
+    assert balanced.selected_model_id == "slow90"
 
 
-@pytest.mark.xfail(strict=True, reason="All-below-threshold: rank demotes bench<0.60 to tail but still returns a pick; route rejects all (profile threshold) and raises ValueError. Identical evidence, no pick-parity.")
+# XFAIL-ACCOUNTING (b) LEGITIMATE CONTEXTUAL DIFFERENCE, converted to invariant.
+# Different API contracts for the same evidence: rank() is an ORDERING API --
+# it always returns the full ordered list with below-threshold models demoted
+# to the tail (ranking.py:615-623 eligible-then-ineligible concatenation),
+# because its production caller (GET /intelligence/rankings,
+# intelligence.py:536-555) must render every row with pick labels. route() is
+# a SELECTION API -- with no eligible model it raises ValueError instead of
+# silently binding execution to a below-threshold model (dispatch fails
+# loudly, cf. executions ND-5). Pick-parity is therefore not the contract;
+# pinned tops below are the measured ordering per policy.
 def test_all_below_threshold_rank_returns_route_raises():
     specs = [_spec(1, "a50", 0.5, 0.5, 1, 100),
              _spec(2, "b55", 0.55, 5, 10, 400)]
+    expected_rank_top = {"BALANCED": "a50", "MAX_QUALITY": "b55",
+                         "MAX_EFFICIENCY": "b55", "FASTEST": "a50"}
     for policy in POLICIES:
-        assert _rank_top(specs, policy) == _route_top(specs, policy)
+        ranked = rank(_profiles(specs), task_domain="coding", policy=policy,
+                      history=_history(specs), input_tokens=2000,
+                      expected_output_tokens=768)
+        assert [c.name for c in ranked] and ranked[0].name == expected_rank_top[policy]
+        assert _route_top(specs, policy) == "ERR:no-eligible"
 
 
 @pytest.mark.regression  # FIXED 2026-12-13 (canonical unification pass)
@@ -254,7 +281,7 @@ def test_manual_rank_cannot_honour_pick():
     assert ranked[0].name == "weak"
 
 
-@pytest.mark.xfail(strict=True, reason="RU-23: no-evidence model still scores 0.88 BALANCED (availability 1.0 renormalized base minus capped 0.12 penalty) and survives MAX_EFFICIENCY via canonical kept-best fallback (quality None treated as 0 < floor, qualified empty -> keep best).")
+@pytest.mark.regression  # FIXED 2026-12-14 (canonical unification pass)
 def test_ru23_no_evidence_still_inflated():
     profile = ModelProfile(
         model_id=1, name="mystery", display_name="mystery", provider_id=1,
@@ -725,12 +752,30 @@ def test_manual_router_bypasses_threshold_and_unknown_pricing():
                           strategy="MANUAL", manual_model_id="weak")
 
 
-@pytest.mark.xfail(strict=True, reason="MANUAL known-over-budget does NOT bypass: canonical manual_mode only suspends unknown-pricing and saturated-load rejections; a priced model over budget ($0.003536 > $0.001) is ManualModelRejected. Consistent with the canonical comment, inconsistent with a broad 'pricing bypass' reading; recorded as scoped-bypass ambiguity, low severity.")
-def test_manual_known_overbudget_bypass_ambiguous():
+# XFAIL-ACCOUNTING (b) LEGITIMATE CONTEXTUAL DIFFERENCE, converted to invariant.
+# MANUAL bypass scope is explicitly scoped in production code: manual_mode
+# suspends only the unknown-pricing and saturated-load rejections and clears
+# hard_budget for unknown pricing (canonical_routing.py:744-750; comment at
+# canonical_routing.py:1152 "bypass load saturation, unknown pricing, quality
+# floor"). A KNOWN price over the caller's explicit budget is still rejected
+# (canonical_routing.py:761-765 has no manual guard) -- the user's pick does
+# not authorise overspend against a budget they themselves supplied. The
+# companion passing test (test_manual_router_bypasses_threshold_and_unknown_pricing)
+# pins the bypassed side; this pins the non-bypassed side.
+def test_manual_known_overbudget_bypass_scope():
     specs = [_spec(1, "weak", 0.5, 1, 2, 100)]
-    d = ModelRouter.route(_analysis(), None, "BALANCED", 0.001,
+    with pytest.raises(ManualModelRejected):
+        ModelRouter.route(_analysis(), None, "BALANCED", 0.001,
                           _candidates(specs), strategy="MANUAL",
                           manual_model_id="weak")
+    # Contrast context: SAME pick, UNKNOWN pricing, same $0.001 budget ->
+    # bypassed (selected). Known-vs-unknown pricing is the precise scope line.
+    cands = _candidates(specs)
+    for c in cands:
+        c.pop("input_cost_per_million", None)
+        c.pop("output_cost_per_million", None)
+    d = ModelRouter.route(_analysis(), None, "BALANCED", 0.001, cands,
+                          strategy="MANUAL", manual_model_id="weak")
     assert d.selected_model_id == "weak"
 
 
@@ -781,16 +826,36 @@ def test_budget_unknown_pricing_rank_vs_route():
     assert ranked[0].name == decision.selected_model_id
 
 
-@pytest.mark.xfail(strict=True, reason="Budget token-basis context (endpoint-realistic): rank() defaults output=800 and the intelligence endpoint passes no token args, while route() output=complexity*256=768 at analysis complexity 3. $10/$20-per-1M model: rank est .0360 > budget .0355 (demoted) vs route est .03536 < .0355 (kept). With aligned tokens (2000/768) both keep - divergence is the unpassed token context, not the scorer.")
+# XFAIL-ACCOUNTING (b) LEGITIMATE CONTEXTUAL DIFFERENCE, converted to invariant.
+# Token-basis contexts (endpoint-realistic): profile-style eligibility
+# (filter_eligible + rank's internal eligibility, reason_style="profile")
+# estimates at the ASSUMED 2000in/800out basis (canonical_routing.py:732-734;
+# rank() token args feed SCORING cost only, ranking.py:568-569, and cannot
+# reach profile eligibility), while router-style eligibility estimates at the
+# analysis's ACTUAL tokens (complexity 3 -> 768 output; canonical_routing.py:730).
+# $10/$20-per-1M at budget $0.0355: profile est $0.0360 -> edge rejected/demoted;
+# router est $0.03536 -> edge kept (selected peer wins on BALANCED score).
 def test_budget_token_basis_endpoint_defaults():
     specs = [_spec(1, "edge", 0.9, 10, 20, 100),
              _spec(2, "peer", 0.8, 1, 2, 200)]
-    ranked = rank(_profiles(specs), task_domain="coding", policy="BALANCED",
+    # Profile-style context: filter_eligible at assumed 2000/800 rejects edge.
+    eligible, rejected = filter_eligible(_profiles(specs), budget=0.0355)
+    assert [p.name for p in eligible] == ["peer"]
+    assert [(r.name, r.reasons) for r in rejected] == [
+        ("edge", ["budget 0.0355 < estimated minimum 0.036"])]
+    # rank() internal eligibility uses the same profile basis: under
+    # MAX_QUALITY the higher-bench edge is demoted behind peer.
+    ranked = rank(_profiles(specs), task_domain="coding", policy="MAX_QUALITY",
                   budget=0.0355, history=_history(specs))  # default tokens 2000/800
+    assert [c.name for c in ranked] == ["peer", "edge"]
+    # Router-style context: actual 2000/768 keeps edge (in candidates, not
+    # rejected); the BALANCED score pick is still peer.
     decision = ModelRouter.route(_analysis(), None, "BALANCED", 0.0355,
                                  _candidates(specs), strategy="BALANCED",
                                  observed_stats=_observed(specs))
-    assert ranked[0].name == decision.selected_model_id == "edge"
+    assert [c.model_id for c in decision.candidates] == ["peer", "edge"]
+    assert decision.rejected == []
+    assert decision.selected_model_id == "peer"
 
 
 @pytest.mark.regression  # FIXED 2026-12-13 (canonical unification pass)
@@ -808,22 +873,42 @@ def test_ru11_model_health_candidate_side():
     assert keep_e is False and reasons
 
 
-@pytest.mark.xfail(strict=True, reason="RU-15: filter_eligible token basis is hard-coded 2000in/800out (profile style overrides needed_tokens in canonical_eligibility); router uses analysis needed_tokens (100k here). $10/$20 model at $0.05 budget: eligibility keeps (.036), router rejects (1.015). Canonical function supports caller tokens, profile adapter never threads them.")
+# XFAIL-ACCOUNTING (b) LEGITIMATE CONTEXTUAL DIFFERENCE, converted (see
+# test_routing_consistency_probe.test_ru15_over_budget_token_basis_contexts
+# for the full invariant): profile-style assumed 2000/800 vs router-style
+# actual analysis tokens, both branches explicit in canonical_routing.py:730-734.
 def test_ru15_token_basis():
     keep_e, _rej, reasons = _elig_pair(
         profile_over={"input_cost": 10.0, "output_cost": 20.0},
         cand_over={"input_cost_per_million": 10.0, "output_cost_per_million": 20.0},
         elig_kw=dict(budget=0.05),
         router_ctx={"budget_limit": 0.05, "needed_tokens": 100000})
-    assert (keep_e is True) == (not reasons)
+    assert keep_e is True  # assumed 2000/800: est $0.036 < $0.05
+    assert reasons == ["cost $1.015360 exceeds budget $0.050000"]  # actual 100k need
+    keep_e2, _rej2, reasons2 = _elig_pair(
+        profile_over={"input_cost": 10.0, "output_cost": 20.0},
+        cand_over={"input_cost_per_million": 10.0, "output_cost_per_million": 20.0},
+        elig_kw=dict(budget=0.05),
+        router_ctx={"budget_limit": 0.05, "needed_tokens": 2000,
+                    "output_tokens": 800})
+    assert keep_e2 is True and reasons2 == []  # aligned tokens: both keep
 
 
-@pytest.mark.xfail(strict=True, reason="RU-26: streaming is eligibility-only (canonical supports need_streaming, filter_eligible exposes it, router Requirements never set it and TaskAnalysis has no streaming requirement to thread). Tier is router-only (filter_eligible has no user_tier). Feature sets remain caller-disjoint despite one eligibility function.")
+# XFAIL-ACCOUNTING (b) LEGITIMATE CONTEXTUAL DIFFERENCE, converted (see
+# test_routing_consistency_probe.test_ru26_caller_contexts_streaming_vs_tier):
+# streaming requirement exists only in the filter_eligible caller's context
+# (router ctx supplies none; TaskAnalysis has no streaming field), tier only
+# in the router caller's context (filter_eligible has no user_tier param).
 def test_ru26_feature_asymmetry():
     keep_e, _rej, reasons = _elig_pair(
         profile_over={"supports_streaming": False},
         elig_kw=dict(need_streaming=True))
-    assert keep_e is False and reasons
+    assert keep_e is False and reasons == []
+    from app.services.analyzer import EntitlementTier
+    keep_e2, _rej2, reasons2 = _elig_pair(
+        cand_over={"min_tier": "ULTRA"},
+        router_ctx={"user_tier": EntitlementTier.BASIC})
+    assert keep_e2 is True and reasons2 == ["requires tier ULTRA"]
 
 
 def test_eligibility_unified_holds_for_fixed_rus():

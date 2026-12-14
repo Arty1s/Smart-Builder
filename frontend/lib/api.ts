@@ -284,6 +284,16 @@ export interface ProjectFile {
   content_type?: string | null;
   created_at?: string | null;
   updated_at?: string | null;
+  version?: number | null;
+}
+
+export interface ProjectFileVersion {
+  version: number;
+  size?: number | null;
+  sha256?: string | null;
+  created_at?: string | null;
+  execution_id?: number | string | null;
+  note?: string | null;
 }
 
 export const listProjectFiles = (projectId: number) =>
@@ -324,3 +334,49 @@ export async function downloadProjectFile(projectId: number, fileId: number, fil
   a.remove();
   URL.revokeObjectURL(url);
 }
+
+// Project file versions / rollback / replace (defensive; backend may vary).
+export const listProjectFileVersions = (projectId: number, fileId: number) =>
+  api.get<ProjectFileVersion[] | { versions?: ProjectFileVersion[] }>(
+    `/projects/${projectId}/files/${fileId}/versions`
+  );
+
+export const rollbackProjectFile = (projectId: number, fileId: number, version: number) =>
+  api.post<ProjectFile>(`/projects/${projectId}/files/${fileId}/rollback`, { version });
+
+export const replaceProjectFileContent = (
+  projectId: number,
+  fileId: number,
+  file: File,
+  expectedVersion?: number | null
+) => {
+  const form = new FormData();
+  form.append("file", file);
+  if (expectedVersion !== undefined && expectedVersion !== null) {
+    form.append("expected_version", String(expectedVersion));
+  }
+  return api.put<ProjectFile>(`/projects/${projectId}/files/${fileId}/content`, form);
+};
+
+export async function fetchProjectFileBlob(projectId: number, fileId: number): Promise<string | null> {
+  if (typeof window === "undefined") return null;
+  const token = getToken();
+  const headers: Record<string, string> = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  try {
+    const res = await fetch(`${API_BASE}/projects/${projectId}/files/${fileId}/download`, {
+      credentials: "include",
+      headers,
+    });
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    return URL.createObjectURL(blob);
+  } catch {
+    return null;
+  }
+}
+
+// Aliases for compatibility with various naming conventions.
+export const fetchProjectFileObjectUrl = fetchProjectFileBlob;
+export const getProjectFileDownloadUrl = (projectId: number, fileId: number) =>
+  `${API_BASE}/projects/${projectId}/files/${fileId}/download`;

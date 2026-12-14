@@ -434,6 +434,8 @@ class AgentOrchestrator:
         max_parallel: Optional[int] = None,
         config: Optional[Mapping[str, Any]] = None,
         adaptive_controller: Optional[Any] = None,
+        image_fn: Optional[Callable[..., Any]] = None,
+        asset_writer: Optional[Callable[..., Any]] = None,
     ) -> None:
         cfg = dict(config or {})
         self.chat_fn = chat_fn
@@ -482,6 +484,10 @@ class AgentOrchestrator:
         self._replans_by_task: dict[str, int] = {}
         self._revisions: list[dict] = []
         self.adaptive_controller = cfg.get("adaptive_controller", adaptive_controller)
+        # Asset generation (capability-gated; None = no image-capable provider
+        # wired — asset tasks then fail explicitly, never fabricate images).
+        self.image_fn = image_fn
+        self.asset_writer = asset_writer
 
     def set_chat_fn(self, chat_fn: Callable[..., Any]) -> None:
         self.chat_fn = chat_fn
@@ -1001,12 +1007,61 @@ class AgentOrchestrator:
                     },
                 )
                 try:
-                    response = await _maybe_await(
-                        self.chat_fn(task, model_id, list(messages))
-                    )
-                    text = self._extract_text(response)
-                    cost, in_tok, out_tok = self._extract_usage(response)
-                    self._account(task, run, ctx, cost, in_tok, out_tok)
+                    _md = task.metadata if isinstance(task.metadata, dict) else {}
+                    if _md.get("asset_generation"):
+                        # Capability-gated asset execution: NEVER route image
+                        # generation through a text chat call or another model.
+                        if self.image_fn is None:
+                            self._emit(
+                                "asset_capability_blocked",
+                                {
+                                    "task_id": task.id,
+                                    "model_id": model_id,
+                                    "reason": "no image-generation-capable provider is configured for this task; change execution mode or model with explicit approval",
+                                },
+                            )
+                            raise RuntimeError(
+                                "asset_capability_blocked: no image-generation-capable provider/model available "
+                                f"for task {task.id} under model {model_id!r}; refusing to fabricate an image or "
+                                "silently switch models — change execution mode or model with approval"
+                            )
+                        _prompt = str(
+                            getattr(task, "task", "") or getattr(task, "description", "") or ""
+                        )
+                        _img = await _maybe_await(self.image_fn(task, model_id, _prompt))
+                        _data = getattr(_img, "data", None)
+                        _ctype = getattr(_img, "content_type", None) or "application/octet-stream"
+                        if _data is None and isinstance(_img, Mapping):
+                            _data = _img.get("data")
+                            _ctype = _img.get("content_type") or _ctype
+                        _data = bytes(_data or b"")
+                        _magic_ok = (
+                            _data[:4] == b"\x89PNG"
+                            or _data[:3] == b"\xff\xd8\xff"
+                            or (_data[:4] == b"RIFF" and _data[8:12] == b"WEBP")
+                            or _data[:6] in (b"GIF87a", b"GIF89a")
+                        )
+                        if not _magic_ok:
+                            raise RuntimeError(
+                                f"asset_capability_blocked: provider returned non-image bytes for task {task.id} ({len(_data)} bytes)"
+                            )
+                        _ref = None
+                        if self.asset_writer is not None:
+                            _ref = await _maybe_await(self.asset_writer(task, _data, _ctype, ctx))
+                        if not _ref:
+                            _ref = f"asset:{task.id}"
+                            ctx.artifacts[_ref] = _data
+                        text = f"asset generated: {_ref} ({_ctype}, {len(_data)} bytes)"
+                        response = {"content": text, "asset_refs": [_ref]}
+                        cost, in_tok, out_tok = 0.0, None, None
+                        self._account(task, run, ctx, cost, in_tok, out_tok)
+                    else:
+                        response = await _maybe_await(
+                            self.chat_fn(task, model_id, list(messages))
+                        )
+                        text = self._extract_text(response)
+                        cost, in_tok, out_tok = self._extract_usage(response)
+                        self._account(task, run, ctx, cost, in_tok, out_tok)
                 except (CapExceeded, ExecutionCancelled, asyncio.CancelledError):
                     self._mark_failed(run, "execution aborted")
                     raise
@@ -1607,6 +1662,30 @@ class AgentOrchestrator:
                 errors = []
             if errors:
                 return False, "handoff validation failed: " + "; ".join(str(e) for e in errors)
+        # Asset refs must resolve to real stored artifacts (never dangling).
+        _validate_assets = getattr(wh, "validate_asset_refs", None) if wh is not None else None
+        _asset_refs = getattr(pkg, "asset_refs", None)
+        if _asset_refs is None and isinstance(pkg, Mapping):
+            _asset_refs = pkg.get("asset_refs")
+        if callable(_validate_assets) and _asset_refs:
+            _exists_fn = ctx.metadata.get("asset_exists") if isinstance(getattr(ctx, "metadata", None), dict) else None
+
+            def _ref_exists(ref: str) -> bool:
+                if ref in getattr(ctx, "artifacts", {}):
+                    return True
+                if callable(_exists_fn):
+                    try:
+                        return bool(_exists_fn(ref))
+                    except Exception:
+                        return False
+                return False
+
+            try:
+                _aerrs = _validate_assets(pkg, _ref_exists)
+            except Exception as exc:
+                return False, f"asset validation failed: {type(exc).__name__}: {exc}"
+            if _aerrs:
+                return False, "asset validation failed: " + "; ".join(str(e) for e in _aerrs)
         # Summarize and inject.
         supplement = None
         if callable(summarize):

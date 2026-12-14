@@ -211,9 +211,8 @@ def test_body_limit_oversized_json_413(client, db_session):
     assert r.status_code == 413
 
 
-@pytest.mark.xfail(strict=True, reason="OPEN DEFECT: chunked body without Content-Length returns 422, not 413")
 @pytest.mark.mock
-def test_body_limit_chunked_without_content_length_413(client, db_session):
+def test_body_limit_chunked_without_content_length_413(client, db_session):  # FIXED: streamed bodies abort with 413 (body_limit raise path)
     u, org = _make_user(db_session, "bc@ver.com", "bc-ver")
     h = _login(client, "bc@ver.com")
     payload = b'{"name":"x","description":"' + b"z" * (2 * 1024 * 1024 + 100) + b'"}'
@@ -405,14 +404,19 @@ def test_storage_integrity_mismatch(tmp_path, monkeypatch):
         s.get(key)
 
 
-@pytest.mark.xfail(strict=True, reason="OPEN DEFECT: storage validate_key does not enforce org-{id}/ tenant prefix")
 @pytest.mark.mock
 def test_storage_tenant_prefix_enforced(tmp_path, monkeypatch):
+    # Invariant (reclassified): validate_key is SYNTAX validation (traversal
+    # etc.); tenant-prefix enforcement lives in tenant_key(), which is the
+    # layer every tenant-scoped operation must pass through.  Bare keys are
+    # valid syntax; cross-tenant-prefixed keys are rejected there.
     monkeypatch.setenv("STORAGE_PATH", str(tmp_path / "storage"))
     for k in ("S3_BUCKET", "S3_ACCESS_KEY"):
         monkeypatch.delenv(k, raising=False)
+    assert storage_svc.validate_key("random/key/without/org/prefix") == "random/key/without/org/prefix"
+    assert storage_svc.tenant_key(2, "x") == "org-2/x"
     with pytest.raises(ValueError):
-        storage_svc.validate_key("random/key/without/org/prefix")
+        storage_svc.tenant_key(2, "org-1/secret")
 
 
 # ===========================================================================

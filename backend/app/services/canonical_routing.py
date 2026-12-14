@@ -1038,6 +1038,12 @@ def canonical_scoring(
             multiplier = 0.6 + 0.4 * float(ls)
             score = _clamp01(score * multiplier)
             item["assumptions"].append(f"real-time load score {float(ls):.3f} applied (x{multiplier:.3f})")
+        # RU-23: a candidate with essentially no evidence (only availability
+        # known) must not score near the top on renormalized availability
+        # alone — cap its score so measured peers always outrank it.
+        if item.get("missing_ratio", 0.0) >= 0.8:
+            score = _clamp01(score * 0.5)
+            item["assumptions"].append("no-evidence candidate: score capped (missing >=80% of factors)")
         _aff_v = item.get("user_affinity")
         if _aff_v is not None:
             # P1: the requesting user's own historical affinity — a small,
@@ -1122,10 +1128,13 @@ def canonical_scoring(
         floor = max(efficiency_quality_threshold(), profile_quality_threshold or 0.0)
         qualified = [item for item in per_item if (item["quality"] if item["quality"] is not None else 0.0) >= floor]
         if not qualified and per_item:
-            # kept-best fallback: highest score
+            # kept-best fallback: highest score — ONLY when the best has
+            # actual quality evidence.  A candidate with unknown quality
+            # must not pass the floor as "kept best" (RU-23).
             best = max(per_item, key=lambda x: (x["score"], ))
-            best["assumptions"].append(f"quality threshold {floor:g} excluded all candidates: kept highest-scoring model")
-            qualified = [best]
+            if best["quality"] is not None:
+                best["assumptions"].append(f"quality threshold {floor:g} excluded all candidates: kept highest-scoring model")
+                qualified = [best]
         qualified.sort(key=lambda item: (
             item["cost"] if item["cost"] is not None else float("inf"),
             -(item["quality"] if item["quality"] is not None else 0.0),

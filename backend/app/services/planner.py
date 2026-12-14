@@ -406,6 +406,8 @@ def _normalize_project_type(project_type: Any) -> str | None:
         "writing": "content",
         "design": "content",
         "data": "data",
+        "marketing": "marketing",
+        "business": "business",
     }
     return mapping.get(token)
 
@@ -590,16 +592,19 @@ class ExecutionPlanner:
         complex_mode = a.complexity >= 4
         trimmed = a.complexity == 3
 
-        def make_task(stage_id, role, capabilities, dependencies, stage_criteria, implement_like=False):
+        def make_task(stage_id, role, capabilities, dependencies, stage_criteria, implement_like=False, output_files=None, extra_meta=None):
             validate_like = stage_id == "validate"
             is_impl = implement_like or stage_id.startswith("implement")
             meta = {
                 "stage": stage_id,
                 "workflow": workflow,
                 "handoff_out": "standard",
+                "output_files": list(output_files or []),
             }
             if is_impl or validate_like:
                 meta["handoff_in"] = {"required": ["objectives", "acceptance_criteria"]}
+            if extra_meta:
+                meta.update(extra_meta)
             ac = list(criteria) if (is_impl or validate_like) else [
                 "structured_output: valid JSON",
                 "deliverable_completeness: non-empty and substantive",
@@ -634,12 +639,27 @@ class ExecutionPlanner:
                 stage_specs.append(("research", "researcher", ["research", "analysis"], [], None, False))
                 deps_plan = ["research"]
             stage_specs.append(("plan_design", "planner", ["analysis", "structured_output"], deps_plan, "design_spec: present", False))
+            _imagery = (
+                "image" in [str(m).strip().lower() for m in (getattr(a, "input_modalities", None) or [])]
+                or any(str(c).strip().lower() in {"image_generation", "visual_assets", "vision", "image"} for c in (a.required_capabilities or []))
+                or any(str(t).strip().lower() in {"image_generation", "visual_assets"} for t in (a.required_tools or []))
+                or bool(getattr(a, "needs_multimodal", False))
+                or str(getattr(a, "output_modality", "text") or "").strip().lower() == "image"
+            )
+            if _imagery:
+                stage_specs.append((
+                    "asset_generation", "developer", ["vision"], ["plan_design"], None, False,
+                    [], {"asset_generation": True, "capabilities": ["image_generation"]},
+                ))
+                impl_deps_base = ["asset_generation"]
+            else:
+                impl_deps_base = ["plan_design"]
             if complex_mode:
-                stage_specs.append(("implement_frontend", "developer", list(a.required_capabilities) or ["general"], ["plan_design"], None, True))
-                stage_specs.append(("implement_backend", "developer", list(a.required_capabilities) or ["general"], ["plan_design"], None, True))
+                stage_specs.append(("implement_frontend", "developer", list(a.required_capabilities) or ["general"], list(impl_deps_base), None, True, ["src/index.html"]))
+                stage_specs.append(("implement_backend", "developer", list(a.required_capabilities) or ["general"], list(impl_deps_base), None, True, ["src/server.py"]))
                 impl_deps = ["implement_frontend", "implement_backend"]
             else:
-                stage_specs.append(("implement", "developer", list(a.required_capabilities) or ["general"], ["plan_design"], None, True))
+                stage_specs.append(("implement", "developer", list(a.required_capabilities) or ["general"], list(impl_deps_base), None, True, ["src/index.html"]))
                 impl_deps = ["implement"]
             stage_specs.append(("validate", "validator", ["validation", "structured_output"], impl_deps, None, False))
             stage_specs.append(("deliver", "aggregator", ["summarization", "analysis"], ["validate"], None, False))
@@ -665,13 +685,47 @@ class ExecutionPlanner:
             stage_specs.append(("profile_data", "data_engineer", ["analysis", "structured_output"], [], None, False))
             stage_specs.append(("analyze", "analyst", ["analysis", "reasoning"], ["profile_data"], None, False))
             stage_specs.append(("report", "technical_writer", ["summarization", "structured_output"], ["analyze"], None, False))
+        elif workflow == "marketing":
+            # market_research optional at cx3 unless freshness; full at cx>=4
+            if a.freshness_required or complex_mode:
+                stage_specs.append(("market_research", "researcher", ["research", "analysis"], [], None, False, []))
+                deps_audience = ["market_research"]
+            else:
+                deps_audience = []
+            stage_specs.append(("audience_analysis", "analyst", ["analysis", "reasoning"], deps_audience, None, False, []))
+            stage_specs.append(("positioning", "planner", ["analysis", "structured_output"], ["audience_analysis"], "audience: defined", False, []))
+            stage_specs.append(("strategy", "planner", ["analysis", "structured_output"], ["positioning"], "positioning: present", False, []))
+            if complex_mode:
+                stage_specs.append(("content_email", "writer", list(a.required_capabilities) or ["general"], ["strategy"], None, True, ["content/content_email.md"]))
+                stage_specs.append(("content_social", "writer", list(a.required_capabilities) or ["general"], ["strategy"], None, True, ["content/content_social.md"]))
+                content_deps = ["content_email", "content_social"]
+            else:
+                stage_specs.append(("content_create", "writer", list(a.required_capabilities) or ["general"], ["strategy"], None, True, ["content/content_create.md"]))
+                content_deps = ["content_create"]
+            stage_specs.append(("review", "reviewer", ["validation", "structured_output"], content_deps, None, False, []))
+            stage_specs.append(("deliver", "aggregator", ["summarization", "analysis"], ["review"], None, False, ["campaign.md"]))
+        elif workflow == "business":
+            # business_context -> market_analysis -> competitive_analysis -> financial_scenarios -> strategy -> validate -> report
+            stage_specs.append(("business_context", "analyst", ["analysis", "reasoning"], [], None, False, []))
+            if a.freshness_required or complex_mode:
+                stage_specs.append(("market_analysis", "researcher", ["research", "analysis"], ["business_context"], None, False, []))
+                deps_comp = ["market_analysis"]
+            else:
+                deps_comp = ["business_context"]
+            stage_specs.append(("competitive_analysis", "researcher", ["research", "analysis"], deps_comp, None, False, []))
+            stage_specs.append(("financial_scenarios", "data_engineer", ["analysis", "structured_output"], ["competitive_analysis"], None, False, [], {"deterministic_calculations": True}))
+            stage_specs.append(("strategy", "planner", ["analysis", "structured_output"], ["financial_scenarios"], "positioning: present", False, []))
+            stage_specs.append(("validate", "validator", ["validation", "structured_output"], ["strategy"], None, False, []))
+            stage_specs.append(("report", "aggregator", ["summarization", "analysis"], ["validate"], None, False, ["business-plan.md"]))
 
         # Create tasks with budgets split evenly.
         budgets = _split_budget_n(a.execution_budget_usd, len(stage_specs))
         tasks = []
         for idx, spec in enumerate(stage_specs):
-            sid, role_name, caps, deps, crit, impl_like = spec
-            t = make_task(sid, role_name, caps, deps, crit, impl_like)
+            sid, role_name, caps, deps, crit, impl_like = spec[:6]
+            output_files = spec[6] if len(spec) > 6 else None
+            extra_meta = spec[7] if len(spec) > 7 else None
+            t = make_task(sid, role_name, caps, deps, crit, impl_like, output_files=output_files, extra_meta=extra_meta)
             t.budget = budgets[idx]
             tasks.append(t)
 
@@ -681,6 +735,8 @@ class ExecutionPlanner:
                 t.metadata["stage"] = "implement"
             if t.id in ("research_collect_a", "research_collect_b"):
                 t.metadata["stage"] = "research_collect"
+            if t.id in ("content_email", "content_social"):
+                t.metadata["stage"] = "content_create"
 
         if conditional_verify:
             # budget for verifier

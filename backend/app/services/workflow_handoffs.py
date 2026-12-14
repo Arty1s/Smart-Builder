@@ -7,7 +7,7 @@ paths, artifact versions) rather than whole file contents.
 
 from __future__ import annotations
 
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
 
 from pydantic import Field, field_validator
 
@@ -485,3 +485,42 @@ def summarize_for_prompt(pkg: HandoffPackage, max_chars: int = 4000) -> str:
         else:
             text = text[: max_chars - 3] + "..."
     return text
+
+
+def validate_asset_refs(pkg: Any, exists: Callable[[str], bool]) -> list[str]:
+    """Return errors for dangling asset references in ``pkg``.
+
+    Never raises: bad input or a throwing ``exists`` callback yields an empty
+    or partial error list instead of propagating.
+    """
+    errors: list[str] = []
+    try:
+        asset_refs: list[str] = []
+        if isinstance(pkg, HandoffPackage):
+            asset_refs = list(getattr(pkg, "asset_refs", []) or [])
+        elif isinstance(pkg, Mapping):
+            asset_refs = _as_list(pkg.get("asset_refs"))
+            if not asset_refs:
+                meta = pkg.get("metadata")
+                if isinstance(meta, Mapping):
+                    asset_refs = _as_list(meta.get("asset_refs"))
+        else:
+            try:
+                asset_refs = _as_list(getattr(pkg, "asset_refs", None))
+            except Exception:
+                asset_refs = []
+        seen: set[str] = set()
+        for ref in asset_refs:
+            ref_str = str(ref)
+            if ref_str in seen:
+                continue
+            seen.add(ref_str)
+            try:
+                ok = bool(exists(ref_str)) if callable(exists) else False
+            except Exception:
+                ok = False
+            if not ok:
+                errors.append(f"dangling asset ref: {ref_str}")
+    except Exception:
+        return errors
+    return errors

@@ -525,6 +525,7 @@ def rank(
     validation: Any = None,
     quality_history: dict | None = None,
     user_affinity: dict | None = None,
+    manual_model_id: Any = None,
 ) -> list[ScoredCandidate]:
     from .canonical_routing import (
         canonical_eligibility,
@@ -641,4 +642,21 @@ def rank(
                 confidence_kind="heuristic",
             )
         )
+    # RU-08: MANUAL with an explicit target honours the user's pick exactly
+    # like dispatch (chosen first, never substituted).  Without a target,
+    # MANUAL keeps its documented BALANCED-alias ordering (characterized).
+    if str(policy).strip().lower() == "manual" and manual_model_id is not None:
+        _idx = next(
+            (
+                i for i, c in enumerate(out)
+                if str(c.model_id) == str(manual_model_id) or c.name == str(manual_model_id)
+            ),
+            None,
+        )
+        if _idx is None:
+            raise ValueError(f"MANUAL model {manual_model_id!r} not among candidates")
+        _chosen = out.pop(_idx)
+        _chosen.assumptions.append(f"MANUAL: user-selected model {manual_model_id!r} honoured (no substitution)")
+        _chosen.components["manual_pick"] = True
+        out.insert(0, _chosen)
     return out

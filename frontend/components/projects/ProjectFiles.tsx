@@ -1,14 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { api, downloadProjectFile } from "@/lib/api";
-import type { ProjectFile } from "@/lib/api";
+import { api, downloadProjectFile, fetchProjectFileBlob } from "@/lib/api";
+import type { ProjectFile, ProjectFileVersion } from "@/lib/api";
 import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
 import Dialog from "@/components/ui/Dialog";
 import EmptyState from "@/components/ui/EmptyState";
 import Input from "@/components/ui/Input";
-import { Download, Pencil, Trash2, Upload } from "lucide-react";
+import { Download, History, Pencil, Trash2, Upload } from "lucide-react";
 
 function fmtSize(bytes?: number | null): string {
   if (bytes === null || bytes === undefined) return "-";
@@ -24,6 +24,56 @@ function fmtDate(v?: string | null): string {
   } catch {
     return String(v);
   }
+}
+
+function isImageFile(f: ProjectFile): boolean {
+  const ct = (f.content_type || "").toLowerCase();
+  if (ct.startsWith("image/")) return true;
+  const ext = (f.name || "").toLowerCase().split(".").pop();
+  return ["png", "jpg", "jpeg", "webp"].includes(ext || "");
+}
+
+function normalizeVersions(res: any): ProjectFileVersion[] {
+  const list = Array.isArray(res) ? res : Array.isArray(res?.versions) ? res.versions : [];
+  return [...list].sort((a, b) => (b?.version ?? 0) - (a?.version ?? 0));
+}
+
+function extractCurrentVersion(err: any): number | null {
+  if (!err) return null;
+  // ApiError-like
+  const body = err.body;
+  const tryParse = (text: any) => {
+    try {
+      const parsed = typeof text === "string" ? JSON.parse(text) : text;
+      if (!parsed) return null;
+      const detail = parsed.detail ?? parsed;
+      if (detail && typeof detail === "object") {
+        if (detail.current_version != null) return Number(detail.current_version);
+        if (detail.currentVersion != null) return Number(detail.currentVersion);
+        if (detail.version != null) return Number(detail.version);
+      }
+      if (typeof detail === "string") {
+        const m =
+          detail.match(/current[_ ]?version\D*(\d+)/i) ||
+          detail.match(/version\D*(\d+)/i);
+        if (m) return Number(m[1]);
+      }
+      if (parsed.current_version != null) return Number(parsed.current_version);
+      if (parsed.currentVersion != null) return Number(parsed.currentVersion);
+      return null;
+    } catch {
+      return null;
+    }
+  };
+  let v = tryParse(body);
+  if (v != null && !Number.isNaN(v)) return v;
+  v = tryParse(err.message);
+  if (v != null && !Number.isNaN(v)) return v;
+  const m =
+    String(err.message || "").match(/current[_ ]?version\D*(\d+)/i) ||
+    String(err.message || "").match(/version\D*(\d+)/i);
+  if (m) return Number(m[1]);
+  return null;
 }
 
 export default function ProjectFiles({ projectId }: { projectId: number }) {
@@ -48,6 +98,25 @@ export default function ProjectFiles({ projectId }: { projectId: number }) {
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
 
+  // History / versions
+  const [historyFile, setHistoryFile] = useState<ProjectFile | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [versions, setVersions] = useState<ProjectFileVersion[]>([]);
+  const [versionsLoading, setVersionsLoading] = useState(false);
+  const [versionsError, setVersionsError] = useState<string | null>(null);
+  const [pendingRollbackVersion, setPendingRollbackVersion] = useState<number | null>(null);
+  const [rollingBack, setRollingBack] = useState(false);
+  const [rollbackError, setRollbackError] = useState<string | null>(null);
+
+  // Replace / conflict
+  const [replaceError, setReplaceError] = useState<string | null>(null);
+  const [replacing, setReplacing] = useState(false);
+
+  // Thumbnails
+  const [thumbUrls, setThumbUrls] = useState<Record<number, string>>({});
+
+  const [currentVersions, setCurrentVersions] = useState<Record<number, number>>({});
+
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -55,6 +124,14 @@ export default function ProjectFiles({ projectId }: { projectId: number }) {
       const res = await api.get<any>(`/projects/${projectId}/files`);
       const list = Array.isArray(res) ? res : Array.isArray(res?.files) ? res.files : [];
       setFiles(list);
+      // track versions if present
+      setCurrentVersions((prev) => {
+        const next = { ...prev };
+        for (const f of list) {
+          if (f && typeof f.version === "number") next[f.id] = f.version;
+        }
+        return next;
+      });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load files");
       setFiles([]);
@@ -66,6 +143,31 @@ export default function ProjectFiles({ projectId }: { projectId: number }) {
   useEffect(() => {
     if (Number.isFinite(projectId)) load();
   }, [projectId, load]);
+
+  // thumbnails
+  useEffect(() => {
+    let cancelled = false;
+    const created: string[] = [];
+    (async () => {
+      const images = files.filter(isImageFile);
+      const next = { ...thumbUrls };
+      await Promise.all(
+        images.map(async (f) => {
+          if (next[f.id]) return;
+          const url = await fetchProjectFileBlob(projectId, f.id);
+          if (!cancelled && url) {
+            next[f.id] = url;
+            created.push(url);
+            setThumbUrls({ ...next });
+          }
+        })
+      );
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [files, projectId]);
 
   const handleUpload = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -148,6 +250,102 @@ export default function ProjectFiles({ projectId }: { projectId: number }) {
     }
   };
 
+  const loadVersions = useCallback(
+    async (f: ProjectFile) => {
+      setVersionsLoading(true);
+      setVersionsError(null);
+      try {
+        const res = await api.get<any>(`/projects/${projectId}/files/${f.id}/versions`);
+        const list = normalizeVersions(res);
+        setVersions(list);
+        if (list.length > 0 && typeof list[0].version === "number") {
+          setCurrentVersions((prev) => ({ ...prev, [f.id]: list[0].version }));
+        }
+      } catch (e) {
+        setVersionsError(e instanceof Error ? e.message : "Failed to load versions");
+        setVersions([]);
+      } finally {
+        setVersionsLoading(false);
+      }
+    },
+    [projectId]
+  );
+
+  const openHistory = (f: ProjectFile) => {
+    setHistoryFile(f);
+    setHistoryOpen(true);
+    setVersions([]);
+    setRollbackError(null);
+    loadVersions(f);
+  };
+
+  const closeHistory = () => {
+    setHistoryOpen(false);
+    setHistoryFile(null);
+    setVersions([]);
+    setRollbackError(null);
+  };
+
+  const handleRowRollback = (version: number) => {
+    setPendingRollbackVersion(version);
+    setHistoryOpen(false);
+  };
+
+  const cancelRollback = () => {
+    setPendingRollbackVersion(null);
+    setRollbackError(null);
+    setHistoryOpen(true);
+  };
+
+  const confirmRollback = async () => {
+    if (!historyFile || pendingRollbackVersion === null) return;
+    setRollingBack(true);
+    setRollbackError(null);
+    try {
+      await api.post(`/projects/${projectId}/files/${historyFile.id}/rollback`, {
+        version: pendingRollbackVersion,
+      });
+      setPendingRollbackVersion(null);
+      // refresh
+      await loadVersions(historyFile);
+      setHistoryOpen(true);
+      await load();
+    } catch (e) {
+      setRollbackError(e instanceof Error ? e.message : "Rollback failed");
+    } finally {
+      setRollingBack(false);
+    }
+  };
+
+  const handleReplace = async (f: ProjectFile, selected: File | null) => {
+    if (!selected) return;
+    setReplacing(true);
+    setReplaceError(null);
+    try {
+      const expected = currentVersions[f.id] ?? f.version ?? null;
+      const form = new FormData();
+      form.append("file", selected);
+      if (expected != null) form.append("expected_version", String(expected));
+      await api.put(`/projects/${projectId}/files/${f.id}/content`, form);
+      await load();
+    } catch (e) {
+      const v = extractCurrentVersion(e);
+      if (e && (e as any).status === 409) {
+        if (v != null) {
+          setReplaceError(
+            `This file changed since you opened it (current version ${v}). Refresh and try again.`
+          );
+        } else {
+          setReplaceError("This file changed since you opened it. Refresh and try again.");
+        }
+      } else {
+        setReplaceError(e instanceof Error ? e.message : "Replace failed");
+      }
+    } finally {
+      setReplacing(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
       <Card>
@@ -212,6 +410,11 @@ export default function ProjectFiles({ projectId }: { projectId: number }) {
             {error}
           </p>
         )}
+        {replaceError && (
+          <p role="alert" className="text-xs text-red-600 dark:text-red-400 mb-2">
+            {replaceError}
+          </p>
+        )}
         {!loading && files.length === 0 ? (
           <EmptyState title="No files yet" description="Upload a file to get started." />
         ) : (
@@ -229,17 +432,37 @@ export default function ProjectFiles({ projectId }: { projectId: number }) {
               <tbody>
                 {files.map((f) => (
                   <tr key={f.id} className="border-b border-[var(--border)]">
-                    <td className="py-2 truncate max-w-[200px]">{f.name}</td>
+                    <td className="py-2 truncate max-w-[200px]">
+                      <div className="flex items-center gap-2">
+                        {isImageFile(f) && thumbUrls[f.id] && (
+                          <img
+                            src={thumbUrls[f.id]}
+                            alt={f.name}
+                            className="h-10 w-10 object-cover rounded"
+                          />
+                        )}
+                        {f.name}
+                      </div>
+                    </td>
                     <td className="py-2 text-xs text-[var(--muted)]">{f.folder || "-"}</td>
                     <td className="py-2 text-xs">{fmtSize(f.size)}</td>
                     <td className="py-2 text-xs text-[var(--muted)]">{fmtDate(f.updated_at || f.created_at)}</td>
-                    <td className="py-2 flex gap-2">
+                    <td className="py-2 flex gap-2 flex-wrap items-center">
                       <Button size="sm" variant="secondary" onClick={() => handleDownload(f)}>
                         <Download size={12} />
                       </Button>
                       <Button size="sm" variant="secondary" onClick={() => openEdit(f)}>
                         <Pencil size={12} />
                       </Button>
+                      <Button size="sm" variant="secondary" onClick={() => openHistory(f)} aria-label="History">
+                        <History size={12} />
+                      </Button>
+                      <input
+                        type="file"
+                        aria-label={`Replace ${f.name}`}
+                        onChange={(e) => handleReplace(f, e.target.files?.[0] ?? null)}
+                        className="text-xs max-w-[160px]"
+                      />
                       <Button size="sm" variant="danger" onClick={() => setPendingDelete(f)}>
                         <Trash2 size={12} />
                       </Button>
@@ -302,6 +525,73 @@ export default function ProjectFiles({ projectId }: { projectId: number }) {
             <p role="alert" className="text-xs text-red-600 dark:text-red-400">{editError}</p>
           )}
         </form>
+      </Dialog>
+
+      <Dialog
+        open={historyOpen}
+        onClose={closeHistory}
+        title={historyFile ? `History: ${historyFile.name}` : "History"}
+        footer={
+          <Button variant="ghost" onClick={closeHistory}>
+            Close
+          </Button>
+        }
+      >
+        {versionsLoading && <p className="text-sm text-[var(--muted)]">Loading versions...</p>}
+        {versionsError && (
+          <p role="alert" className="text-xs text-red-600 dark:text-red-400 mb-2">
+            {versionsError}
+          </p>
+        )}
+        {!versionsLoading && versions.length === 0 && !versionsError && (
+          <EmptyState title="No versions" description="No version history yet." />
+        )}
+        {versions.length > 0 && (
+          <div className="space-y-2">
+            {versions.map((v) => (
+              <div
+                key={v.version}
+                className="flex flex-wrap items-center gap-3 border-b border-[var(--border)] py-2 text-xs"
+              >
+                <span className="font-medium">v{v.version}</span>
+                <span>{fmtSize(v.size)}</span>
+                <span className="text-[var(--muted)]">{fmtDate(v.created_at)}</span>
+                <span className="text-[var(--muted)]">
+                  execution: {v.execution_id ?? "-"}
+                </span>
+                <span className="text-[var(--muted)]">note: {v.note ?? "-"}</span>
+                <Button size="sm" variant="secondary" onClick={() => handleRowRollback(v.version)}>
+                  Rollback
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+      </Dialog>
+
+      <Dialog
+        open={pendingRollbackVersion !== null}
+        onClose={cancelRollback}
+        title="Rollback to this version?"
+        footer={
+          <>
+            <Button variant="ghost" onClick={cancelRollback}>
+              Cancel
+            </Button>
+            <Button onClick={confirmRollback} disabled={rollingBack}>
+              {rollingBack ? "Rolling back..." : "Rollback"}
+            </Button>
+          </>
+        }
+      >
+        <p>
+          Restore {historyFile?.name} to version {pendingRollbackVersion}? A new version will be created.
+        </p>
+        {rollbackError && (
+          <p role="alert" className="text-xs text-red-600 dark:text-red-400 mt-2">
+            {rollbackError}
+          </p>
+        )}
       </Dialog>
     </div>
   );

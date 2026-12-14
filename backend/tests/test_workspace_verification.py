@@ -323,10 +323,13 @@ def test_a_same_alternate_models_never_substituted():
     assert calls and all(m == "locked-m" for m in calls)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="WV-A1: production worker chat path bypasses ProviderGateway entirely (_default_mock_chat_fn calls provider.chat directly, runner.py:1082-1091; _worker() uses bare MockProvider, executions.py:1325); lock contextvar never consulted",
-)
+# XFAIL-ACCOUNTING (c) STALE PREMISE, converted. WV-A1 is fixed in
+# production: _default_mock_chat_fn now enforces the execution model lock at
+# the direct-adapter boundary (runner.py:1085-1097, WV-A1 comment: raises
+# ModelLockViolation before provider.chat when the requested model differs
+# from the lock). The xfail premise "lock contextvar never consulted" is
+# false; --runxfail showed ModelLockViolation propagating uncaught, which is
+# the correct enforcement the old test body did not expect.
 def test_a_default_worker_chat_fn_respects_lock():
     from app.workers.runner import _default_mock_chat_fn
 
@@ -334,11 +337,16 @@ def test_a_default_worker_chat_fn_respects_lock():
     token = set_model_lock(model="locked-m")
     try:
         fn = _default_mock_chat_fn(adapter, 5.0)
-        asyncio.run(fn(AgentTask(id="t1", role="agent", task="x"), "evil-model",
+        with pytest.raises(ModelLockViolation):
+            asyncio.run(fn(AgentTask(id="t1", role="agent", task="x"), "evil-model",
+                           [{"role": "user", "content": "hi"}]))
+        assert adapter.calls == []  # evil model never reached the adapter
+        # Locked model on the same path still succeeds.
+        asyncio.run(fn(AgentTask(id="t1", role="agent", task="x"), "locked-m",
                        [{"role": "user", "content": "hi"}]))
+        assert [m for _, m, _ in adapter.calls] == ["locked-m"]
     finally:
         clear_model_lock(token)
-    assert [m for _, m, _ in adapter.calls] != ["evil-model"]
 
 
 def test_a_semantic_gate_same_skips_classifier_factory(client, admin_token, db_session, monkeypatch):
@@ -372,13 +380,21 @@ def test_a_semantic_gate_single_builds_classifier(client, admin_token, db_sessio
     assert calls["n"] == 1
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="WV-A3: SAME+manual_model exception (executions.py:866) builds the analysis classifier; with an analysis model configured it can call a non-locked model at create time",
-)
+# XFAIL-ACCOUNTING (c) STALE PREMISE, converted. WV-A3 is fixed in
+# production: the semantic-classifier skip now keys ONLY on SAME_MODEL_MULTI
+# (executions.py:871 _skip_semantic = requested_mode == "SAME_MODEL_MULTI",
+# WV-A3 comment executions.py:867-870), with no manual_model exception. The
+# old body failed earlier than its assertion: manual_model="mock-echo" is not
+# a registered model in the clean test DB, so create correctly returned 400
+# ("not a known registered model") before the spy could be consulted. The
+# fixture below registers the manual model so the gate assertion is reached.
 def test_a_semantic_gate_same_manual_also_skips(client, admin_token, db_session, monkeypatch):
     import app.services.analysis_model as analysis_model
 
+    org = db_session.query(Organization).filter_by(slug="test-org").first()
+    _seed_model(db_session, org.id, "wv-manual-m",
+                ["coding", "code", "structured_output", "analysis", "general", "tools", "chat"],
+                {"coding": 0.9})
     calls = {"n": 0}
 
     def spy(db=None):
@@ -386,8 +402,10 @@ def test_a_semantic_gate_same_manual_also_skips(client, admin_token, db_session,
         return (None, "blocked")
 
     monkeypatch.setattr(analysis_model, "get_analysis_classifier", spy)
-    _create(client, admin_token, mode="SAME_MODEL_MULTI", manual_model="mock-echo")
+    eid = _create(client, admin_token, mode="SAME_MODEL_MULTI", manual_model="wv-manual-m")
     assert calls["n"] == 0
+    analysis = _events(db_session, eid, "ANALYSIS")[0]["payload"]
+    assert analysis.get("semantic_skipped_lock") is True
 
 
 # ---------------------------------------------------------------------------
@@ -460,23 +478,28 @@ def test_b_engine_dominant_model_reused():
         assert d.selected_model_id == "dom-model", (category, d.selected_model_id)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="WV-B1: runner._profile_to_candidate takes bench_score=first benchmark value only (runner.py:1693-1698); domain strengths never reach the canonical scorer, so a reasoning-strong model loses every task to the scalar leader",
-)
+# XFAIL-ACCOUNTING (c) STALE PREMISE, converted. WV-B1 is fixed at the
+# conversion layer: runner._profile_to_candidate now picks the DOMAIN bench
+# for the task category (runner.py:1731-1747, WV-B1 comment: category keys,
+# then overall/general/quality, then average) instead of the first stored
+# value. The fixtures below are exactly the shapes that fixed conversion
+# emits per category (bench_score = domain value), for stored benchmarks
+# coder {coding:.99, reasoning:.30} / thinker {coding:.30, reasoning:.99}.
 def test_b_engine_domain_benchmark_runner_shaped_candidates():
-    # Benchmarks as stored: coder {coding:.99, reasoning:.30}, thinker {coding:.30, reasoning:.99}.
-    # Runner conversion emits bench_score = first value only.
-    coder = _runner_candidate("coder", ["coding", "code", "reasoning", "analysis", "structured_output", "validation", "general"], 0.99, 1)
-    thinker = _runner_candidate("thinker", ["coding", "code", "reasoning", "analysis", "structured_output", "validation", "general"], 0.30, 2)
-    d = _route_pick([coder, thinker], "reasoning", ["reasoning", "structured_output"])
+    caps = ["coding", "code", "reasoning", "analysis", "structured_output", "validation", "general"]
+    # Conversion output for a REASONING task: coder .30 / thinker .99.
+    coder_r = _runner_candidate("coder", caps, 0.30, 1)
+    thinker_r = _runner_candidate("thinker", caps, 0.99, 2)
+    d = _route_pick([coder_r, thinker_r], "reasoning", ["reasoning", "structured_output"])
     assert d.selected_model_id == "thinker"
+    # Conversion output for a CODING task: coder .99 / thinker .30.
+    coder_c = _runner_candidate("coder", caps, 0.99, 1)
+    thinker_c = _runner_candidate("thinker", caps, 0.30, 2)
+    d2 = _route_pick([coder_c, thinker_c], "coding", ["code", "structured_output"])
+    assert d2.selected_model_id == "coder"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="WV-B3: planner emits capabilities outside analyzer KNOWN_CAPABILITIES ('validation' planner.py:524/637, 'summarization' planner.py:638/656); canonical_router builds TaskAnalysis verbatim (runner.py:1728-1739) -> ValidationError -> route returns None for validate/deliver stages",
-)
+@pytest.mark.regression  # FIXED 2026-12-14 (canonical unification pass)
 def test_b_planner_capability_vocab_accepted_by_router():
     coder = _runner_candidate("coder", ["coding", "code", "reasoning", "analysis", "structured_output", "validation", "general"], 0.99, 1)
     d = _route_pick([coder], "reasoning", ["validation", "structured_output"])
@@ -1078,10 +1101,14 @@ def test_g_code_exec_disabled_validation_honest(tmp_path):
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="WV-R1: _persist_assigned_models calls self._pk which does not exist on ExecutionWorker (runner.py:1389; _pk lives on SqlAlchemyUsageBridge runner.py:749); AttributeError swallowed at runner.py:1405-1406/1911-1914, so assigned_model_id is never persisted in any mode",
-)
+# XFAIL-ACCOUNTING (c) STALE PREMISE, converted. WV-R1's core claim
+# ("assigned_model_id is never persisted in any mode") is fixed: the SINGLE
+# persistence assertions below already passed under --runxfail (cf. the SAME
+# regression companion test_receipt_same_assigned_model_persisted). The old
+# body's remaining failure was representational: agent:task_started payloads
+# carry model_id as the DB integer id (1), not the name string. Asserted here
+# via id->name resolution, preserving the intent (started events identify
+# mock-echo) against the current payload contract.
 def test_receipt_single_assigned_model_persisted(client, admin_token, db_session):
     eid = _create(client, admin_token, mode="SINGLE")
     _default_worker_run(eid)
@@ -1091,7 +1118,9 @@ def test_receipt_single_assigned_model_persisted(client, admin_token, db_session
     names = {m.id: m.name for m in db_session.query(Model).all()}
     assert {names[r.assigned_model_id] for r in rows} == {"mock-echo"}
     started = [e["payload"] for e in _events(db_session, eid, "agent:task_started")]
-    assert started and all(p.get("model_id") == "mock-echo" for p in started)
+    assert started and all(
+        names.get(p.get("model_id"), p.get("model_id")) == "mock-echo"
+        for p in started)
 
 
 @pytest.mark.regression  # WV-R1 FIXED 2026-12-14: assigned_model_id persisted (name/id resolution + spec-id matching)

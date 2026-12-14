@@ -19,6 +19,8 @@ from .anthropic import AnthropicAdapter
 from .base import (
     ChatRequest,
     ChatResponse,
+    ImageRequest,
+    ImageResponse,
     ProviderAdapter,
     ProviderConnectionError,
     ProviderError,
@@ -534,6 +536,114 @@ class ProviderGateway:
         else:
             self.breaker.record_failure(provider_id)
         return healthy
+
+    def supports_image_generation(self, provider_id: str) -> bool:
+        """Probe adapter capability (no network)."""
+        adapter = self.get_adapter(provider_id)
+        if adapter is None:
+            return False
+        fn = getattr(adapter, "supports_image_generation", None)
+        if not callable(fn):
+            return False
+        try:
+            return bool(fn())
+        except Exception:
+            return False
+
+    async def generate_image(
+        self,
+        provider_id: str,
+        prompt: Any,
+        *,
+        model: Any = None,
+        size: Any = None,
+    ) -> ImageResponse:
+        """Generate an image via one provider, honoring the model lock."""
+        lock = get_model_lock()
+        lock_provider = None
+        lock_model = None
+        if lock is not None:
+            lock_provider, lock_model = lock
+
+        # Model lock violation check on model mismatch.
+        if lock_model is not None and model is not None:
+            if str(lock_model).strip().casefold() != str(model).strip().casefold():
+                raise ModelLockViolation(
+                    f"model lock violation: requested {model!r} != locked {lock_model!r}"
+                )
+
+        # When lock active, use locked provider only (no fallback).
+        if lock_provider is not None:
+            target_provider = str(lock_provider)
+            # Locked provider lacks support -> explicit limitation, never fallback.
+            if not self.supports_image_generation(target_provider):
+                raise ProviderError(
+                    f"provider {target_provider!r} does not support image generation "
+                    f"(active model lock)"
+                )
+            if model is None and lock_model is not None:
+                model = lock_model
+            adapter = self.get_adapter(target_provider)
+            if adapter is None:
+                raise ProviderError(f"Unknown provider {target_provider!r}")
+            if not adapter.supports_image_generation():
+                raise ProviderError(
+                    f"provider {target_provider!r} does not support image generation "
+                    f"(active model lock)"
+                )
+            result = await self._invoke_adapter_image(adapter, prompt, model, size)
+            if not isinstance(result, ImageResponse):
+                raise ProviderError("adapter did not return an ImageResponse")
+            return result
+
+        # No lock: use requested provider (with fallback chain like chat).
+        chain = self._fallback_chain(provider_id, None)
+        last_error: ProviderError | None = None
+        for candidate_id in chain:
+            config = self._configs.get(candidate_id)
+            if config is not None and not config.enabled:
+                continue
+            adapter = self.get_adapter(candidate_id)
+            if adapter is None:
+                continue
+            if not self.supports_image_generation(candidate_id):
+                continue
+            try:
+                result = await self._invoke_adapter_image(adapter, prompt, model, size)
+            except ProviderError as exc:
+                last_error = exc
+                continue
+            if not isinstance(result, ImageResponse):
+                raise ProviderError("adapter did not return an ImageResponse")
+            self.last_provider_id = candidate_id
+            return result
+        if last_error is not None:
+            raise last_error
+        # If no supporting provider, explicit error.
+        if not self.supports_image_generation(provider_id):
+            raise ProviderError(
+                f"provider {provider_id!r} does not support image generation"
+            )
+        raise ProviderError(f"No usable provider in fallback chain {chain!r}")
+
+    async def _invoke_adapter_image(self, adapter: Any, prompt: Any, model: Any, size: Any) -> Any:
+        method = getattr(adapter, "generate_image", None)
+        if not callable(method):
+            raise ProviderError("image generation not supported")
+        params = list(inspect.signature(method).parameters.values())
+        names = [p.name for p in params]
+        if "prompt" in names:
+            kwargs: dict[str, Any] = {"prompt": prompt}
+            if "model" in names:
+                kwargs["model"] = model
+            if "size" in names:
+                kwargs["size"] = size
+            return await method(**kwargs)
+        if len(params) <= 1 or "request" in names:
+            request = ImageRequest(prompt=prompt, model=model, size=size)
+            return await method(request)
+        # Fallback: positional prompt only.
+        return await method(prompt)
 
     def is_mock(self, provider_id: str) -> bool:
         """Return True if the provider is a mock (never presented as real)."""

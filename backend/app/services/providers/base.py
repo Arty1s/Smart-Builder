@@ -17,6 +17,8 @@ __all__ = [
     "ChatResponse",
     "ProviderModel",
     "UsageRecord",
+    "ImageResponse",
+    "ImageRequest",
     "ProviderAdapter",
     "ProviderError",
     "ProviderTimeoutError",
@@ -110,6 +112,61 @@ class ProviderModel:
 
 
 @dataclass(frozen=True)
+class ImageResponse:
+    """Result of an image generation call.
+
+    ``data`` holds the raw image bytes; ``content_type`` is the MIME type
+    reported by the provider (never fabricated).  ``model`` and
+    ``provider_id`` record which adapter produced the bytes.
+    """
+
+    data: bytes
+    content_type: str
+    model: str
+    provider_id: str
+
+
+class ImageRequest:
+    """Lightweight request payload for image generation.
+
+    Carries the prompt plus optional model/size hints.  Behaves like a
+    mapping and a string (the prompt) so adapters can consume it either way.
+    """
+
+    def __init__(self, prompt: Any = None, model: Any = None, size: Any = None) -> None:
+        self.prompt = prompt
+        self.model = model
+        self.size = size
+        self._data = {"prompt": prompt, "model": model, "size": size}
+
+    def get(self, key: str, default: Any = None) -> Any:
+        return self._data.get(key, default)
+
+    def __getitem__(self, key: str) -> Any:
+        return self._data[key]
+
+    def __contains__(self, key: object) -> bool:
+        return key in self._data
+
+    def __str__(self) -> str:
+        return "" if self.prompt is None else str(self.prompt)
+
+    def __eq__(self, other: Any) -> bool:
+        if isinstance(other, str):
+            return str(self.prompt) == other
+        return super().__eq__(other)
+
+    def keys(self):
+        return self._data.keys()
+
+    def values(self):
+        return self._data.values()
+
+    def items(self):
+        return self._data.items()
+
+
+@dataclass(frozen=True)
 class UsageRecord:
     """Token consumption emitted by the gateway after a successful chat call."""
 
@@ -192,6 +249,17 @@ class ProviderAdapter(ABC):
     @abstractmethod
     async def health_check(self) -> bool:
         """Return ``True`` when the provider is reachable and usable."""
+
+    def supports_image_generation(self) -> bool:
+        """Return ``True`` when this adapter can generate images.
+
+        Defaults to ``False``; adapters opt in by overriding.
+        """
+        return False
+
+    async def generate_image(self, request: Any) -> "ImageResponse":
+        """Generate an image.  Default raises ``ProviderError``."""
+        raise ProviderError("image generation not supported")
 
     def __repr__(self) -> str:
         return f"<{type(self).__name__} provider_type={self.provider_type!r} is_mock={self.is_mock}>"
