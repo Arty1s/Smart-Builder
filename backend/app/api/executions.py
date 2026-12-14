@@ -359,7 +359,42 @@ def _profile_value(value: Any, default: str = "BALANCED") -> str:
     return text if text in _PROFILE_VALUES else default
 
 
-def _fanout_tasks(mode: str, prompt: str, analysis: dict) -> list[dict]:
+def _planner_task_specs(analysis: dict, prompt: str, project_type: str | None = None) -> list[dict]:
+    """Planner DAG → execution task specs (shared by AUTO and multi modes).
+
+    Planner templates carry stage/workflow/handoff metadata through; model
+    assignment stays None here (canonical routing assigns per mode later).
+    """
+    from app.services.planner import ExecutionPlanner
+
+    graph = ExecutionPlanner().plan(analysis, project_type=project_type)
+    out: list[dict] = []
+    for task in graph.tasks:
+        data = task.model_dump(mode="json")
+        metadata = dict(data.get("metadata") or {})
+        # WV-H2: acceptance criteria must survive into task specs so the
+        # orchestration handoff gate can validate against them.
+        if data.get("acceptance_criteria"):
+            metadata.setdefault("acceptance_criteria", list(data.get("acceptance_criteria") or []))
+        metadata["decomposition"] = graph.metadata.get("decomposition")
+        metadata["capabilities"] = list(data.get("capabilities") or analysis.get("required_capabilities") or [])
+        out.append(
+            {
+                "id": data["id"],
+                "role": data.get("agent_role", "agent"),
+                "task": data.get("description") or data.get("task") or prompt,
+                "depends_on": list(data.get("dependencies") or []),
+                "max_retries": int((data.get("retry_policy") or {}).get("max_retries", 1)),
+                "model_id": None,
+                "alternate_models": [],
+                "estimated_cost_usd": 0.0,
+                "metadata": metadata,
+            }
+        )
+    return out
+
+
+def _fanout_tasks(mode: str, prompt: str, analysis: dict, project_type: str | None = None) -> list[dict]:
     """Deterministic task graph for the requested execution mode."""
     role = "agent"
     capabilities = list(analysis.get("required_capabilities") or [])
@@ -371,23 +406,26 @@ def _fanout_tasks(mode: str, prompt: str, analysis: dict) -> list[dict]:
                 "task": prompt,
                 "depends_on": [],
                 "max_retries": 1,
-                "model_id": "mock-echo",
+                "model_id": None,
                 "estimated_cost_usd": 0.0,
                 "metadata": {"capabilities": capabilities},
             }
         ]
     if mode in ("SAME_MODEL_MULTI", "MULTI_MODEL_MULTI"):
+        # Generalized workflow templates (planner) drive stages/deps for every
+        # multi-agent mode; the planner prunes to a single task for trivial
+        # requests.  Legacy 3-role fanout is the planner-failure fallback.
+        try:
+            specs = _planner_task_specs(analysis, prompt, project_type=project_type)
+            if specs:
+                for spec in specs:
+                    spec["metadata"]["mode"] = mode
+                return specs
+        except Exception:
+            pass
         roles = ["researcher", "executor", "reviewer"]
         tasks: list[dict] = []
         for index, agent_role in enumerate(roles, start=1):
-            model_id = None
-            alternates: list[str] = []
-            if mode == "SAME_MODEL_MULTI":
-                model_id = "mock-echo"
-                alternates = ["mock-tools"]
-            else:
-                model_id = "mock-tools" if index == 2 else "mock-echo"
-                alternates = [m for m in ("mock-echo", "mock-tools") if m != model_id]
             tasks.append(
                 {
                     "id": f"t{index}",
@@ -395,34 +433,16 @@ def _fanout_tasks(mode: str, prompt: str, analysis: dict) -> list[dict]:
                     "task": f"{agent_role}: {prompt}",
                     "depends_on": [],
                     "max_retries": 1,
-                    "model_id": model_id,
-                    "alternate_models": alternates,
+                    "model_id": None,
+                    "alternate_models": [],
                     "estimated_cost_usd": 0.0,
                     "metadata": {"capabilities": capabilities, "mode": mode},
                 }
             )
         return tasks
-    # AUTO: let the planner's DAG decide (single task or analyze/execute/validate).
+    # AUTO: let the planner's DAG decide (single task or staged workflow).
     try:
-        from app.services.planner import ExecutionPlanner
-
-        graph = ExecutionPlanner().plan(analysis)
-        out = []
-        for task in graph.tasks:
-            data = task.model_dump(mode="json")
-            out.append(
-                {
-                    "id": data["id"],
-                    "role": data.get("agent_role", "agent"),
-                    "task": data.get("description") or data.get("task") or prompt,
-                    "depends_on": list(data.get("dependencies") or []),
-                    "max_retries": int((data.get("retry_policy") or {}).get("max_retries", 1)),
-                    "model_id": None,
-                    "estimated_cost_usd": 0.0,
-                    "metadata": {"decomposition": graph.metadata.get("decomposition")},
-                }
-            )
-        return out
+        return _planner_task_specs(analysis, prompt, project_type=project_type)
     except Exception:
         return [
             {
@@ -844,12 +864,20 @@ def _enqueue_execution(
     # classifier=None classify() returns the deterministic profile verbatim.
     classification_profile = _task_profile(analysis)
     classifier = None
-    try:
-        from app.services.analysis_model import get_analysis_classifier
+    # SAME_MODEL_MULTI locks the model; semantic classification is an AI call
+    # that would break the lock (the analysis classifier picks its own
+    # cheapest model, manual or not), so it is disabled for ALL same-model
+    # executions and the deterministic profile is used verbatim (WV-A3).
+    _skip_semantic = requested_mode == "SAME_MODEL_MULTI"
+    if _skip_semantic:
+        analysis["semantic_skipped_lock"] = True
+    else:
+        try:
+            from app.services.analysis_model import get_analysis_classifier
 
-        classifier, _classifier_reason = get_analysis_classifier(db)
-    except Exception:
-        classifier = None
+            classifier, _classifier_reason = get_analysis_classifier(db)
+        except Exception:
+            classifier = None
     context = dict(analysis)
     # Tenant must be part of the classifier context so the analysis cache can
     # never serve one org's classification to another (SEC3-001).
@@ -924,6 +952,19 @@ def _enqueue_execution(
                     "assumptions": strategy_summary.get("assumptions") or [],
                 },
             )
+        elif not candidates:
+            # No registered candidates: still record the estimate decision
+            # honestly (empty alternatives) instead of silently skipping.
+            _event(
+                db,
+                execution_id,
+                "STRATEGY_ESTIMATE",
+                {
+                    "mode": chosen_mode,
+                    "alternatives": [],
+                    "assumptions": ["no registered model candidates"],
+                },
+            )
     except Exception as exc:
         _event(
             db,
@@ -950,7 +991,19 @@ def _enqueue_execution(
     # --- PLANNING -----------------------------------------------------------
     execution.status = ExecutionStatus.PLANNING
     _event(db, execution_id, "PLANNING", {"analysis_keys": sorted(analysis)})
-    tasks = _fanout_tasks(requested_mode, prompt, analysis)
+    _project_type = None
+    try:
+        if getattr(execution, "project_id", None):
+            from sqlalchemy import text as _pt_text
+
+            _prow = db.execute(
+                _pt_text("SELECT type FROM projects WHERE id=:id"),
+                {"id": execution.project_id},
+            ).first()
+            _project_type = _prow[0] if _prow else None
+    except Exception:
+        _project_type = None
+    tasks = _fanout_tasks(requested_mode, prompt, analysis, project_type=_project_type)
 
     # Execution metadata is persisted on the task specs so the worker sees the
     # request's adaptive/hard-budget flags and the estimation-derived mode.
@@ -1013,6 +1066,40 @@ def _enqueue_execution(
         db, execution_id, analysis, tasks, profile, budget, requested_mode,
         strategy=strategy, manual_model=manual_model,
     )
+    # Stamp per-task model assignment from the routing decision.
+    try:
+        selected = decision.get("selected_model_id") or decision.get("model_id")
+        task_rows = db.query(ExecutionTask).filter(ExecutionTask.execution_id == execution_id).all()
+        for row in task_rows:
+            spec = row.input
+            if isinstance(spec, str):
+                try:
+                    spec = json.loads(spec)
+                except Exception:
+                    spec = {}
+            if not isinstance(spec, dict):
+                spec = {}
+            if requested_mode == "SAME_MODEL_MULTI":
+                spec["model_id"] = selected
+                md = spec.get("metadata")
+                if not isinstance(md, dict):
+                    md = {}
+                md["model_lock"] = True
+                spec["metadata"] = md
+            elif requested_mode == "SINGLE":
+                spec["model_id"] = selected
+            else:
+                spec["model_id"] = None
+            row.input = spec
+            try:
+                from sqlalchemy.orm.attributes import flag_modified
+
+                flag_modified(row, "input")
+            except Exception:
+                pass
+        db.flush()
+    except Exception:
+        pass
     _event(
         db,
         execution_id,

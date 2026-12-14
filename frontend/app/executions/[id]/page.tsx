@@ -13,7 +13,9 @@ import Link from "next/link";
 import { ArrowLeft, PanelRight, RotateCcw } from "lucide-react";
 import type { Execution, ExecutionEvent } from "@/lib/types";
 import RoutingTransparency from "@/components/execution/RoutingTransparency";
+import TaskChips from "@/components/execution/TaskChips";
 import EfficiencyReport from "@/components/efficiency/EfficiencyReport";
+import { executionModeDescription } from "@/lib/executionModes";
 import ApprovalBanner from "@/components/execution/ApprovalBanner";
 import FeedbackBar from "@/components/execution/FeedbackBar";
 
@@ -321,6 +323,17 @@ export default function ExecutionDetailPage() {
           </div>
           {execution?.prompt ? (
             <p className="mt-2 max-w-3xl text-[15px] text-[var(--text-secondary)]">{execution.prompt}</p>
+          ) : null}
+          {execution?.mode ? (
+            <p className="mt-1 text-[13px] text-[var(--muted)]">
+              <span className="font-medium text-[var(--text)]">Execution mode: </span>
+              {executionModeDescription(execution.mode)}
+            </p>
+          ) : null}
+          {Array.isArray(execution?.tasks) && execution!.tasks!.length > 0 ? (
+            <div className="mt-3">
+              <TaskChips tasks={execution!.tasks!} />
+            </div>
           ) : null}
         </div>
 

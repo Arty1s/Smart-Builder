@@ -569,8 +569,15 @@ def _unpriced_model(db_session, name: str = "unpriced-model"):
         name=name,
         is_enabled=True,
         is_verified=True,
+        context_window=128000,
     )
     db_session.add(model)
+    db_session.flush()
+    # Canonical eligibility (RU-12/14 unification) requires declared
+    # capabilities + known context — a real registry model has both.
+    from app.models import ModelCapability
+
+    db_session.add(ModelCapability(model_id=model.id, capability="code"))
     db_session.commit()
     return org, model
 

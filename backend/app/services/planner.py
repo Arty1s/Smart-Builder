@@ -43,6 +43,8 @@ class Task(StrictModel):
     budget: float = Field(gt=0)
     timeout_s: int = Field(gt=0)
     retry_policy: RetryPolicy = Field(default_factory=RetryPolicy)
+    # Additive, optional per-task metadata (stage/workflow/handoff hints).
+    metadata: dict[str, Any] = Field(default_factory=dict)
 
     @field_validator("dependencies", mode="before")
     @classmethod
@@ -78,6 +80,7 @@ class Task(StrictModel):
         data.setdefault("depends_on", list(self.dependencies))
         data.setdefault("when", self.when)
         data.setdefault("max_retries", self.retry_policy.max_retries)
+        data.setdefault("metadata", dict(self.metadata))
         return data
 
 
@@ -345,7 +348,14 @@ def _coerce_analysis(analysis: TaskAnalysis | Mapping[str, Any]) -> TaskAnalysis
     if isinstance(analysis, TaskAnalysis):
         return analysis
     if isinstance(analysis, Mapping):
-        return TaskAnalysis.model_validate(dict(analysis))
+        # WV-C1: executions enriches the analysis dict with routing metadata
+        # (task_profile/classification/strategy_choice) before planning.
+        # Unknown keys are dropped instead of failing validation into a
+        # silent single-task fallback.
+        fields = TaskAnalysis.model_fields
+        return TaskAnalysis.model_validate(
+            {k: v for k, v in dict(analysis).items() if k in fields}
+        )
     raise TypeError("analysis must be a TaskAnalysis or a mapping")
 
 
@@ -374,6 +384,32 @@ def _split_budget(total: float) -> tuple[float, float, float]:
     return max(0.01, analyze), max(0.01, execute), validate
 
 
+def _split_budget_n(total: float, n: int) -> list[float]:
+    n = max(1, int(n))
+    total = max(total, 0.01 * n)
+    per = total / n
+    values = [round(max(0.01, per), 6) for _ in range(n)]
+    diff = round(total - sum(values), 6)
+    values[-1] = round(max(0.01, values[-1] + diff), 6)
+    return values
+
+
+def _normalize_project_type(project_type: Any) -> str | None:
+    if not isinstance(project_type, str):
+        return None
+    token = project_type.strip().lower()
+    mapping = {
+        "website": "development",
+        "application": "development",
+        "coding": "development",
+        "research": "research",
+        "writing": "content",
+        "design": "content",
+        "data": "data",
+    }
+    return mapping.get(token)
+
+
 def _prompt(analysis: TaskAnalysis) -> str:
     return analysis.source_prompt or analysis.intent
 
@@ -398,6 +434,7 @@ class ExecutionPlanner:
         analysis: TaskAnalysis | Mapping[str, Any],
         *,
         conditional_verify: bool = False,
+        project_type: str | None = None,
     ) -> TaskGraph:
         a = _coerce_analysis(analysis)
         prompt = _prompt(a)
@@ -425,8 +462,10 @@ class ExecutionPlanner:
         if "tools" in a.required_capabilities:
             criteria.append("only use explicitly requested tools")
 
+        workflow = _normalize_project_type(project_type)
+
         if a.complexity <= 2:
-            # Bypass decomposition: one self-contained task.
+            # Bypass decomposition: one self-contained task (regardless of type).
             task = Task(
                 id="t1",
                 description=f"{a.intent} (category: {a.task_category})",
@@ -450,65 +489,204 @@ class ExecutionPlanner:
             graph.validate_dag()
             return graph
 
-        # 3-task DAG: analyze -> execute -> validate.
-        b_analyze, b_execute, b_validate = _split_budget(a.execution_budget_usd)
-        t1 = Task(
-            id="t1",
-            description=f"Analyze requirements and decompose the request: {a.intent}",
-            capabilities=["analysis", "reasoning", "structured_output"],
-            agent_role="requirements_analyst",
-            dependencies=[],
-            inputs={"prompt": prompt, "task_category": a.task_category},
-            expected_output="structured requirement list and acceptance criteria",
-            acceptance_criteria=[
+        if workflow is None:
+            # Existing 3-task DAG: analyze -> execute -> validate.
+            b_analyze, b_execute, b_validate = _split_budget(a.execution_budget_usd)
+            t1 = Task(
+                id="t1",
+                description=f"Analyze requirements and decompose the request: {a.intent}",
+                capabilities=["analysis", "reasoning", "structured_output"],
+                agent_role="requirements_analyst",
+                dependencies=[],
+                inputs={"prompt": prompt, "task_category": a.task_category},
+                expected_output="structured requirement list and acceptance criteria",
+                acceptance_criteria=[
+                    "structured_output: valid JSON",
+                    "deliverable_completeness: non-empty and substantive",
+                ],
+                budget=b_analyze,
+                timeout_s=60 + a.complexity * 15,
+                retry_policy=RetryPolicy(max_retries=1, backoff=1.0),
+            )
+            t2 = Task(
+                id="t2",
+                description=f"Execute the core work: {a.intent}",
+                capabilities=list(a.required_capabilities) or ["general"],
+                agent_role=role,
+                dependencies=["t1"],
+                inputs={
+                    "analysis_from": "t1",
+                    "prompt": prompt,
+                    "required_tools": list(a.required_tools),
+                },
+                expected_output=a.expected_deliverable,
+                acceptance_criteria=criteria,
+                budget=b_execute,
+                timeout_s=120 + a.complexity * 60,
+                retry_policy=RetryPolicy(max_retries=2, backoff=2.0),
+            )
+            t3 = Task(
+                id="t3",
+                description=f"Review and validate the deliverable: {a.expected_deliverable}",
+                capabilities=["validation", "structured_output"],
+                agent_role="reviewer",
+                dependencies=["t2"],
+                inputs={
+                    "artifact_from": "t2",
+                    "acceptance_criteria": criteria,
+                },
+                expected_output="validation report with pass/fail and suggested action",
+                acceptance_criteria=[
+                    "structured_output: valid JSON",
+                    "review_stub: no placeholders",
+                ],
+                budget=b_validate,
+                timeout_s=60 + a.complexity * 15,
+                retry_policy=RetryPolicy(max_retries=1, backoff=1.0),
+            )
+            tasks = [t1, t2, t3]
+            if conditional_verify:
+                tasks.append(
+                    Task(
+                        id="t4",
+                        description=(
+                            "Conditionally re-verify the failed deliverable: "
+                            f"{a.expected_deliverable}"
+                        ),
+                        capabilities=["validation", "reasoning"],
+                        agent_role="verifier",
+                        dependencies=["t2", "t3"],
+                        when="t2.validated == false",
+                        inputs={
+                            "artifact_from": "t2",
+                            "review_from": "t3",
+                            "acceptance_criteria": criteria,
+                        },
+                        expected_output="independent verification report with a corrected recommendation",
+                        acceptance_criteria=[
+                            "structured_output: valid JSON",
+                            "review_stub: no placeholders",
+                        ],
+                        budget=max(0.01, round(b_validate / 2, 6)),
+                        timeout_s=60 + a.complexity * 15,
+                        retry_policy=RetryPolicy(max_retries=0, backoff=1.0),
+                    )
+                )
+            graph = TaskGraph(
+                tasks=tasks,
+                analysis=a,
+                mode=a.recommended_mode,
+                estimated_budget_usd=round(b_analyze + b_execute + b_validate, 6),
+                metadata={
+                    "decomposition": "analyze_execute_validate",
+                    "complexity": a.complexity,
+                    "conditional_verify": bool(conditional_verify),
+                },
+            )
+            graph.validate_dag()
+            return graph
+
+        # Workflow templates.
+        complex_mode = a.complexity >= 4
+        trimmed = a.complexity == 3
+
+        def make_task(stage_id, role, capabilities, dependencies, stage_criteria, implement_like=False):
+            validate_like = stage_id == "validate"
+            is_impl = implement_like or stage_id.startswith("implement")
+            meta = {
+                "stage": stage_id,
+                "workflow": workflow,
+                "handoff_out": "standard",
+            }
+            if is_impl or validate_like:
+                meta["handoff_in"] = {"required": ["objectives", "acceptance_criteria"]}
+            ac = list(criteria) if (is_impl or validate_like) else [
                 "structured_output: valid JSON",
                 "deliverable_completeness: non-empty and substantive",
-            ],
-            budget=b_analyze,
-            timeout_s=60 + a.complexity * 15,
-            retry_policy=RetryPolicy(max_retries=1, backoff=1.0),
-        )
-        t2 = Task(
-            id="t2",
-            description=f"Execute the core work: {a.intent}",
-            capabilities=list(a.required_capabilities) or ["general"],
-            agent_role=role,
-            dependencies=["t1"],
-            inputs={
-                "analysis_from": "t1",
-                "prompt": prompt,
-                "required_tools": list(a.required_tools),
-            },
-            expected_output=a.expected_deliverable,
-            acceptance_criteria=criteria,
-            budget=b_execute,
-            timeout_s=120 + a.complexity * 60,
-            retry_policy=RetryPolicy(max_retries=2, backoff=2.0),
-        )
-        t3 = Task(
-            id="t3",
-            description=f"Review and validate the deliverable: {a.expected_deliverable}",
-            capabilities=["validation", "structured_output"],
-            agent_role="reviewer",
-            dependencies=["t2"],
-            inputs={
-                "artifact_from": "t2",
-                "acceptance_criteria": criteria,
-            },
-            expected_output="validation report with pass/fail and suggested action",
-            acceptance_criteria=[
-                "structured_output: valid JSON",
-                "review_stub: no placeholders",
-            ],
-            budget=b_validate,
-            timeout_s=60 + a.complexity * 15,
-            retry_policy=RetryPolicy(max_retries=1, backoff=1.0),
-        )
-        tasks = [t1, t2, t3]
+            ]
+            if stage_criteria:
+                ac = ac + [stage_criteria]
+            if stage_id == "plan_design":
+                if "design_spec: present" not in ac:
+                    ac = ac + ["design_spec: present"]
+            to = 120 + a.complexity * 60 if is_impl else 60 + a.complexity * 15
+            retries = 2 if is_impl else 1
+            return Task(
+                id=stage_id,
+                description=f"{stage_id}: {a.intent}",
+                capabilities=list(capabilities) or ["general"],
+                agent_role=role,
+                dependencies=list(dependencies),
+                inputs={"prompt": prompt, "stage": stage_id},
+                expected_output=a.expected_deliverable if (is_impl or stage_id in ("deliver", "report")) else "structured stage output",
+                acceptance_criteria=ac,
+                budget=0.01,
+                timeout_s=to,
+                retry_policy=RetryPolicy(max_retries=retries, backoff=1.0 if retries == 1 else 2.0),
+                metadata=meta,
+            )
+
+        # Build stage list per workflow.
+        stage_specs = []  # (id, role, caps, deps, criteria, implement_like)
+        if workflow == "development":
+            deps_plan = []
+            if a.freshness_required or a.complexity >= 4:
+                stage_specs.append(("research", "researcher", ["research", "analysis"], [], None, False))
+                deps_plan = ["research"]
+            stage_specs.append(("plan_design", "planner", ["analysis", "structured_output"], deps_plan, "design_spec: present", False))
+            if complex_mode:
+                stage_specs.append(("implement_frontend", "developer", list(a.required_capabilities) or ["general"], ["plan_design"], None, True))
+                stage_specs.append(("implement_backend", "developer", list(a.required_capabilities) or ["general"], ["plan_design"], None, True))
+                impl_deps = ["implement_frontend", "implement_backend"]
+            else:
+                stage_specs.append(("implement", "developer", list(a.required_capabilities) or ["general"], ["plan_design"], None, True))
+                impl_deps = ["implement"]
+            stage_specs.append(("validate", "validator", ["validation", "structured_output"], impl_deps, None, False))
+            stage_specs.append(("deliver", "aggregator", ["summarization", "analysis"], ["validate"], None, False))
+        elif workflow == "research":
+            stage_specs.append(("research_plan", "planner", ["analysis", "structured_output"], [], None, False))
+            if complex_mode:
+                stage_specs.append(("research_collect_a", "researcher", ["research", "analysis"], ["research_plan"], None, False))
+                stage_specs.append(("research_collect_b", "researcher", ["research", "analysis"], ["research_plan"], None, False))
+                collect_deps = ["research_collect_a", "research_collect_b"]
+            else:
+                stage_specs.append(("research_collect", "researcher", ["research", "analysis"], ["research_plan"], None, False))
+                collect_deps = ["research_collect"]
+            stage_specs.append(("verify_sources", "validator", ["validation", "research"], collect_deps, None, False))
+            stage_specs.append(("analyze", "analyst", ["analysis", "reasoning"], ["verify_sources"], None, False))
+            stage_specs.append(("report", "technical_writer", ["summarization", "structured_output"], ["analyze"], None, False))
+            stage_specs.append(("review", "reviewer", ["validation", "structured_output"], ["report"], None, False))
+        elif workflow == "content":
+            stage_specs.append(("outline", "planner", ["analysis", "structured_output"], [], None, False))
+            stage_specs.append(("draft", "technical_writer", list(a.required_capabilities) or ["general"], ["outline"], None, True))
+            stage_specs.append(("review", "reviewer", ["validation", "structured_output"], ["draft"], None, False))
+            stage_specs.append(("deliver", "aggregator", ["summarization", "analysis"], ["review"], None, False))
+        elif workflow == "data":
+            stage_specs.append(("profile_data", "data_engineer", ["analysis", "structured_output"], [], None, False))
+            stage_specs.append(("analyze", "analyst", ["analysis", "reasoning"], ["profile_data"], None, False))
+            stage_specs.append(("report", "technical_writer", ["summarization", "structured_output"], ["analyze"], None, False))
+
+        # Create tasks with budgets split evenly.
+        budgets = _split_budget_n(a.execution_budget_usd, len(stage_specs))
+        tasks = []
+        for idx, spec in enumerate(stage_specs):
+            sid, role_name, caps, deps, crit, impl_like = spec
+            t = make_task(sid, role_name, caps, deps, crit, impl_like)
+            t.budget = budgets[idx]
+            tasks.append(t)
+
+        # For parallel variants, normalize stage metadata to base stage name.
+        for t in tasks:
+            if t.id in ("implement_frontend", "implement_backend"):
+                t.metadata["stage"] = "implement"
+            if t.id in ("research_collect_a", "research_collect_b"):
+                t.metadata["stage"] = "research_collect"
+
         if conditional_verify:
-            # Conditional verifier: only executes when the execute stage failed
-            # validation. It is still bounded by the orchestrator caps and
-            # receives the real upstream output through the handoff message.
+            # budget for verifier
+            vbudget = max(0.01, round(a.execution_budget_usd * 0.05, 6))
+            impl_task_ids = [t.id for t in tasks if t.metadata.get("stage") == "implement"] or ["implement"]
+            validate_id = "validate" if any(t.id == "validate" for t in tasks) else tasks[-2].id
             tasks.append(
                 Task(
                     id="t4",
@@ -518,11 +696,11 @@ class ExecutionPlanner:
                     ),
                     capabilities=["validation", "reasoning"],
                     agent_role="verifier",
-                    dependencies=["t2", "t3"],
-                    when="t2.validated == false",
+                    dependencies=list(dict.fromkeys(impl_task_ids + [validate_id])),
+                    when=f"{impl_task_ids[0]}.validated == false",
                     inputs={
-                        "artifact_from": "t2",
-                        "review_from": "t3",
+                        "artifact_from": impl_task_ids[0],
+                        "review_from": validate_id,
                         "acceptance_criteria": criteria,
                     },
                     expected_output="independent verification report with a corrected recommendation",
@@ -530,20 +708,28 @@ class ExecutionPlanner:
                         "structured_output: valid JSON",
                         "review_stub: no placeholders",
                     ],
-                    budget=max(0.01, round(b_validate / 2, 6)),
+                    budget=vbudget,
                     timeout_s=60 + a.complexity * 15,
                     retry_policy=RetryPolicy(max_retries=0, backoff=1.0),
+                    metadata={
+                        "stage": "conditional_verify",
+                        "workflow": workflow,
+                        "handoff_out": "standard",
+                        "handoff_in": {"required": ["objectives", "acceptance_criteria"]},
+                    },
                 )
             )
+
         graph = TaskGraph(
             tasks=tasks,
             analysis=a,
             mode=a.recommended_mode,
-            estimated_budget_usd=round(b_analyze + b_execute + b_validate, 6),
+            estimated_budget_usd=round(sum(t.budget for t in tasks), 6),
             metadata={
-                "decomposition": "analyze_execute_validate",
+                "decomposition": f"workflow_{workflow}",
                 "complexity": a.complexity,
                 "conditional_verify": bool(conditional_verify),
+                "workflow": workflow,
             },
         )
         graph.validate_dag()

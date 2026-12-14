@@ -11,6 +11,7 @@ from __future__ import annotations
 import inspect
 import os
 import time
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Mapping, Sequence
 
@@ -23,6 +24,7 @@ from .base import (
     ProviderError,
     ProviderHTTPError,
     ProviderModel,
+    ModelLockViolation,
     ProviderTimeoutError,
     UsageRecord,
     redact,
@@ -39,7 +41,26 @@ from .opencode import (
 )
 from .openai_compatible import OpenAICompatibleAdapter
 
-__all__ = ["ProviderConfig", "ProviderGateway"]
+__all__ = ["ProviderConfig", "ProviderGateway", "ModelLockViolation",
+           "set_model_lock", "clear_model_lock", "get_model_lock"]
+
+# Model lock contextvar: holds (provider_id | None, model | None) when active.
+_MODEL_LOCK: ContextVar = ContextVar("provider_model_lock", default=None)
+
+
+def set_model_lock(provider_id=None, model=None):
+    return _MODEL_LOCK.set((provider_id, model))
+
+
+def clear_model_lock(token):
+    try:
+        _MODEL_LOCK.reset(token)
+    except Exception:
+        pass
+
+
+def get_model_lock():
+    return _MODEL_LOCK.get()
 
 UsageCallback = Callable[[UsageRecord], None | Awaitable[None]]
 DecryptFn = Callable[[str], str | bytes]
@@ -433,7 +454,20 @@ class ProviderGateway:
             provider_id = registered[0]
         if not isinstance(request, ChatRequest):
             raise ProviderError("A ChatRequest is required for gateway.chat")
-        chain = self._fallback_chain(provider_id, fallback_provider_ids)
+        lock = get_model_lock()
+        if lock is not None:
+            lock_provider, lock_model = lock
+            if lock_model is not None and request.model is not None:
+                if str(lock_model).strip().casefold() != str(request.model).strip().casefold():
+                    raise ModelLockViolation(
+                        f"model lock violation: requested {request.model!r} != locked {lock_model!r}"
+                    )
+            if lock_provider is not None:
+                chain = [str(lock_provider)]
+            else:
+                chain = self._fallback_chain(provider_id, fallback_provider_ids)
+        else:
+            chain = self._fallback_chain(provider_id, fallback_provider_ids)
         last_error: ProviderError | None = None
         skipped: list[str] = []
         for index, candidate_id in enumerate(chain):

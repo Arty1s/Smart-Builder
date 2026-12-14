@@ -43,19 +43,19 @@ const MODES = [
   {
     icon: Zap,
     title: "Single model",
-    body: "One model, direct execution. Fast and cost-efficient for focused tasks.",
+    body: "One model, direct execution.",
     roles: ["Model A → Task"],
   },
   {
     icon: Users,
     title: "Same-model agents",
-    body: "Specialised agents that share one model. Better structure and quality.",
+    body: "One AI model. Multiple specialized agents working together.",
     roles: ["Planner", "Worker", "Reviewer"],
   },
   {
     icon: Network,
     title: "Multi-model agents",
-    body: "Each agent runs on the model that is best at its job. The highest quality.",
+    body: "Different AI models selected for their strengths across your tasks.",
     roles: ["Planner · A", "Developer · B", "QA · C"],
   },
 ];

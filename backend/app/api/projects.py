@@ -287,7 +287,7 @@ async def upload_thumbnail(
 @router.get("/{project_id}/preview")
 def get_preview(project_id: int, user=Depends(get_current_user), db: Session = Depends(get_db)):
     project = get_project(db, project_id, user)
-    allowed = {"website", "app", "preview", "document", "report", "chart", "image"}
+    allowed = {"website", "app", "preview", "document", "report", "chart", "image", "deliverable"}
     candidates = [a for a in _project_artifacts(db, project) if str(a.kind or "").lower() in allowed]
     if not candidates:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="no preview")

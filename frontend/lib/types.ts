@@ -97,6 +97,8 @@ export type Execution = {
   conversation_id?: number | null;
   created_at?: string | null;
   updated_at?: string | null;
+  tasks?: any[] | null;
+  metadata?: Record<string, unknown> | null;
 };
 
 export type ExecutionEvent = {

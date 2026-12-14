@@ -3,6 +3,7 @@
 import React from "react";
 import Select from "@/components/ui/Select";
 import Input from "@/components/ui/Input";
+import ModeSelector from "@/components/chat/ModeSelector";
 
 const routingPolicyOptions = [
   { value: "auto", label: "Auto" },
@@ -18,6 +19,8 @@ export default function Selectors({
   manualModel = "",
   onRoutingPolicy,
   onManualModel,
+  mode,
+  onMode,
 }: {
   routingPolicy?: string;
   manualModel?: string;
@@ -31,6 +34,7 @@ export default function Selectors({
   const isManual = String(routingPolicy || "").toLowerCase() === "manual";
   return (
     <div className="flex flex-wrap gap-2 items-center">
+      <ModeSelector value={mode} onChange={onMode} />
       <Select
         options={routingPolicyOptions}
         value={routingPolicy}

@@ -1180,7 +1180,9 @@ class ModelRouter:
         if isinstance(analysis, TaskAnalysis):
             a = analysis
         elif isinstance(analysis, Mapping):
-            a = TaskAnalysis.model_validate(dict(analysis))
+            a = TaskAnalysis.model_validate(
+                {k: v for k, v in dict(analysis).items() if k in TaskAnalysis.model_fields}
+            )
         else:
             raise TypeError("analysis must be a TaskAnalysis or a mapping")
 

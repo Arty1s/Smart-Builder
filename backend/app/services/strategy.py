@@ -244,9 +244,13 @@ def select_strategy(
         for estimate in estimates.values()
         if estimate.expected_cost is not None
     ]
-    cost_max = max(known_costs) or 1.0
-    latencies = [estimate.expected_latency_s for estimate in estimates.values()]
-    lat_max = max(latencies) or 1.0
+    cost_max = (max(known_costs) if known_costs else 0.0) or 1.0
+    latencies = [
+        estimate.expected_latency_s
+        for estimate in estimates.values()
+        if estimate.expected_latency_s is not None
+    ]
+    lat_max = (max(latencies) if latencies else 0.0) or 1.0
 
     budget_limit: float | None = None
     if budget is not None and not isinstance(budget, bool):

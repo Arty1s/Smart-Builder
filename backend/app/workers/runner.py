@@ -1082,6 +1082,24 @@ def _default_mock_chat_fn(provider: Any, timeout_s: float):
     async def chat_fn(task: Any, model_id: Any, messages: Any) -> Any:
         from ..services.providers.base import ChatRequest
 
+        # WV-A1: this prod-adjacent chat path bypasses ProviderGateway.chat
+        # (direct adapter), so enforce the execution model lock here too —
+        # the boundary is wherever model calls actually happen.
+        try:
+            from ..services.providers.gateway import ModelLockViolation, get_model_lock
+
+            _lock = get_model_lock()
+            if _lock is not None:
+                _lock_model = _lock[1] if len(_lock) > 1 else None
+                if _lock_model and str(model_id or "mock-echo").strip().casefold() != str(_lock_model).strip().casefold():
+                    raise ModelLockViolation(
+                        f"model lock violation: locked to {_lock_model!r}, got {model_id!r}"
+                    )
+        except Exception as _exc:
+            from ..services.providers.gateway import ModelLockViolation as _MLV
+
+            if isinstance(_exc, _MLV):
+                raise
         request = ChatRequest(
             messages=list(messages), model=str(model_id or "mock-echo")
         )
@@ -1371,6 +1389,60 @@ class ExecutionWorker:
                 )
             db.commit()
 
+    def _persist_assigned_models(self, execution_id: Any, result: Any) -> None:
+        from sqlalchemy import text
+
+        if not hasattr(self.store, "session_factory"):
+            return
+        runs = _field(result, "runs", default=[]) or []
+        if not runs:
+            return
+        try:
+            with self.store._session() as db:
+                for run in runs:
+                    task_id = str(_field(run, "task_id", default="") or "")
+                    model_name = _field(run, "model_id", default=None)
+                    if not task_id or model_name is None:
+                        continue
+                    # WV-R1: resolve numeric model id locally (no _pk helper
+                    # exists on ExecutionWorker).
+                    mid = None
+                    try:
+                        _row = db.execute(
+                            text("SELECT id FROM models WHERE name=:name LIMIT 1"),
+                            {"name": str(model_name)},
+                        ).first()
+                        mid = int(_row[0]) if _row else None
+                    except Exception:
+                        mid = None
+                    if mid is None:
+                        try:
+                            mid = int(model_name)
+                        except (TypeError, ValueError):
+                            mid = None
+                    if mid is None:
+                        continue
+                    # Tasks persist the spec id inside the input JSON; match
+                    # on that first, then the legacy name column.
+                    _cur = db.execute(
+                        text(
+                            "UPDATE execution_tasks SET assigned_model_id=:mid "
+                            "WHERE execution_id=:eid AND json_extract(input, '$.id')=:tid"
+                        ),
+                        {"mid": mid, "eid": str(execution_id), "tid": task_id},
+                    )
+                    if not getattr(_cur, "rowcount", 0):
+                        db.execute(
+                            text(
+                                "UPDATE execution_tasks SET assigned_model_id=:mid "
+                                "WHERE execution_id=:eid AND name=:name"
+                            ),
+                            {"mid": mid, "eid": str(execution_id), "name": task_id},
+                        )
+                db.commit()
+        except Exception:
+            pass
+
     def _default_validator(self, result: Any) -> dict:
         runs = _field(result, "runs", default=[]) or []
         failures = [
@@ -1592,7 +1664,229 @@ class ExecutionWorker:
                 self._settle_reservation(tracker, reservation, final, {})
                 return self._finalize(record, final, {"reason": "cancelled"})
 
-            def escalation_cb(task: Any, reason: str, info: dict) -> Optional[str]:
+            # Per-task canonical routing for MULTI_MODEL_MULTI. Fresh evidence per
+            # task (no cross-task cache); escalation reuses the canonical candidate
+            # order captured for that task.
+            _org_id = record.get("organization_id")
+            try:
+                _org_id = int(_org_id) if _org_id is not None else None
+            except (TypeError, ValueError):
+                _org_id = None
+            _user_id = record.get("user_id")
+            try:
+                _user_id = int(_user_id) if _user_id is not None else None
+            except (TypeError, ValueError):
+                _user_id = None
+            _budget = budget
+            try:
+                _budget = float(_budget) if _budget is not None else None
+            except (TypeError, ValueError):
+                _budget = None
+            _db_factory = getattr(self.store, "session_factory", None) or self.db_session_factory
+            _task_candidates: dict[Any, list[str]] = {}
+
+            def _role_category(task: Any) -> str:
+                role = str(_field(task, "role", default="") or "").lower()
+                md = _field(task, "metadata", default={}) or {}
+                if isinstance(md, Mapping) and md.get("task_category"):
+                    return str(md.get("task_category"))
+                if "research" in role:
+                    return "knowledge"
+                if "plan" in role:
+                    return "general"
+                if "develop" in role or "execut" in role or "code" in role or "implement" in role:
+                    return "coding"
+                if "review" in role or "validat" in role or "reason" in role or "critic" in role:
+                    return "reasoning"
+                if "analy" in role:
+                    return "analysis"
+                return "general"
+
+            def _profile_to_candidate(profile: Any, snap: Any, category: str = "general") -> dict:
+                cand: dict[str, Any] = {
+                    "model_id": str(getattr(profile, "name", "")),
+                    "id": str(getattr(profile, "name", "")),
+                    "enabled": bool(getattr(profile, "enabled", False)),
+                    "provider": {
+                        "enabled": bool((getattr(profile, "extra", {}) or {}).get("provider_enabled", True)),
+                        "healthy": bool((getattr(profile, "extra", {}) or {}).get("provider_healthy", True)),
+                    },
+                    "capabilities": list(getattr(profile, "capabilities", []) or []),
+                    "context_window": int(getattr(profile, "context_window", 0) or 0),
+                    "supports_tools": bool(getattr(profile, "supports_tools", False)),
+                    "_model_db_id": getattr(profile, "model_id", None),
+                    "system_load": snap,
+                    "is_mock": bool((getattr(profile, "extra", {}) or {}).get("is_mock", False)),
+                }
+                in_cost = getattr(profile, "input_cost", None)
+                out_cost = getattr(profile, "output_cost", None)
+                if in_cost is not None:
+                    cand["input_price"] = float(in_cost)
+                    cand["input_cost_per_1m"] = float(in_cost)
+                    cand["input_cost_per_1k_tokens"] = float(in_cost) / 1000.0
+                if out_cost is not None:
+                    cand["output_price"] = float(out_cost)
+                    cand["output_cost_per_1m"] = float(out_cost)
+                    cand["output_cost_per_1k_tokens"] = float(out_cost) / 1000.0
+                bench = getattr(profile, "benchmark", None) or {}
+                if isinstance(bench, Mapping) and bench:
+                    # WV-B1: domain-specific benchmark first, not first value.
+                    _keys = [category, "code" if category == "coding" else category,
+                             "coding" if category == "code" else category,
+                             "overall", "general", "quality"]
+                    _picked = None
+                    for _k in _keys:
+                        if _k in bench and bench.get(_k) is not None:
+                            _picked = bench.get(_k)
+                            break
+                    if _picked is None:
+                        _vals = [v for v in bench.values() if isinstance(v, (int, float))]
+                        _picked = (sum(_vals) / len(_vals)) if _vals else None
+                    if _picked is not None:
+                        try:
+                            cand["bench_score"] = float(_picked)
+                        except Exception:
+                            pass
+                return cand
+
+            async def canonical_router(task: Any, *extra: Any, **kw: Any) -> Any:
+                # Escalation path: second positional is a reason string.
+                task_id = _field(task, "id", "task_id", default=None)
+                if task_id is None and isinstance(task, Mapping):
+                    task_id = task.get("id") or task.get("task_id")
+                task_key = str(task_id) if task_id is not None else None
+                is_escalation = len(extra) >= 1 and isinstance(extra[0], str)
+                if is_escalation:
+                    reason = extra[0]
+                    info = extra[1] if len(extra) > 1 and isinstance(extra[1], Mapping) else {}
+                    current = info.get("current_model_id") if isinstance(info, Mapping) else None
+                    cands = _task_candidates.get(task_key, [])
+                    for picked in cands:
+                        if picked and str(picked) != str(current):
+                            if isinstance(info, dict):
+                                info["skipped_same"] = True
+                            return str(picked)
+                    if isinstance(info, dict):
+                        info["skipped_same"] = False
+                    return None
+                # Routing path.
+                category = _role_category(task)
+                md = _field(task, "metadata", default={}) or {}
+                if not isinstance(md, Mapping):
+                    md = {}
+                caps = list(md.get("capabilities") or [])
+                # WV-B3: planner stage capabilities (validation/summarization)
+                # are not TaskAnalysis capabilities — filter to the known
+                # vocabulary instead of failing route() validation outright.
+                try:
+                    from app.services.analyzer import KNOWN_CAPABILITIES as _KC
+
+                    caps = [c for c in caps if c in _KC]
+                except Exception:
+                    pass
+                prompt_text = str(_field(task, "task", "description", default="") or record.get("prompt") or "")
+                analysis = {
+                    "intent": prompt_text[:200],
+                    "task_category": category,
+                    "complexity": int(md.get("complexity") or 3),
+                    "required_capabilities": caps,
+                    "required_tools": list(md.get("required_tools") or []),
+                    "expected_deliverable": "complete written response",
+                    "context_tokens_estimate": int(md.get("context_tokens_estimate") or max(1, len(prompt_text) // 4)),
+                    "execution_budget_usd": float(_budget or 0.05),
+                    "needs_clarification": False,
+                    "recommended_mode": "MULTI_MODEL_MULTI",
+                }
+                session = None
+                try:
+                    if callable(_db_factory):
+                        session = _db_factory()
+                except Exception:
+                    session = None
+                profiles = []
+                try:
+                    from app.services.model_profile import build_profiles
+
+                    profiles = build_profiles(session, _org_id) if session is not None else []
+                except Exception:
+                    profiles = []
+                snaps: dict = {}
+                try:
+                    if session is not None:
+                        from app.services.system_load import snapshot_from_db
+
+                        snaps = snapshot_from_db(session, [p.model_id for p in profiles]) or {}
+                except Exception:
+                    snaps = {}
+                cand_list = [_profile_to_candidate(p, snaps.get(p.model_id), category) for p in profiles]
+                # Filter to enabled/healthy by leaving router to filter; but ensure non-empty.
+                if not cand_list:
+                    # Fall back to static candidates already on the decision (best-effort).
+                    cand_list = list(candidates or [])
+                user_strategy = None
+                try:
+                    user_strategy = (record.get("metadata") or {}).get("strategy") if isinstance(record.get("metadata"), Mapping) else None
+                except Exception:
+                    user_strategy = None
+                strategy = user_strategy or _field(record, "strategy", default=None)
+                try:
+                    from app.services.router import ModelRouter
+
+                    decision = ModelRouter().route(
+                        analysis,
+                        [task],
+                        "BALANCED",
+                        _budget,
+                        cand_list,
+                        strategy=strategy if strategy else None,
+                        organization_id=_org_id,
+                        db_session=session,
+                        user_id=_user_id,
+                    )
+                except Exception:
+                    try:
+                        if session is not None:
+                            session.close()
+                    except Exception:
+                        pass
+                    return None
+                try:
+                    if session is not None:
+                        session.close()
+                except Exception:
+                    pass
+                selected = getattr(decision, "selected_model_id", None) or getattr(decision, "model_id", None)
+                cand_ids = []
+                for c in getattr(decision, "candidates", []) or []:
+                    mid = getattr(c, "model_id", None)
+                    if mid is None and isinstance(c, Mapping):
+                        mid = c.get("model_id") or c.get("id")
+                    if mid is not None:
+                        cand_ids.append(str(mid))
+                if not cand_ids and selected is not None:
+                    cand_ids = [str(selected)]
+                if task_key is not None:
+                    _task_candidates[task_key] = cand_ids
+                return str(selected) if selected is not None else None
+
+            # Mode-aware wiring: SAME has no escalation/model-switch; MULTI uses canonical.
+            _mode_str = str(mode).strip().upper()
+            if _mode_str in ("SAME_MODEL_MULTI", "MULTI_SAME_MODEL", "B"):
+                canonical = None
+                escalation_callback_arg = None
+                router_arg = None if model_id is not None else (self.router if candidates else None)
+            elif _mode_str in ("MULTI_MODEL_MULTI", "MULTI_MODEL", "C"):
+                canonical = canonical_router
+                escalation_callback_arg = canonical_router
+                router_arg = canonical_router
+            else:
+                canonical = None
+                escalation_callback_arg = (escalation_cb if False else (self.router if candidates else None))
+                # keep legacy heuristic for unknown/single? single uses model_id
+                router_arg = self.router if candidates else None
+
+            # legacy heuristic escalation (kept for non-multi modes only if candidates)
+            def _legacy_escalation(task: Any, reason: str, info: dict) -> Optional[str]:
                 current = info.get("current_model_id") if isinstance(info, dict) else None
                 for candidate in candidates:
                     picked = _field(candidate, "model_id", "model", default=None)
@@ -1600,7 +1894,6 @@ class ExecutionWorker:
                         if isinstance(info, dict):
                             info["skipped_same"] = True
                         return str(picked)
-                # No alternative: allow retrying the same model.
                 if isinstance(info, dict):
                     info["skipped_same"] = False
                 if candidates:
@@ -1609,7 +1902,10 @@ class ExecutionWorker:
                         return str(picked)
                 return None
 
-            escalation = escalation_cb if candidates else self.router
+            if _mode_str not in ("MULTI_MODEL_MULTI", "MULTI_MODEL", "C", "SAME_MODEL_MULTI", "MULTI_SAME_MODEL", "B"):
+                escalation_callback_arg = _legacy_escalation if candidates else None
+                router_arg = self.router if candidates else None
+
             validator = self.validator or self._default_validator
 
             # Adaptive dispatch is opt-in via request metadata and the call-time
@@ -1640,7 +1936,7 @@ class ExecutionWorker:
                 budget_remaining = float(reserve_amount or 0.0)
             controller = (
                 self._make_adaptive_controller(
-                    record, request_meta, budget_remaining, escalation
+                    record, request_meta, budget_remaining, escalation_callback_arg
                 )
                 if adaptive_requested
                 else None
@@ -1650,8 +1946,8 @@ class ExecutionWorker:
                 tasks,
                 budget={"max_cost_usd": float(budget)} if budget is not None else None,
                 model_id=model_id,
-                router=escalation if mode == MULTI_MODEL_MULTI or model_id is None else None,
-                escalation_callback=escalation if candidates else None,
+                router=router_arg if (mode == MULTI_MODEL_MULTI or model_id is None) else None,
+                escalation_callback=escalation_callback_arg,
                 progress_callback=progress,
                 adaptive=adaptive_requested,
                 adaptive_controller=controller,
@@ -1671,6 +1967,11 @@ class ExecutionWorker:
                     "execution_id": str(execution_id),
                 },
             )
+            # Persist resolved per-task model ids (best-effort).
+            try:
+                self._persist_assigned_models(execution_id, result)
+            except Exception:
+                pass
             approval = adaptive_state.get("approval_required")
             if approval is None and controller is not None:
                 last = getattr(controller, "last_revision", None)
@@ -1790,6 +2091,54 @@ class ExecutionWorker:
                         "content_type": "text/markdown",
                     },
                 )
+            # WV-E1 continuity: project-scoped executions also update the
+            # project's stable deliverable.md file in place (same file id),
+            # so a follow-up modification evolves the existing artifact
+            # instead of orphaning per-execution copies.
+            try:
+                from sqlalchemy import text as _sa_text
+
+                with self.store._session() as _db:
+                    _row = _db.execute(
+                        _sa_text("SELECT project_id, organization_id FROM executions WHERE id=:id"),
+                        {"id": record.get("id")},
+                    ).first()
+                    _pid = _row[0] if _row else None
+                    _org = _row[1] if _row else None
+                    if _pid is not None and content:
+                        from app.services import project_files as pf
+                        from app.services.storage import get_storage
+                        import uuid as _uuid
+
+                        pf.ensure_table(_db)
+                        _data = content.encode("utf-8")
+                        _existing = _db.execute(
+                            _sa_text(
+                                "SELECT id, storage_key FROM project_files "
+                                "WHERE project_id=:pid AND name='deliverable.md' LIMIT 1"
+                            ),
+                            {"pid": _pid},
+                        ).first()
+                        _key = f"projects/{_org}/{_pid}/{_uuid.uuid4().hex}-deliverable.md"
+                        get_storage().put(_key, _data, "text/markdown")
+                        if _existing:
+                            _db.execute(
+                                _sa_text(
+                                    "UPDATE project_files SET storage_key=:k, size=:s, content_type='text/markdown' WHERE id=:fid"
+                                ),
+                                {"k": _key, "s": len(_data), "fid": _existing[0]},
+                            )
+                        else:
+                            _db.execute(
+                                _sa_text(
+                                    "INSERT INTO project_files (project_id, organization_id, uploaded_by, folder, name, storage_key, content_type, size, memory_ingested, memory_document_id, created_at) "
+                                    "VALUES (:pid, :org, NULL, NULL, 'deliverable.md', :k, 'text/markdown', :s, 0, NULL, CURRENT_TIMESTAMP)"
+                                ),
+                                {"pid": _pid, "org": _org, "k": _key, "s": len(_data)},
+                            )
+                        _db.commit()
+            except Exception:
+                pass
         return status
 
     @staticmethod

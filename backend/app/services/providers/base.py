@@ -25,6 +25,7 @@ __all__ = [
     "ProviderRateLimitError",
     "ProviderBudgetError",
     "ProviderContentFilteredError",
+    "ModelLockViolation",
     "redact",
 ]
 
@@ -164,6 +165,10 @@ class ProviderContentFilteredError(ProviderError):
     The provider's reason code is safe to include; prompt text and credentials
     are never part of the message.
     """
+
+
+class ModelLockViolation(ProviderError):
+    """Raised when a chat request violates an active model lock."""
 
 
 class ProviderAdapter(ABC):

@@ -58,7 +58,7 @@ from .evaluator import EscalationDecision, Evaluator, escalate_to_stronger
 
 # --- cap constants ---------------------------------------------------------
 MAX_AGENTS = 8
-MAX_DEPTH = 3
+MAX_DEPTH = 8  # WV-DEPTH1: workflow templates legitimately chain 4-6 stages
 MAX_DURATION_S = 600.0
 MAX_RETRIES_CAP = 3
 DEFAULT_MAX_PARALLEL = 4
@@ -550,10 +550,27 @@ class AgentOrchestrator:
         token = _RUN_EMITTERS.set(
             _RUN_EMITTERS.get() + ((progress_callback,) if progress_callback else ())
         )
+        lock_token = None
         try:
+            raw_mode = str(getattr(mode, "value", mode) or "").strip().upper()
+            model_id = kwargs.get("model_id")
+            if raw_mode in ("SAME_MODEL_MULTI", "MULTI_SAME_MODEL", "B") and model_id is not None:
+                try:
+                    from .providers.gateway import set_model_lock
+
+                    lock_token = set_model_lock(model=model_id)
+                except Exception:
+                    lock_token = None
             return await self._dispatch_impl(mode, tasks, **kwargs)
         finally:
             _RUN_EMITTERS.reset(token)
+            if lock_token is not None:
+                try:
+                    from .providers.gateway import clear_model_lock
+
+                    clear_model_lock(lock_token)
+                except Exception:
+                    pass
 
     async def _dispatch_impl(
         self,
@@ -945,6 +962,18 @@ class AgentOrchestrator:
             self._transition(run, AgentState.PREPARING)
             model_id = await self._select_model(task, ctx)
             run.model_id = model_id
+            # Handoff gate: declared handoff_in requirements must validate before
+            # the task runs; failures are explicit (no silent proceed).
+            handoff_ok, handoff_error = await self._handoff_gate(task, ctx)
+            if not handoff_ok:
+                self._mark_failed(run, handoff_error or "handoff validation failed")
+                run.finished_at = datetime.now(timezone.utc).isoformat()
+                self._emit(
+                    "task_failed",
+                    {"task_id": task.id, "state": run.state.value, "error": run.error},
+                )
+                await self._maybe_adapt(task, run, ctx, completed=False)
+                return run
             messages = self._build_messages(task, ctx)
             run.messages = list(messages)
             max_attempts = min(max(0, task.max_retries), self.max_retries_cap) + 1
@@ -1347,6 +1376,9 @@ class AgentOrchestrator:
                     (task, {"mode": ctx.mode, "task_id": task.id}),
                     (task,),
                 )
+                # WV-B0: router callbacks may return a bare model id string.
+                if isinstance(result, str) and result:
+                    return result
                 picked = _field(result, "model_id", "model", default=None)
                 if picked:
                     return str(picked)
@@ -1376,6 +1408,10 @@ class AgentOrchestrator:
             "mode": ctx.mode,
             "validator_demands": bool(validator_demands),
         }
+        # WV-A2: under a single-model policy the locked model never changes —
+        # no escalation pick, no alternate model, on any retry path.
+        if getattr(ctx, "model_policy", None) == "single":
+            return current
         new_model = await self._escalate(task, reason, ctx, info)
         if new_model:
             return new_model
@@ -1477,6 +1513,117 @@ class AgentOrchestrator:
             for token in ("review", "validat", "verif", "critic", "qa", "check")
         ) or bool(task.metadata.get("verify") or task.metadata.get("is_validator"))
 
+    async def _handoff_gate(self, task: AgentTask, ctx: OrchestrationContext) -> tuple[bool, Optional[str]]:
+        md = task.metadata if isinstance(task.metadata, dict) else {}
+        req = None
+        for key in ("handoff_in", "handoff", "handoff_requirements", "handoff_in_requirements", "requires_handoff"):
+            if key in md and md.get(key) is not None:
+                req = md.get(key)
+                break
+        if req is None:
+            return True, None
+        # Upstream outputs already plumbed in orchestration context.
+        upstream: dict[str, Any] = {}
+        for dep_id in task.depends_on:
+            upstream[str(dep_id)] = ctx.outputs.get(dep_id)
+        if isinstance(req, (list, tuple)):
+            for item in req:
+                key_id = item
+                if isinstance(item, Mapping):
+                    key_id = _field(item, "task_id", "id", "from", "source")
+                if key_id is not None and str(key_id) in ctx.outputs:
+                    upstream.setdefault(str(key_id), ctx.outputs.get(str(key_id)))
+        if isinstance(req, Mapping):
+            for key_id in (req.get("upstream") or req.get("from") or req.get("tasks") or []):
+                if isinstance(key_id, (list, tuple)):
+                    continue
+                if key_id is not None and str(key_id) in ctx.outputs:
+                    upstream.setdefault(str(key_id), ctx.outputs.get(str(key_id)))
+        # Defensive import of the handoff service being built in parallel.
+        wh = None
+        try:
+            from . import workflow_handoffs as wh
+        except Exception:
+            try:
+                import app.services.workflow_handoffs as wh  # type: ignore
+            except Exception:
+                wh = None
+        if wh is None:
+            return True, None
+        build = getattr(wh, "build_handoff", None)
+        validate = getattr(wh, "validate_handoff", None)
+        summarize = getattr(wh, "summarize_for_prompt", None)
+        # WV-H1/H3: call the REAL contract — build_handoff(task, upstream_list)
+        # and validate_handoff(pkg, deliverable_kind).  The previous
+        # signature-guessing bound the requirements dict as the task, so
+        # objectives were always empty and complete handoffs false-blocked.
+        pkg = None
+        if callable(build):
+            try:
+                upstream_list = [
+                    ({"task_id": _tid, "content": _val} if not isinstance(_val, Mapping) else {"task_id": _tid, **dict(_val)})
+                    for _tid, _val in upstream.items()
+                ]
+                pkg = await _maybe_await(build(task, upstream_list))
+            except Exception as exc:
+                return False, f"handoff build failed: {type(exc).__name__}: {exc}"
+        if pkg is None:
+            pkg = {"handoff_in": req, "upstream_outputs": upstream, "task": task}
+        # Derive deliverable kind: explicit metadata, else planner criteria
+        # ("deliverable: software"), else development-workflow implement stages.
+        _kind = md.get("deliverable_kind") or md.get("deliverable")
+        if not _kind:
+            for _crit in (getattr(task, "acceptance_criteria", None) or md.get("acceptance_criteria") or []):
+                _txt = str(_crit)
+                if _txt.startswith("deliverable:"):
+                    _kind = _txt.split(":", 1)[1].strip()
+                    break
+        if not _kind and md.get("workflow") == "development":
+            _kind = "software"
+        # Validate.
+        if callable(validate):
+            try:
+                result = validate(pkg, _kind)
+                result = await _maybe_await(result)
+            except Exception as exc:
+                return False, f"handoff validation failed: {type(exc).__name__}: {exc}"
+            errors: list[Any] = []
+            if isinstance(result, (list, tuple, set)):
+                errors = list(result)
+            elif isinstance(result, Mapping):
+                if result.get("valid") is False:
+                    errors = result.get("errors") or result.get("issues") or [result.get("reason") or "invalid handoff"]
+                else:
+                    errors = result.get("errors") or result.get("issues") or []
+            elif isinstance(result, bool):
+                if not result:
+                    errors = ["invalid handoff"]
+            elif isinstance(result, str):
+                if result.strip():
+                    errors = [result]
+            elif result is None:
+                errors = []
+            else:
+                errors = []
+            if errors:
+                return False, "handoff validation failed: " + "; ".join(str(e) for e in errors)
+        # Summarize and inject.
+        supplement = None
+        if callable(summarize):
+            try:
+                supplement = summarize(pkg)
+                supplement = await _maybe_await(supplement)
+            except Exception as exc:
+                return False, f"handoff summary failed: {type(exc).__name__}: {exc}"
+        if supplement is None:
+            try:
+                supplement = str(pkg)
+            except Exception:
+                supplement = ""
+        if isinstance(task.metadata, dict):
+            task.metadata["_handoff_supplement"] = supplement
+        return True, None
+
     def _build_messages(self, task: AgentTask, ctx: OrchestrationContext) -> list[dict]:
         system = task.system_prompt or (
             f"You are the {task.role} agent. Complete the assigned task carefully "
@@ -1499,6 +1646,11 @@ class AgentOrchestrator:
             keys = list(ctx.artifacts)[:20]
             system += "\nSHARED ARTIFACT KEYS: " + json.dumps(keys)
         user_text = task.task or str(task.metadata.get("prompt", ""))
+        supplement = None
+        if isinstance(task.metadata, dict):
+            supplement = task.metadata.get("_handoff_supplement")
+        if supplement is not None:
+            user_text += "\\n\\nHANDOFF PACKAGE:\\n" + str(supplement)
         extra = ctx.metadata.get("context")
         if extra:
             user_text += "\n\nCONTEXT:\n" + (

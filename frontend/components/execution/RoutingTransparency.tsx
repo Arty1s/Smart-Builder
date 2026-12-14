@@ -215,14 +215,18 @@ function partialOutputsOf(events: ExecutionEvent[]): string[] {
   return Array.from(keys);
 }
 
+import TaskChips from "@/components/execution/TaskChips";
+
 export default function RoutingTransparency({
   execution,
   events,
   artifacts = [],
+  tasks = [],
 }: {
   execution: Execution;
   events: ExecutionEvent[];
   artifacts?: Array<{ id: number; name?: string | null; content_type?: string | null }>;
+  tasks?: any[];
 }) {
   const [expanded, setExpanded] = useState(false);
   const models = modelList(events);
@@ -258,6 +262,7 @@ export default function RoutingTransparency({
         </div>
         <span className="text-xs text-[var(--muted)]">{execution.status}</span>
       </div>
+      {Array.isArray(tasks) && tasks.length > 0 ? <TaskChips tasks={tasks} /> : null}
       <button
         type="button"
         onClick={() => setExpanded((v) => !v)}
