@@ -25,8 +25,8 @@ export default function Mascot({
 }) {
   const v = variant ?? (size <= 64 ? "head" : "full");
   const src = v === "head" ? "/brand/owl-head.webp" : "/brand/owl-full.webp";
-  // Full-body art is 472x826 (portrait); the head is square.
-  const width = v === "head" ? size : Math.round(size * (472 / 826));
+  // Full-body art is 516x900 (portrait); the head is square.
+  const width = v === "head" ? size : Math.round(size * (516 / 900));
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
