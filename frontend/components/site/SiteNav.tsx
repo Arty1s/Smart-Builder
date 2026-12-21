@@ -8,6 +8,7 @@ import Logo from "@/components/brand/Logo";
 import { ThemeToggle } from "@/components/chat/TopBar";
 
 const navLinks = [
+  { href: "/#engine", label: "Try the engine" },
   { href: "/#how-it-works", label: "How it works" },
   { href: "/#receipts", label: "Receipts" },
   { href: "/pricing", label: "Pricing" },

@@ -1,7 +1,7 @@
 /**
  * Landing page motion, kept framework-free so the page stays a thin React
- * shell: the engine boot intro, scroll reveals, the scroll-driven aura,
- * word-by-word statement lighting, the live pipeline and number counters.
+ * shell: the engine boot intro, the live pipeline (paused off screen) and
+ * the typing placeholder. Nothing runs on scroll.
  *
  * Call `initLanding(root)` once the markup is mounted; it returns a cleanup.
  * Everything degrades to a static, fully visible page without JS and under
@@ -88,107 +88,29 @@ export function initLanding(root: HTMLElement): () => void {
     });
   }
 
-  /* ---------------- Reveal on scroll ---------------- */
-  const revealEls = Array.from(root.querySelectorAll<HTMLElement>("[data-reveal]"));
+  /* ---------------- Live pipeline: animate only while on screen ---------------- */
   const liveEls = Array.from(root.querySelectorAll<HTMLElement>("[data-live]"));
-  if (reduce || !("IntersectionObserver" in win)) {
-    revealEls.forEach((el) => el.classList.add("is-in"));
-    liveEls.forEach((el) => el.classList.add("is-live"));
-  } else {
-    const revealObs = new IntersectionObserver(
-      (entries) => {
-        for (const en of entries) {
-          if (en.isIntersecting) {
-            en.target.classList.add("is-in");
-            revealObs.unobserve(en.target);
-          }
-        }
-      },
-      { rootMargin: "0px 0px -12% 0px", threshold: 0.12 },
-    );
-    revealEls.forEach((el) => revealObs.observe(el));
-    const liveObs = new IntersectionObserver(
-      (entries) => {
-        for (const en of entries) en.target.classList.toggle("is-live", en.isIntersecting);
-      },
-      { threshold: 0.25 },
-    );
-    liveEls.forEach((el) => liveObs.observe(el));
-    cleanups.push(() => {
-      revealObs.disconnect();
-      liveObs.disconnect();
-    });
-  }
-
-  /* ---------------- Counters ---------------- */
-  const counters = Array.from(root.querySelectorAll<HTMLElement>("[data-count]"));
-  if (counters.length && !reduce && "IntersectionObserver" in win) {
-    const countObs = new IntersectionObserver((entries) => {
-      for (const en of entries) {
-        if (!en.isIntersecting) continue;
-        const el = en.target as HTMLElement;
-        countObs.unobserve(el);
-        const to = parseFloat(el.dataset.count || "0");
-        const dec = (el.dataset.count || "").split(".")[1]?.length ?? 0;
-        const pre = el.dataset.prefix || "";
-        const suf = el.dataset.suffix || "";
-        const t0 = win.performance.now();
-        const step = (now: number) => {
-          const t = Math.min(1, (now - t0) / 1400);
-          const e = 1 - Math.pow(1 - t, 3);
-          el.textContent = pre + (to * e).toFixed(dec) + suf;
-          if (t < 1) win.requestAnimationFrame(step);
-        };
-        win.requestAnimationFrame(step);
-      }
-    }, { threshold: 0.6 });
-    counters.forEach((el) => countObs.observe(el));
-    cleanups.push(() => countObs.disconnect());
-  }
-
-  /* ---------------- Scroll-driven aura and statement ---------------- */
-  const words = Array.from(root.querySelectorAll<HTMLElement>("[data-words]"));
-  let ticking = false;
-  const onScroll = () => {
-    if (ticking) return;
-    ticking = true;
-    win.requestAnimationFrame(() => {
-      ticking = false;
-      const max = Math.max(1, doc.documentElement.scrollHeight - win.innerHeight);
-      const p = Math.min(1, Math.max(0, win.scrollY / max));
-      root.style.setProperty("--p", p.toFixed(4));
-      for (const block of words) {
-        const r = block.getBoundingClientRect();
-        // 0 when the block's top hits 85% of the viewport, 1 at 35%.
-        const local = (win.innerHeight * 0.85 - r.top) / (win.innerHeight * 0.5 + r.height * 0.5);
-        const spans = block.querySelectorAll<HTMLElement>(".lx-w");
-        const lit = Math.max(0, Math.min(1, local)) * spans.length;
-        spans.forEach((s, i) => s.classList.toggle("is-lit", i < lit));
-      }
+  const setLive = (el: HTMLElement, on: boolean) => {
+    el.classList.toggle("is-live", on);
+    el.querySelectorAll<SVGSVGElement>("svg").forEach((svg) => {
+      try {
+        if (on) svg.unpauseAnimations();
+        else svg.pauseAnimations();
+      } catch {}
     });
   };
-  if (!reduce) {
-    win.addEventListener("scroll", onScroll, { passive: true });
-    win.addEventListener("resize", onScroll);
-    cleanups.push(() => {
-      win.removeEventListener("scroll", onScroll);
-      win.removeEventListener("resize", onScroll);
-    });
+  if (reduce || !("IntersectionObserver" in win)) {
+    liveEls.forEach((el) => setLive(el, !reduce));
   } else {
-    words.forEach((b) => b.querySelectorAll(".lx-w").forEach((s) => s.classList.add("is-lit")));
-  }
-  onScroll();
-
-  /* ---------------- Hero spotlight follows the pointer ---------------- */
-  const hero = root.querySelector<HTMLElement>("[data-hero]");
-  if (hero && !reduce) {
-    const onMove = (e: PointerEvent) => {
-      const r = hero.getBoundingClientRect();
-      hero.style.setProperty("--mx", `${(((e.clientX - r.left) / r.width) * 100).toFixed(1)}%`);
-      hero.style.setProperty("--my", `${(((e.clientY - r.top) / r.height) * 100).toFixed(1)}%`);
-    };
-    hero.addEventListener("pointermove", onMove);
-    cleanups.push(() => hero.removeEventListener("pointermove", onMove));
+    liveEls.forEach((el) => setLive(el, false));
+    const liveObs = new IntersectionObserver(
+      (entries) => {
+        for (const en of entries) setLive(en.target as HTMLElement, en.isIntersecting);
+      },
+      { threshold: 0.1 },
+    );
+    liveEls.forEach((el) => liveObs.observe(el));
+    cleanups.push(() => liveObs.disconnect());
   }
 
   /* ---------------- Typing placeholder in the ask box ---------------- */

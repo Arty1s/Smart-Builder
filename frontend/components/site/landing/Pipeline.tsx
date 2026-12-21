@@ -48,17 +48,19 @@ export default function Pipeline() {
               <stop offset="0.5" stopColor="#7cc4ff" />
               <stop offset="1" stopColor="#2f6bff" stopOpacity="0" />
             </linearGradient>
-            <filter id="lxGlow" x="-50%" y="-50%" width="200%" height="200%">
-              <feGaussianBlur stdDeviation="3" />
-            </filter>
+            <radialGradient id="lxPulse">
+              <stop offset="0" stopColor="#ffffff" />
+              <stop offset="0.35" stopColor="#9fd2ff" />
+              <stop offset="1" stopColor="#2f6bff" stopOpacity="0" />
+            </radialGradient>
           </defs>
           {WIRES.map((d, i) => (
             <g key={i}>
               <path d={d} className="lx-wire-base" />
-              <path d={d} className="lx-wire-glow" filter="url(#lxGlow)" />
+              <path d={d} className="lx-wire-glow" />
               <path d={d} className="lx-wire-flow" style={{ animationDelay: `${-i * 0.37}s` }} />
               {[0, 1].map((k) => (
-                <circle key={k} r="3.2" className="lx-pulse">
+                <circle key={k} r="7" className="lx-pulse">
                   <animateMotion dur={`${2.4 + (i % 3) * 0.35}s`} begin={`${-(k * 1.2 + i * 0.29)}s`} repeatCount="indefinite" path={d} />
                 </circle>
               ))}

@@ -11,6 +11,7 @@ import SiteNav from "@/components/site/SiteNav";
 import SiteFooter from "@/components/site/SiteFooter";
 import EngineIntro from "@/components/site/landing/EngineIntro";
 import Pipeline, { MODES } from "@/components/site/landing/Pipeline";
+import EngineDemo from "@/components/site/landing/EngineDemo";
 import { initLanding } from "@/components/site/landing/fx";
 import "./landing.css";
 
@@ -79,7 +80,7 @@ export default function Home() {
       <SiteNav />
 
       {/* Hero */}
-      <section className="lx-hero" data-hero>
+      <section className="lx-hero">
         <div className="lx-hero-media" aria-hidden="true">
           <video
             className="lx-hero-video"
@@ -138,16 +139,31 @@ export default function Home() {
             ))}
           </div>
 
-          <a href="#how-it-works" className="lx-scrollcue lx-enter" style={{ ["--d" as string]: 5 }}>
-            See how it works <ChevronDown size={16} />
+          <a href="#engine" className="lx-scrollcue lx-enter" style={{ ["--d" as string]: 5 }}>
+            Try the engine <ChevronDown size={16} />
           </a>
+        </div>
+      </section>
+
+      {/* Try the engine */}
+      <section id="engine" className="lx-section scroll-mt-16">
+        <div className="lx-wrap">
+          <div className="max-w-3xl">
+            <div className="lx-eyebrow">Try the engine</div>
+            <h2 className="lx-h2">Your favourite AI vs. the engine.</h2>
+            <p className="lx-sub">
+              Pick a task and tell it what matters. Watch Skept score every model, wire up the best ones and compare
+              the result with the AI you&apos;d have used anyway.
+            </p>
+          </div>
+          <EngineDemo />
         </div>
       </section>
 
       {/* Statement */}
       <section className="lx-section">
         <div className="lx-wrap grid gap-14 lg:grid-cols-[1.25fr_1fr] lg:items-end">
-          <h2 className="lx-statement" data-words>
+          <h2 className="lx-statement">
             <Words text="You have a favourite AI." />
             <br />
             <Words text="Your task" accent="doesn't." />
@@ -158,7 +174,7 @@ export default function Home() {
               { icon: Coins, t: "More expensive doesn't mean smarter.", b: "Pay for the intelligence you need, not the name behind it." },
               { icon: SlidersHorizontal, t: "Stop choosing models.", b: "Tell us what you need. We'll handle the rest." },
             ].map(({ icon: Icon, t, b }, i) => (
-              <li key={t} className="lx-point" data-reveal style={{ ["--d" as string]: i }}>
+              <li key={t} className="lx-point">
                 <span className="lx-point-icon">
                   <Icon size={18} />
                 </span>
@@ -176,7 +192,7 @@ export default function Home() {
       <section id="how-it-works" className="lx-section scroll-mt-16">
         <div className="lx-wrap">
           <div className="lx-how-head">
-            <div data-reveal>
+            <div>
               <div className="lx-eyebrow">How it works</div>
               <h2 className="lx-h2">
                 From request to result,
@@ -188,7 +204,7 @@ export default function Home() {
                 and hand it back.
               </p>
             </div>
-            <div className="lx-how-mascot" data-reveal aria-hidden="true">
+            <div className="lx-how-mascot" aria-hidden="true">
               <div className="lx-float-card lx-fc-a">&lt;/&gt;</div>
               <div className="lx-float-card lx-fc-b">
                 <span />
@@ -199,11 +215,9 @@ export default function Home() {
             </div>
           </div>
 
-          <div data-reveal>
-            <Pipeline />
-          </div>
+          <Pipeline />
 
-          <div className="lx-modes" data-reveal>
+          <div className="lx-modes">
             <div className="lx-modes-label">Execution modes</div>
             {MODES.map(({ icon: Icon, title, tag }) => (
               <div key={title} className="lx-mode">
@@ -223,7 +237,7 @@ export default function Home() {
       {/* Value */}
       <section className="lx-section">
         <div className="lx-wrap grid items-center gap-12 lg:grid-cols-[1fr_1.2fr]">
-          <div data-reveal>
+          <div>
             <div className="lx-eyebrow">Why Skept</div>
             <h2 className="lx-h2">Why pay for a single AI?</h2>
             <p className="lx-sub">
@@ -232,7 +246,7 @@ export default function Home() {
             </p>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="lx-glass p-6" data-reveal style={{ ["--d" as string]: 0 }}>
+            <div className="lx-glass p-6">
               <div className="text-[14px] text-[var(--text-secondary)]">A single AI subscription</div>
               <div className="mt-1 text-[28px] font-semibold tracking-[-0.03em]">One model</div>
               <ul className="mt-5 space-y-2.5 text-[14px]">
@@ -242,7 +256,7 @@ export default function Home() {
                 <Li>Another subscription for more</Li>
               </ul>
             </div>
-            <div className="lx-glass lx-glass-hot p-6" data-reveal style={{ ["--d" as string]: 1 }}>
+            <div className="lx-glass lx-glass-hot p-6">
               <div className="flex items-center gap-2 text-[14px] font-medium">
                 <Mascot size={22} variant="head" alt="" /> Skept
               </div>
@@ -267,7 +281,7 @@ export default function Home() {
       {/* Receipts */}
       <section id="receipts" className="lx-section scroll-mt-16">
         <div className="lx-wrap grid items-center gap-12 lg:grid-cols-[0.9fr_1.1fr]">
-          <div data-reveal>
+          <div>
             <div className="lx-eyebrow">Receipts</div>
             <h2 className="lx-h2">
               Intelligence.
@@ -286,7 +300,7 @@ export default function Home() {
               ))}
             </ul>
           </div>
-          <div data-reveal style={{ ["--d" as string]: 1 }}>
+          <div>
             <ReceiptCard />
           </div>
         </div>
@@ -295,7 +309,7 @@ export default function Home() {
       {/* CTA */}
       <section className="lx-section lx-cta">
         <div className="lx-cta-glow" aria-hidden="true" />
-        <div className="lx-wrap relative text-center" data-reveal>
+        <div className="lx-wrap relative text-center">
           <div className="mx-auto mb-6 w-fit lx-cta-badge">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/brand/owl-badge.webp" alt="" width={72} height={72} />
@@ -378,7 +392,7 @@ function ReceiptCard() {
         </div>
         <div className="lx-inset p-4">
           <div className="text-[12px] text-[var(--muted)]">Total cost</div>
-          <div className="mt-1 font-mono text-[28px] font-medium tabular-nums" data-count="0.68" data-prefix="$">
+          <div className="mt-1 font-mono text-[28px] font-medium tabular-nums">
             $0.68
           </div>
           <div className="mt-1 flex justify-between text-[12px] text-[var(--text-secondary)]">
@@ -386,7 +400,7 @@ function ReceiptCard() {
             <span className="font-mono tabular-nums">$2.40</span>
           </div>
           <div className="mt-3 rounded-lg bg-emerald-500/15 px-2.5 py-1.5 text-[12px] font-medium text-[var(--success)]">
-            ↓ <span data-count="72" data-suffix="%">72%</span> lower on this run
+            ↓ 72% lower on this run
           </div>
         </div>
       </div>
