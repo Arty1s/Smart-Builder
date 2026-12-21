@@ -9,12 +9,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # actions/checkout can't fetch from SHA-256 repositories (this repo is one),
-      # so clone with plain git, which detects the object format itself.
+      # so check out with plain git. GITHUB_REF is the branch on push and
+      # refs/pull/N/merge on pull_request; both can be fetched directly.
       - name: Checkout
+        working-directory: .
+        env:
+          TOKEN: ${{ github.token }}
         run: |
-          git clone --depth 1 --no-checkout "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY.git" .
-          git fetch --depth 1 origin "$GITHUB_REF"
-          git checkout --force FETCH_HEAD
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch -q --depth 1 origin "$GITHUB_REF"
+          git checkout -q FETCH_HEAD
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -33,8 +38,10 @@ jobs:
           JWT_SECRET: test-secret-key-that-is-long-enough-12345
           CREDENTIALS_KEY: t7XE1fKUhd70eoUdZcDNA-fK9FPbgowRRydwqR_FIPU=
           ALLOW_DEV_DEFAULTS: "true"
+          # alembic.ini lives in backend/alembic with script_location = "."
+          PYTHONPATH: ${{ github.workspace }}/backend
         run: alembic upgrade head
-        working-directory: backend
+        working-directory: backend/alembic
       - name: pip-audit
         continue-on-error: true
         run: |
@@ -49,12 +56,17 @@ jobs:
         working-directory: frontend
     steps:
       # actions/checkout can't fetch from SHA-256 repositories (this repo is one),
-      # so clone with plain git, which detects the object format itself.
+      # so check out with plain git. GITHUB_REF is the branch on push and
+      # refs/pull/N/merge on pull_request; both can be fetched directly.
       - name: Checkout
+        working-directory: .
+        env:
+          TOKEN: ${{ github.token }}
         run: |
-          git clone --depth 1 --no-checkout "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY.git" .
-          git fetch --depth 1 origin "$GITHUB_REF"
-          git checkout --force FETCH_HEAD
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch -q --depth 1 origin "$GITHUB_REF"
+          git checkout -q FETCH_HEAD
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
@@ -71,12 +83,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # actions/checkout can't fetch from SHA-256 repositories (this repo is one),
-      # so clone with plain git, which detects the object format itself.
+      # so check out with plain git. GITHUB_REF is the branch on push and
+      # refs/pull/N/merge on pull_request; both can be fetched directly.
       - name: Checkout
+        working-directory: .
+        env:
+          TOKEN: ${{ github.token }}
         run: |
-          git clone --depth 1 --no-checkout "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY.git" .
-          git fetch --depth 1 origin "$GITHUB_REF"
-          git checkout --force FETCH_HEAD
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch -q --depth 1 origin "$GITHUB_REF"
+          git checkout -q FETCH_HEAD
       - name: Build backend image
         run: docker build -t ai-orchestrator-backend ./backend
       - name: Build frontend image
