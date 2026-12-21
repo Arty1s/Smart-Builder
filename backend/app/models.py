@@ -873,3 +873,65 @@ class MonthlyReport(Base, TimestampMixin):
         UniqueConstraint("organization_id", "user_id", "year_month", name="uq_monthly_reports_org_user_month"),
         Index("ix_monthly_reports_org_month", "organization_id", "year_month"),
     )
+
+
+# ---------------------------------------------------------------------------
+# Integrations (connectors)
+# ---------------------------------------------------------------------------
+
+class IntegrationConnection(Base, TimestampMixin):
+    """A user's connection to an outside service (Telegram, an API, an MCP server...).
+
+    Secrets (tokens, API keys, webhook secrets) live only in ``encrypted_secret``
+    (Fernet, ``CREDENTIALS_KEY``) and are never returned by the API. ``config``
+    holds non-secret settings that are safe to show in the UI.
+    """
+
+    __tablename__ = "integration_connections"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    organization_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    kind: Mapped[str] = mapped_column(String(64), nullable=False)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="pending")
+    status_detail: Mapped[str | None] = mapped_column(Text, nullable=True)
+    config: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    encrypted_secret: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    # Random, unguessable id used in inbound webhook URLs (never the row id).
+    webhook_id: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (
+        Index("ix_integration_connections_org_user", "organization_id", "user_id"),
+        Index("ix_integration_connections_kind", "kind"),
+    )
+
+
+class IntegrationEvent(Base, TimestampMixin):
+    """Inbound/outbound activity for a connection (e.g. a Telegram message
+    that started an execution and is waiting for its reply)."""
+
+    __tablename__ = "integration_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    connection_id: Mapped[int] = mapped_column(
+        ForeignKey("integration_connections.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    direction: Mapped[str] = mapped_column(String(16), nullable=False, default="inbound")
+    event_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="received")
+    external_ref: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    execution_id: Mapped[int | None] = mapped_column(
+        ForeignKey("executions.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    payload: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    __table_args__ = (
+        Index("ix_integration_events_conn_status", "connection_id", "status"),
+    )
