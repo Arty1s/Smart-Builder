@@ -13,6 +13,7 @@ import Input from "@/components/ui/Input";
 import EmptyState from "@/components/ui/EmptyState";
 import Badge from "@/components/ui/Badge";
 import Dialog from "@/components/ui/Dialog";
+import IntegrationsPanel from "@/components/settings/IntegrationsPanel";
 import type {
   ApiKeyCreated,
   ApiKeyPublic,
@@ -34,6 +35,7 @@ const SECTIONS = [
   "Billing",
   "Security",
   "API keys",
+  "Integrations",
   "Team",
 ] as const;
 type Section = (typeof SECTIONS)[number];
@@ -873,6 +875,8 @@ export default function SettingsPage() {
             </Card>
           </div>
         )}
+
+        {section === "Integrations" && <IntegrationsPanel />}
 
         {section === "Team" && (
           <Card>

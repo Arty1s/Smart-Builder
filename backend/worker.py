@@ -88,6 +88,17 @@ def main() -> int:
                 logger.info("processed %d execution(s)", claimed)
         except Exception:  # keep the loop alive; log with traceback
             logger.exception("worker batch failed")
+        try:
+            # Send finished results back to chat integrations (Telegram...).
+            from app.services.integrations.service import deliver_pending_replies
+
+            _db = SessionLocal()
+            try:
+                deliver_pending_replies(_db)
+            finally:
+                _db.close()
+        except Exception:
+            logger.exception("integration reply delivery failed")
         if _stop:
             break
         # short interruptible sleep
