@@ -17,6 +17,7 @@ logger = logging.getLogger("app.main")
 
 # Routers
 from app.api.admin import router as admin_router
+from app.api.platform_analytics import router as platform_analytics_router
 from app.api.cost_intelligence import router as cost_intelligence_router
 from app.api.auth import router as auth_router
 from app.api.conversations import router as conversations_router
@@ -87,6 +88,7 @@ app.include_router(providers_router)
 app.include_router(models_router)
 app.include_router(executions_router)
 app.include_router(admin_router)
+app.include_router(platform_analytics_router)
 app.include_router(cost_intelligence_router)
 try:
     from app.api.benchmarks import router as benchmarks_router

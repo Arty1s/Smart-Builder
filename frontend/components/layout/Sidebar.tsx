@@ -28,6 +28,7 @@ import {
   Search,
   Settings,
   ShieldCheck,
+  LineChart,
   Trash2,
 } from "lucide-react";
 
@@ -316,7 +317,8 @@ export default function Sidebar() {
         {navItem("/projects", "Projects", Folder)}
         {navItem("/models", "Explore models", Layers)}
         {navItem("/dashboard", "Usage", BarChart3)}
-        {user.is_admin ? navItem("/admin", "Admin", ShieldCheck) : null}
+        {user.is_admin ? navItem("/admin/analytics", "Analytics", LineChart) : null}
+        {user.is_admin ? navItem("/admin", "Admin", ShieldCheck, { active: pathname === "/admin" }) : null}
       </nav>
 
       <div className="mx-4 my-3 h-px bg-[var(--border)]" />
