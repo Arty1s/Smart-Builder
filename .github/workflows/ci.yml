@@ -38,8 +38,10 @@ jobs:
           JWT_SECRET: test-secret-key-that-is-long-enough-12345
           CREDENTIALS_KEY: t7XE1fKUhd70eoUdZcDNA-fK9FPbgowRRydwqR_FIPU=
           ALLOW_DEV_DEFAULTS: "true"
+          # alembic.ini lives in backend/alembic with script_location = "."
+          PYTHONPATH: ${{ github.workspace }}/backend
         run: alembic upgrade head
-        working-directory: backend
+        working-directory: backend/alembic
       - name: pip-audit
         continue-on-error: true
         run: |
