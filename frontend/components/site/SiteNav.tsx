@@ -5,9 +5,9 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { ArrowRight, Menu, X } from "lucide-react";
 import Logo from "@/components/brand/Logo";
-import { ThemeToggle } from "@/components/chat/TopBar";
 
 const navLinks = [
+  { href: "/#engine", label: "Try the engine" },
   { href: "/#how-it-works", label: "How it works" },
   { href: "/#receipts", label: "Receipts" },
   { href: "/pricing", label: "Pricing" },
@@ -41,7 +41,6 @@ export default function SiteNav() {
           })}
         </nav>
         <div className="hidden items-center gap-2 md:flex">
-          <ThemeToggle />
           <Link
             href="/login"
             className="rounded-[10px] border border-[var(--border-strong)] px-3.5 py-2 text-[14px] font-medium text-[var(--text)] hover:bg-[var(--hover)]"
@@ -75,8 +74,7 @@ export default function SiteNav() {
             ))}
           </nav>
           <div className="mt-3 flex items-center gap-2">
-            <ThemeToggle />
-            <Link href="/login" className="flex-1 rounded-[10px] border border-[var(--border-strong)] px-3 py-2 text-center text-sm font-medium">Log in</Link>
+              <Link href="/login" className="flex-1 rounded-[10px] border border-[var(--border-strong)] px-3 py-2 text-center text-sm font-medium">Log in</Link>
             <Link href="/login?mode=register" className="flex-1 rounded-[10px] bg-[var(--accent)] px-3 py-2 text-center text-sm font-semibold text-white">Start free</Link>
           </div>
         </div>

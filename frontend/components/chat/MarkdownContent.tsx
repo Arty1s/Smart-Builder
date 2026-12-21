@@ -17,11 +17,15 @@ function transformMath(text: string): string {
     .join("");
 }
 
-function CodeBlock({ inline, className, children }: any) {
+function CodeBlock({ className, children }: any) {
   const [copied, setCopied] = useState(false);
-  const code = String(children ?? "").replace(/\n$/, "");
+  const raw = String(children ?? "");
+  const code = raw.replace(/\n$/, "");
   const langMatch = /language-(\w+)/.exec(className || "");
   const lang = langMatch ? langMatch[1] : "";
+  // react-markdown 9+ no longer passes `inline`. Fenced blocks always carry a
+  // trailing newline (or a language class); inline code never does.
+  const inline = !langMatch && !raw.includes("\n");
 
   if (inline) {
     return (
@@ -73,6 +77,11 @@ function CodeBlock({ inline, className, children }: any) {
   );
 }
 
+// CodeBlock draws its own <pre>, so the default wrapper would nest one inside another.
+function PreBlock({ children }: any) {
+  return <>{children}</>;
+}
+
 export default function MarkdownContent({ content }: { content: string }) {
   const processed = transformMath(content || "");
   return (
@@ -93,7 +102,7 @@ export default function MarkdownContent({ content }: { content: string }) {
         [&_hr]:border-[var(--border)] [&_hr]:my-4
         [&_strong]:font-semibold"
     >
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ code: CodeBlock }}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ code: CodeBlock, pre: PreBlock }}>
         {processed}
       </ReactMarkdown>
     </div>

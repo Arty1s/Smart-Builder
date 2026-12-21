@@ -547,17 +547,11 @@ export default function SettingsPage() {
             <Row
               label="Theme"
               htmlFor="theme"
-              description="Dark or light"
+              description="Skept uses a dark theme."
               control={
-                <select
-                  id="theme"
-                  className="bg-[var(--panel)] border border-[var(--border)] rounded-md px-3 py-2 text-sm"
-                  value={theme}
-                  onChange={(e) => applyTheme(e.target.value as "dark" | "light")}
-                >
-                  <option value="dark">Dark</option>
-                  <option value="light">Light</option>
-                </select>
+                <span id="theme" className="rounded-md border border-[var(--border)] bg-[var(--panel)] px-3 py-2 text-sm">
+                  Dark
+                </span>
               }
             />
           </Card>
