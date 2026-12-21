@@ -5,10 +5,19 @@ const cols = [
   {
     title: "Product",
     links: [
+      { href: "/#engine", label: "Try the engine" },
       { href: "/#how-it-works", label: "How it works" },
-      { href: "/#receipts", label: "Receipts" },
+      { href: "/#savings", label: "Savings calculator" },
       { href: "/pricing", label: "Pricing" },
       { href: "/faq", label: "FAQ" },
+    ],
+  },
+  {
+    title: "Trust",
+    links: [
+      { href: "/#trust", label: "Security" },
+      { href: "/privacy", label: "Privacy policy" },
+      { href: "/terms", label: "Terms of service" },
     ],
   },
   {
@@ -23,19 +32,19 @@ const cols = [
 
 export default function SiteFooter() {
   return (
-    <footer className="border-t border-[var(--border)] bg-[var(--sidebar)]">
-      <div className="mx-auto max-w-6xl px-5 py-12">
-        <div className="grid gap-10 md:grid-cols-[1.4fr_1fr_1fr]">
-          <div>
-            <Logo size={30} />
-            <p className="mt-3 max-w-xs text-sm text-[var(--text-secondary)]">
-              We challenge your blind loyalty towards AIs. The right model for every task, with a receipt for every run.
+    <footer className="site-footer relative border-t border-[var(--border)] bg-[#05080f]">
+      <div className="mx-auto max-w-[1200px] px-5 pb-10 pt-14">
+        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr]">
+          <div className="sm:col-span-2 lg:col-span-1">
+            <Logo size={34} />
+            <p className="mt-4 max-w-xs text-[14px] leading-relaxed text-[var(--text-secondary)]">
+              Every AI, one engine. Skept picks the right model for every task and gives you a receipt for every run.
             </p>
           </div>
           {cols.map((c) => (
             <div key={c.title}>
-              <div className="eyebrow">{c.title}</div>
-              <ul className="mt-3 space-y-2 text-sm">
+              <div className="text-[13px] font-medium text-[var(--text)]">{c.title}</div>
+              <ul className="mt-4 space-y-2.5 text-[14px]">
                 {c.links.map((l) => (
                   <li key={l.href}>
                     <Link href={l.href} className="text-[var(--text-secondary)] hover:text-[var(--text)]">
@@ -47,9 +56,9 @@ export default function SiteFooter() {
             </div>
           ))}
         </div>
-        <div className="mt-10 flex flex-col gap-2 border-t border-[var(--border)] pt-5 text-xs text-[var(--muted)] sm:flex-row sm:justify-between">
+        <div className="mt-12 flex flex-col gap-2 border-t border-[var(--border)] pt-6 text-[12.5px] text-[var(--muted)] sm:flex-row sm:items-center sm:justify-between">
           <span>&copy; {new Date().getFullYear()} Skept. All rights reserved.</span>
-          <span>Pricing and performance figures are provisional or illustrative unless labeled otherwise.</span>
+          <span>Prices and performance figures are provisional unless labelled otherwise.</span>
         </div>
       </div>
     </footer>

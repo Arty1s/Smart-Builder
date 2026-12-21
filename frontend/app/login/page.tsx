@@ -8,7 +8,6 @@ import Input from "@/components/ui/Input";
 import Link from "next/link";
 import Mascot from "@/components/chat/Mascot";
 import Logo from "@/components/brand/Logo";
-import { ThemeToggle } from "@/components/chat/TopBar";
 import { CheckCircle2, Eye, EyeOff } from "lucide-react";
 
 export default function LoginPage() {
@@ -55,7 +54,6 @@ export default function LoginPage() {
       <main className="flex flex-col px-6 py-6 sm:px-10">
         <div className="flex items-center justify-between">
           <Link href="/" aria-label="Skept home" className="rounded-lg"><Logo size={32} /></Link>
-          <ThemeToggle />
         </div>
         <div className="mx-auto flex w-full max-w-[400px] flex-1 flex-col justify-center py-12 animate-fade-up">
           <h1 className="text-[30px] font-semibold leading-tight">

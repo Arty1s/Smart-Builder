@@ -66,7 +66,6 @@ export default function TopBar({
           </>
         ) : null}
       </div>
-      <ThemeToggle />
     </div>
   );
 }

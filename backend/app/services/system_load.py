@@ -334,7 +334,7 @@ def snapshot_from_db(db: Any, model_ids: Iterable[Any] | None = None) -> dict[in
             # counting them would let an error storm masquerade as load and
             # distort quality-adjacent decisions.  Count completed work only.
             rows = db.execute(
-                text("SELECT model_id AS mid, COUNT(*) AS n FROM model_outcomes WHERE created_at >= :cutoff AND COALESCE(provider_error, 0) = 0 GROUP BY model_id"),
+                text("SELECT model_id AS mid, COUNT(*) AS n FROM model_outcomes WHERE created_at >= :cutoff AND COALESCE(provider_error, FALSE) = FALSE GROUP BY model_id"),
                 {"cutoff": cutoff},
             ).mappings().all()
             _ = model_outcomes  # table reference kept for schema parity with feedback

@@ -2,27 +2,29 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
-import { ArrowRight, ArrowUp, Check, ChevronDown, Coins, ListChecks, Sparkles, SlidersHorizontal, X } from "lucide-react";
+import { useEffect, useRef } from "react";
+import { ArrowRight, Building2, Check, ChevronDown, Coins, EyeOff, KeyRound, ListChecks, ReceiptText, ShieldCheck, Sparkles, SlidersHorizontal } from "lucide-react";
 import { useAuth } from "@/lib/auth";
-import { PENDING_PROMPT_KEY } from "@/lib/pendingPrompt";
 import Mascot from "@/components/chat/Mascot";
 import SiteNav from "@/components/site/SiteNav";
 import SiteFooter from "@/components/site/SiteFooter";
 import EngineIntro from "@/components/site/landing/EngineIntro";
 import Pipeline, { MODES } from "@/components/site/landing/Pipeline";
 import EngineDemo from "@/components/site/landing/EngineDemo";
+import TryBox from "@/components/site/landing/TryBox";
+import ProofStrip from "@/components/site/landing/ProofStrip";
+import SavingsCalc from "@/components/site/landing/SavingsCalc";
 import { initLanding } from "@/components/site/landing/fx";
 import "./landing.css";
 
-const EXAMPLES = [
-  "Analyse the EV market in Europe and write a brief",
-  "Refactor my checkout code and add tests",
-  "Turn these meeting notes into a project plan",
-  "Compare three pricing strategies for my SaaS",
+const TRUST = [
+  { icon: EyeOff, t: "No training on your work", b: "Skept doesn't train AI models on your prompts or files. Your ratings only tune which model gets picked." },
+  { icon: KeyRound, t: "Encrypted keys and passwords", b: "Provider API keys are encrypted at rest and never shown back. Passwords are hashed, never stored in plain text." },
+  { icon: Building2, t: "Isolated workspaces", b: "Every query is scoped to your organisation, so no other customer can reach your projects or history." },
+  { icon: ReceiptText, t: "A receipt for every run", b: "See which models handled your data, why they were picked and what each step cost." },
+  { icon: ShieldCheck, t: "Sandboxed tools", b: "Code runs in a time-limited sandbox, and web fetches are blocked from reaching private networks." },
+  { icon: Sparkles, t: "No ads, no data sales", b: "We make money from plans, not from your data. We never sell personal information." },
 ];
-
-const CHIPS = ["Write a report", "Refactor my code", "Research a market", "Plan a launch"];
 
 function Words({ text, accent }: { text: string; accent?: string }) {
   return (
@@ -44,7 +46,6 @@ function Words({ text, accent }: { text: string; accent?: string }) {
 export default function Home() {
   const { user, loading } = useAuth();
   const router = useRouter();
-  const [ask, setAsk] = useState("");
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -55,15 +56,6 @@ export default function Home() {
     if (!rootRef.current) return;
     return initLanding(rootRef.current);
   }, []);
-
-  const submitAsk = (e: React.FormEvent) => {
-    e.preventDefault();
-    const text = ask.trim();
-    try {
-      if (text) sessionStorage.setItem(PENDING_PROMPT_KEY, text);
-    } catch {}
-    router.push(user ? "/chat" : "/login?mode=register");
-  };
 
   return (
     <div ref={rootRef} className="lx min-h-screen text-[var(--text)]">
@@ -99,49 +91,23 @@ export default function Home() {
         <div className="lx-hero-inner">
           <div className="lx-pill lx-enter" style={{ ["--d" as string]: 0 }}>
             <span className="lx-pill-dot" />
-            The AI workspace that picks the model for you
+            We challenge your blind loyalty towards AIs
           </div>
           <h1 className="lx-h1 lx-enter" style={{ ["--d" as string]: 1 }}>
-            We challenge your <span className="lx-blind">blind</span> loyalty towards&nbsp;AIs.
+            Every AI.
+            <br />
+            <span className="lx-blind">One engine.</span>
           </h1>
           <p className="lx-lead lx-enter" style={{ ["--d" as string]: 2 }}>
-            Stop relying on just one AI. Skept picks the right model for every task, so you get better results, lower
-            costs and a simpler workflow, all in one workspace.
+            Skept reads your task, scores every model for quality, cost and speed, and runs the best one, or a whole
+            team of them. Better answers, lower bills, one workspace.
           </p>
 
-          <form onSubmit={submitAsk} className="lx-ask lx-enter" style={{ ["--d" as string]: 3 }}>
-            <label htmlFor="landing-ask" className="sr-only">
-              Describe your task
-            </label>
-            <input
-              id="landing-ask"
-              value={ask}
-              onChange={(e) => setAsk(e.target.value)}
-              placeholder={EXAMPLES[0]}
-              data-typer={EXAMPLES.join("|")}
-              autoComplete="off"
-            />
-            <div className="lx-ask-row">
-              <span className="lx-auto">
-                <Sparkles size={14} /> Auto routing
-              </span>
-              <button type="submit" aria-label="Start" className="lx-send">
-                <ArrowUp size={18} strokeWidth={2.4} />
-              </button>
-            </div>
-          </form>
+          <TryBox signedIn={!!user} />
 
-          <div className="lx-chips lx-enter" style={{ ["--d" as string]: 4 }}>
-            {CHIPS.map((c) => (
-              <button key={c} type="button" onClick={() => setAsk(c)} className="lx-chip">
-                {c}
-              </button>
-            ))}
+          <div className="lx-enter mt-10 w-full" style={{ ["--d" as string]: 5 }}>
+            <ProofStrip />
           </div>
-
-          <a href="#engine" className="lx-scrollcue lx-enter" style={{ ["--d" as string]: 5 }}>
-            Try the engine <ChevronDown size={16} />
-          </a>
         </div>
       </section>
 
@@ -149,7 +115,7 @@ export default function Home() {
       <section id="engine" className="lx-section scroll-mt-16">
         <div className="lx-wrap">
           <div className="max-w-3xl">
-            <div className="lx-eyebrow">Try the engine</div>
+            <div className="lx-eyebrow">Engine playground</div>
             <h2 className="lx-h2">Your favourite AI vs. the engine.</h2>
             <p className="lx-sub">
               Pick a task and tell it what matters. Watch Skept score every model, wire up the best ones and compare
@@ -234,47 +200,18 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Value */}
-      <section className="lx-section">
-        <div className="lx-wrap grid items-center gap-12 lg:grid-cols-[1fr_1.2fr]">
-          <div>
-            <div className="lx-eyebrow">Why Skept</div>
-            <h2 className="lx-h2">Why pay for a single AI?</h2>
+      {/* Savings */}
+      <section id="savings" className="lx-section scroll-mt-16">
+        <div className="lx-wrap">
+          <div className="max-w-3xl">
+            <div className="lx-eyebrow">Savings calculator</div>
+            <h2 className="lx-h2">Stop paying for AIs you only half use.</h2>
             <p className="lx-sub">
-              The big assistants are excellent, but each has strengths, trade-offs and limits. Instead of committing to
-              one, get the right intelligence for every task in one workspace.
+              Most people pay for two or three assistants and still use the wrong one half the time. See what one Skept
+              plan costs instead.
             </p>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="lx-glass p-6">
-              <div className="text-[14px] text-[var(--text-secondary)]">A single AI subscription</div>
-              <div className="mt-1 text-[28px] font-semibold tracking-[-0.03em]">One model</div>
-              <ul className="mt-5 space-y-2.5 text-[14px]">
-                <Li ok>Access to one model</Li>
-                <Li ok>Great at some tasks</Li>
-                <Li>Not always the best choice</Li>
-                <Li>Another subscription for more</Li>
-              </ul>
-            </div>
-            <div className="lx-glass lx-glass-hot p-6">
-              <div className="flex items-center gap-2 text-[14px] font-medium">
-                <Mascot size={22} variant="head" alt="" /> Skept
-              </div>
-              <div className="mt-1 text-[28px] font-semibold tracking-[-0.03em]">
-                From <span className="lx-grad-text">€9.99</span>
-                <span className="text-[15px] font-normal text-[var(--muted)]"> / month</span>
-              </div>
-              <ul className="mt-5 space-y-2.5 text-[14px]">
-                <Li ok accent>Multiple leading models</Li>
-                <Li ok accent>The right AI for each task</Li>
-                <Li ok accent>One workspace, one plan</Li>
-                <Li ok accent>A receipt for every run</Li>
-              </ul>
-              <Link href="/pricing" className="mt-5 inline-flex items-center gap-1 text-[14px] font-medium text-[var(--accent-text)] hover:underline">
-                Compare plans <ArrowRight size={15} />
-              </Link>
-            </div>
-          </div>
+          <SavingsCalc />
         </div>
       </section>
 
@@ -303,6 +240,41 @@ export default function Home() {
           <div>
             <ReceiptCard />
           </div>
+        </div>
+      </section>
+
+      {/* Trust */}
+      <section id="trust" className="lx-section scroll-mt-16">
+        <div className="lx-wrap">
+          <div className="max-w-3xl">
+            <div className="lx-eyebrow">Trust and security</div>
+            <h2 className="lx-h2">Your work stays yours.</h2>
+            <p className="lx-sub">
+              Skept sends each step only to the model that runs it, and tells you exactly which one did.
+            </p>
+          </div>
+          <div className="lx-trust">
+            {TRUST.map(({ icon: Icon, t, b }) => (
+              <div key={t} className="lx-trust-card">
+                <span className="lx-point-icon">
+                  <Icon size={18} />
+                </span>
+                <div className="lx-point-title">{t}</div>
+                <p>{b}</p>
+              </div>
+            ))}
+          </div>
+          <p className="mt-6 text-[14px] text-[var(--text-secondary)]">
+            Read the{" "}
+            <Link href="/privacy" className="text-[var(--accent-text)] hover:underline">
+              privacy policy
+            </Link>{" "}
+            and{" "}
+            <Link href="/terms" className="text-[var(--accent-text)] hover:underline">
+              terms of service
+            </Link>
+            .
+          </p>
         </div>
       </section>
 
@@ -336,19 +308,6 @@ export default function Home() {
 
       <SiteFooter />
     </div>
-  );
-}
-
-function Li({ children, ok, accent }: { children: React.ReactNode; ok?: boolean; accent?: boolean }) {
-  return (
-    <li className="flex items-center gap-2.5">
-      {ok ? (
-        <Check size={16} className={accent ? "text-[var(--accent-text)]" : "text-[var(--text-secondary)]"} />
-      ) : (
-        <X size={16} className="text-[var(--muted)]" />
-      )}
-      <span className={ok ? "" : "text-[var(--text-secondary)]"}>{children}</span>
-    </li>
   );
 }
 

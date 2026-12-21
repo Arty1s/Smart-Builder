@@ -19,23 +19,11 @@
   background: var(--bg);
   overflow-x: clip;
 }
-:root.light .lx {
-  --lx-glass: rgba(255, 255, 255, 0.82);
-  --lx-glass-border: rgba(31, 91, 255, 0.14);
-  --lx-glass-hi: rgba(255, 255, 255, 0.8);
-  --lx-wire: rgba(31, 91, 255, 0.2);
-  --lx-aura-o: 0.55;
-}
 
 /* ------------------------------ Nav / footer on the aura ------------------------------ */
 .lx > header {
   background: color-mix(in srgb, var(--bg) 82%, transparent);
   border-bottom-color: transparent;
-}
-.lx > footer {
-  background: transparent;
-  border-top-color: color-mix(in srgb, var(--border) 60%, transparent);
-  position: relative;
 }
 
 /* ------------------------------ Aura ------------------------------ */
@@ -163,6 +151,8 @@
   inset: -64px 0 0;
   overflow: hidden;
   z-index: -1;
+  -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 55%, transparent 100%);
 }
 .lx-hero-video {
   position: absolute;
@@ -173,9 +163,6 @@
   opacity: 0.55;
   -webkit-mask-image: radial-gradient(75% 70% at 50% 45%, #000 35%, transparent 85%);
   mask-image: radial-gradient(75% 70% at 50% 45%, #000 35%, transparent 85%);
-}
-:root.light .lx-hero-video {
-  opacity: 0.1;
 }
 .lx-hero-spot {
   position: absolute;
@@ -191,6 +178,8 @@
 .lx-hero-inner {
   position: relative;
   margin: 0 auto;
+  width: 100%;
+  min-width: 0;
   max-width: 880px;
   padding: 0 20px;
   text-align: center;
@@ -684,17 +673,6 @@
     box-shadow: inset 0 1px 0 var(--lx-glass-hi), 0 0 0 4px rgba(47, 107, 255, 0.18), 0 0 34px 2px rgba(47, 107, 255, 0.7);
   }
 }
-:root.light .lx-pipe.is-live .lx-node,
-:root.light .lx-pipe.is-live .lx-lane {
-  animation-name: lx-node-pulse-light;
-}
-@keyframes lx-node-pulse-light {
-  0%, 100% { border-color: var(--lx-glass-border); }
-  8%, 22% {
-    border-color: rgba(31, 91, 255, 0.8);
-    box-shadow: 0 0 0 4px rgba(31, 91, 255, 0.12), 0 0 30px rgba(31, 91, 255, 0.4);
-  }
-}
 .is-final .lx-node {
   color: #34d399;
 }
@@ -839,6 +817,9 @@
 .lx-receipt:hover {
   transform: none;
 }
+@media (max-width: 767px) {
+  .lx-receipt { transform: none; }
+}
 .lx-bar {
   height: 4px;
   border-radius: 4px;
@@ -868,6 +849,8 @@
     radial-gradient(30% 40% at 72% 75%, rgba(217, 70, 239, 0.28), transparent 70%);
   opacity: calc(0.6 * var(--lx-aura-o) + 0.2);
   pointer-events: none;
+  -webkit-mask-image: linear-gradient(to bottom, #000 60%, transparent 92%);
+  mask-image: linear-gradient(to bottom, #000 60%, transparent 92%);
 }
 .lx-cta-badge {
   border-radius: 50%;
@@ -1294,9 +1277,6 @@
   background: radial-gradient(circle at 50% 30%, #3a74ff, #1a3fa8);
   box-shadow: 0 0 0 4px rgba(47, 107, 255, 0.2), 0 0 36px rgba(47, 107, 255, 0.75);
 }
-:root.light .lx-eng-node.is-on {
-  color: #fff;
-}
 .lx-eng-node-id {
   font-size: 17px;
   font-weight: 600;
@@ -1498,4 +1478,450 @@
   padding-top: 14px;
   font-size: 11.5px;
   color: var(--muted);
+}
+
+/* ------------------------------ Hero try box ------------------------------ */
+.lx-try {
+  width: 100%;
+  min-width: 0;
+  max-width: 720px;
+  margin-top: 36px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.lx-try .lx-ask {
+  margin-top: 0;
+}
+.lx-send:disabled {
+  opacity: 0.7;
+  cursor: progress;
+}
+.lx-run {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  margin-top: 14px;
+  padding: 18px;
+  text-align: left;
+  border-radius: 22px;
+  background: rgba(10, 15, 28, 0.92);
+  border: 1px solid var(--lx-glass-border);
+  box-shadow: 0 30px 80px -30px rgba(47, 107, 255, 0.5);
+  animation: lx-wire-in 0.35s ease-out;
+}
+.lx-run-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--accent-text);
+}
+.lx-run-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+.lx-run-steps li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--muted);
+  border: 1px solid var(--lx-glass-border);
+}
+.lx-run-steps li.is-done {
+  color: var(--success);
+  border-color: rgba(52, 211, 153, 0.45);
+}
+.lx-run-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--lx-sky);
+  animation: lx-blink 0.9s ease-in-out infinite;
+  animation-delay: calc(var(--i) * 0.2s);
+}
+.lx-run-decision {
+  margin-top: 14px;
+}
+.lx-run-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.lx-run-tags span {
+  padding: 5px 10px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--lx-glass-border);
+}
+.lx-run-tags b {
+  font-weight: 500;
+  color: var(--text);
+}
+.lx-run-models {
+  margin-top: 12px;
+  display: grid;
+  gap: 6px;
+}
+.lx-run-models li {
+  display: grid;
+  grid-template-columns: minmax(0, 180px) 1fr 56px;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.lx-run-models li.is-on {
+  color: var(--text);
+}
+.lx-run-model {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: "Geist Mono Variable", ui-monospace, monospace;
+  font-size: 12.5px;
+}
+.lx-run-bar {
+  height: 6px;
+  border-radius: 6px;
+  background: var(--lx-wire);
+  overflow: hidden;
+}
+.lx-run-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 6px;
+  background: rgba(124, 160, 255, 0.5);
+  animation: lx-grow 0.8s cubic-bezier(0.2, 0.7, 0.2, 1);
+  transform-origin: left;
+}
+.lx-run-models li.is-on .lx-run-bar i {
+  background: linear-gradient(90deg, var(--lx-cyan), var(--lx-blue));
+  box-shadow: 0 0 12px rgba(47, 107, 255, 0.7);
+}
+@keyframes lx-grow {
+  from { transform: scaleX(0); }
+}
+.lx-run-score {
+  text-align: right;
+  font-size: 12px;
+}
+.lx-run-models li.is-on .lx-run-score {
+  color: var(--success);
+  font-weight: 500;
+}
+.lx-run-why,
+.lx-run-note {
+  margin-top: 10px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+.lx-run-answer {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--lx-glass-border);
+}
+.lx-run-answer:empty {
+  display: none;
+}
+.lx-run-answer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.lx-run-answer-head span {
+  font-family: "Geist Mono Variable", ui-monospace, monospace;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.lx-run-md {
+  margin-top: 8px;
+  max-height: 340px;
+  overflow: auto;
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+.lx-run-cta {
+  margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+.lx-run-cta .lx-btn {
+  height: 44px;
+}
+.lx-run-cta span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.lx-run-fine {
+  margin-top: 12px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+/* ------------------------------ Live proof strip ------------------------------ */
+.lx-proof {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+}
+.lx-proof-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: "Geist Mono Variable", ui-monospace, monospace;
+  font-size: 12px;
+  color: var(--muted);
+}
+.lx-proof-figs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px 36px;
+}
+.lx-proof-figs div {
+  display: grid;
+  justify-items: center;
+}
+.lx-proof-figs b {
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+.lx-proof-figs span {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+.lx-proof-providers {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.lx-proof-providers em {
+  font-style: normal;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-weight: 500;
+  color: var(--text);
+  border: 1px solid var(--lx-glass-border);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+/* ------------------------------ Savings calculator ------------------------------ */
+.lx-calc {
+  margin-top: 40px;
+  display: grid;
+  gap: 20px;
+  padding: 20px;
+  border-radius: 28px;
+  background: var(--lx-glass);
+  border: 1px solid var(--lx-glass-border);
+}
+@media (min-width: 900px) {
+  .lx-calc {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    padding: 28px;
+    gap: 32px;
+  }
+}
+.lx-calc-subs {
+  display: grid;
+  gap: 8px;
+}
+.lx-calc-subs li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 0 14px;
+  border-radius: 14px;
+  border: 1px solid var(--lx-glass-border);
+  background: rgba(7, 11, 20, 0.5);
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+.lx-calc-subs li.is-on {
+  border-color: rgba(124, 160, 255, 0.5);
+  background: var(--accent-subtle);
+}
+.lx-calc-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 15px;
+  cursor: pointer;
+}
+.lx-calc-check input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.lx-calc-box {
+  display: inline-flex;
+  width: 22px;
+  height: 22px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  color: #fff;
+  border: 1.5px solid var(--border-strong);
+}
+.lx-calc-subs li.is-on .lx-calc-box {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.lx-calc-check input:focus-visible + .lx-calc-box {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.lx-calc-price {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: "Geist Mono Variable", ui-monospace, monospace;
+  font-size: 15px;
+  color: var(--text-secondary);
+}
+.lx-calc-price input {
+  width: 76px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 10px;
+  text-align: right;
+  font: inherit;
+  font-size: 16px;
+  color: var(--text);
+  background: rgba(7, 11, 20, 0.7);
+  border: 1px solid var(--lx-glass-border);
+}
+.lx-calc-price input:disabled {
+  opacity: 0.4;
+}
+.lx-calc-out {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px;
+  border-radius: 20px;
+  background: rgba(7, 11, 20, 0.6);
+  border: 1px solid var(--lx-glass-border);
+}
+.lx-calc-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px dashed var(--lx-glass-border);
+  font-size: 15px;
+  color: var(--text-secondary);
+}
+.lx-calc-row small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+.lx-calc-row b {
+  font-size: 18px;
+  font-weight: 500;
+  color: var(--text);
+}
+.lx-calc-total {
+  display: grid;
+  gap: 2px;
+  margin-top: 6px;
+}
+.lx-calc-total span {
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+.lx-calc-total b {
+  font-size: clamp(40px, 5vw, 56px);
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+}
+.lx-calc-total.is-save b {
+  background: linear-gradient(100deg, #6ee7b7, var(--lx-cyan));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.lx-calc-total em {
+  font-style: normal;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+.lx-calc-cta {
+  margin-top: auto;
+  align-self: flex-start;
+}
+
+/* ------------------------------ Trust ------------------------------ */
+.lx-trust {
+  margin-top: 40px;
+  display: grid;
+  gap: 12px;
+}
+@media (min-width: 640px) {
+  .lx-trust { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1024px) {
+  .lx-trust { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.lx-trust-card {
+  padding: 20px;
+  border-radius: 20px;
+  background: var(--lx-glass);
+  border: 1px solid var(--lx-glass-border);
+}
+.lx-trust-card .lx-point-title {
+  margin-top: 14px;
+}
+.lx-trust-card p {
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 639px) {
+  .lx-trust-card {
+    display: grid;
+    grid-template-columns: 40px 1fr;
+    column-gap: 14px;
+    padding: 16px;
+  }
+  .lx-trust-card .lx-point-icon { grid-row: span 2; }
+  .lx-trust-card .lx-point-title { margin-top: 0; }
+}
+
+@media (max-width: 639px) {
+  .lx-run { padding: 14px; }
+  .lx-run-models li { grid-template-columns: minmax(0, 118px) 1fr 44px; gap: 8px; }
+  .lx-run-steps { margin-left: 0; }
 }

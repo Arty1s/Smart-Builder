@@ -12,22 +12,12 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: dark)", color: "#070b14" },
-    { media: "(prefers-color-scheme: light)", color: "#f6f8fc" },
-  ],
+  themeColor: "#070b14",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning className="dark">
-      <head>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem('theme');if(t==='light'||t==='dark'||t==='system'){var r=t==='system'?(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t;document.documentElement.classList.remove('light','dark');document.documentElement.classList.add(r);document.documentElement.style.colorScheme=r;}}catch(e){}})();`,
-          }}
-        />
-      </head>
+    <html lang="en" suppressHydrationWarning className="dark" style={{ colorScheme: "dark" }}>
       <body className="min-h-screen flex bg-[var(--bg)] text-[var(--text)]">
         <ThemeProvider defaultTheme="dark">
           <AuthProvider>
