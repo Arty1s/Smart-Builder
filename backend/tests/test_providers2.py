@@ -139,7 +139,8 @@ def test_anthropic_message_and_tool_translation_roundtrip():
 
 
 @pytest.mark.mock
-def test_anthropic_chat_maps_content_tools_and_usage():
+def test_anthropic_chat_maps_content_tools_and_usage(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_BASE_URL", raising=False)
     seen: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
