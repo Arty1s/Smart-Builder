@@ -19,14 +19,14 @@ export default function FeedbackBar({
   className,
 }: FeedbackBarProps) {
   const statusUpper = String(status || "").toUpperCase();
-  if (statusUpper !== "COMPLETED") return null;
-
   const [rating, setRating] = useState<number | null>(null);
   const [accepted, setAccepted] = useState<boolean | null>(null);
   const [regenerated, setRegenerated] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
+
+  if (statusUpper !== "COMPLETED") return null;
 
   const submit = async () => {
     setBusy(true);
