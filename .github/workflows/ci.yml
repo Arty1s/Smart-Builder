@@ -8,7 +8,13 @@ jobs:
   backend:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # actions/checkout can't fetch from SHA-256 repositories (this repo is one),
+      # so clone with plain git, which detects the object format itself.
+      - name: Checkout
+        run: |
+          git clone --depth 1 --no-checkout "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY.git" .
+          git fetch --depth 1 origin "$GITHUB_REF"
+          git checkout --force FETCH_HEAD
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -42,7 +48,13 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
+      # actions/checkout can't fetch from SHA-256 repositories (this repo is one),
+      # so clone with plain git, which detects the object format itself.
+      - name: Checkout
+        run: |
+          git clone --depth 1 --no-checkout "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY.git" .
+          git fetch --depth 1 origin "$GITHUB_REF"
+          git checkout --force FETCH_HEAD
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
@@ -58,7 +70,13 @@ jobs:
   docker:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # actions/checkout can't fetch from SHA-256 repositories (this repo is one),
+      # so clone with plain git, which detects the object format itself.
+      - name: Checkout
+        run: |
+          git clone --depth 1 --no-checkout "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY.git" .
+          git fetch --depth 1 origin "$GITHUB_REF"
+          git checkout --force FETCH_HEAD
       - name: Build backend image
         run: docker build -t ai-orchestrator-backend ./backend
       - name: Build frontend image
