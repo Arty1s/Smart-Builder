@@ -935,3 +935,32 @@ class IntegrationEvent(Base, TimestampMixin):
     __table_args__ = (
         Index("ix_integration_events_conn_status", "connection_id", "status"),
     )
+
+
+# ---------------------------------------------------------------------------
+# Platform operating costs (owner analytics)
+# ---------------------------------------------------------------------------
+class OperatingCost(Base, TimestampMixin):
+    """A cost the platform itself pays: OpenCode plans, top-ups, hosting, etc.
+
+    These are platform-wide (not tenant-scoped) and are entered by platform
+    admins. ``allowance_usd`` holds the usage budget a plan includes (for
+    example an OpenCode Go monthly dollar allowance) so the analytics view can
+    show how much of it metered usage has consumed.
+    """
+
+    __tablename__ = "operating_costs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    vendor: Mapped[str] = mapped_column(String(64), nullable=False, default="other", index=True)
+    category: Mapped[str] = mapped_column(String(32), nullable=False, default="subscription")
+    amount_usd: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False, default=0)
+    billing_period: Mapped[str] = mapped_column(String(16), nullable=False, default="monthly")
+    allowance_usd: Mapped[float | None] = mapped_column(Numeric(12, 2), nullable=True)
+    starts_on: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    ends_on: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )

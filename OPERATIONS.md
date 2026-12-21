@@ -27,3 +27,10 @@
 
 ## Log redaction
 - Authorization, Set-Cookie, token/password/api_key assignments and JWTs are masked by the redacting log record factory. Never log request bodies or credentials.
+## Platform analytics (owner dashboard)
+- Page: `/admin/analytics` (sidebar "Analytics", admins only). API: `/admin/analytics/overview`, `/admin/analytics/users`, `/admin/analytics/costs`.
+- Shows users (total, new, active, by plan), runs and failures, model usage spend per day/model/user, OpenCode usage, revenue (paid invoices) and net.
+- Model usage spend is `usage_records.cost_estimate`, i.e. tokens at the model's list price. Usage on mock providers is left out unless "Include test providers" is ticked.
+- OpenCode usage = usage on providers with `kind = "opencode"` (or an opencode.ai base URL).
+- OpenCode has no billing API, so what we actually pay (Go/Go Plus plans, Zen top-ups, hosting, domain) is entered under **Operating costs**. Recurring costs are prorated by day across the selected range. Give an OpenCode plan its monthly usage allowance (USD) to see how much of it this month's metered usage has used.
+- `PLATFORM_ADMIN_EMAILS` (comma-separated) restricts the page to those admins; empty means every `is_admin` user. `ANALYTICS_EUR_USD_RATE` converts EUR revenue for the net figure.

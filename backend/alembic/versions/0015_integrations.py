@@ -1,7 +1,7 @@
 """integration_connections + integration_events tables (connectors).
 
-Revision ID: 0014_integrations
-Revises: 0013_file_versions
+Revision ID: 0015_integrations
+Revises: 0014_operating_costs
 """
 
 from __future__ import annotations
@@ -9,8 +9,8 @@ from __future__ import annotations
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0014_integrations"
-down_revision = "0013_file_versions"
+revision = "0015_integrations"
+down_revision = "0014_operating_costs"
 branch_labels = None
 depends_on = None
 

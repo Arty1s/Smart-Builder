@@ -115,6 +115,13 @@ class Settings(BaseSettings):
     # Tenant rule: admin reads are org-scoped unless this flag is explicitly on.
     ADMIN_CROSS_ORG_ACCESS: bool = False
 
+    # Platform owner analytics (/admin/analytics). Comma-separated emails; when
+    # set, only these admins can open the platform-wide dashboard. Empty means
+    # every is_admin user can.
+    PLATFORM_ADMIN_EMAILS: str = ""
+    # EUR -> USD rate used to compare subscription revenue (EUR) with costs (USD).
+    ANALYTICS_EUR_USD_RATE: float = 1.08
+
     WORKER_RECOVERY: bool = True
 
     # Phase 2 adaptive dispatch (additive settings). Defaults preserve the
