@@ -208,7 +208,7 @@
 }
 @keyframes lx-blink { 50% { opacity: 0.45; } }
 .lx-h1 {
-  margin-top: 26px;
+  margin-top: 0;
   font-size: clamp(42px, 7.2vw, 88px);
   line-height: 0.98;
   font-weight: 600;

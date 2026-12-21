@@ -89,10 +89,6 @@ export default function Home() {
         </div>
 
         <div className="lx-hero-inner">
-          <div className="lx-pill lx-enter" style={{ ["--d" as string]: 0 }}>
-            <span className="lx-pill-dot" />
-            We challenge your blind loyalty towards AIs
-          </div>
           <h1 className="lx-h1 lx-enter" style={{ ["--d" as string]: 1 }}>
             Every AI.
             <br />
