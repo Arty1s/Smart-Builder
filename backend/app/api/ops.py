@@ -223,7 +223,7 @@ def _readyz_payload(db: Session) -> tuple[int, dict]:
         status_code = 503
     # Redis is optional: only fail readiness if it is configured AND unhealthy.
     # A disabled/unavailable (not configured) backend does not block readiness.
-    if redis_status not in ("skipped", "disabled", "ok"):
+    if redis_status not in ("skipped", "disabled", "unavailable", "ok"):
         status_code = 503
 
     overall = "ok" if status_code == 200 else "degraded"
