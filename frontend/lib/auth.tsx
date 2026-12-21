@@ -26,7 +26,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     pathname === "/" ||
     pathname.startsWith("/pricing") ||
     pathname.startsWith("/faq") ||
-    pathname.startsWith("/login");
+    pathname.startsWith("/login") ||
+    pathname.startsWith("/terms") ||
+    pathname.startsWith("/privacy");
 
   const refresh = async (force = false): Promise<User | null> => {
     if (isPublic) {

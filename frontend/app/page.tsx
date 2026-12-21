@@ -2,182 +2,147 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import {
-  ArrowRight,
-  Check,
-  CheckCircle2,
-  ChevronDown,
-  Coins,
-  GitBranch,
-  ListChecks,
-  Network,
-  PackageCheck,
-  ScanSearch,
-  SendHorizontal,
-  ShieldCheck,
-  SlidersHorizontal,
-  Sparkles,
-  Users,
-  Workflow,
-  X,
-  Zap,
-} from "lucide-react";
+import { useEffect, useRef } from "react";
+import { ArrowRight, Building2, Check, ChevronDown, Coins, EyeOff, KeyRound, ListChecks, ReceiptText, ShieldCheck, Sparkles, SlidersHorizontal } from "lucide-react";
 import { useAuth } from "@/lib/auth";
-import { PENDING_PROMPT_KEY } from "@/lib/pendingPrompt";
 import Mascot from "@/components/chat/Mascot";
 import SiteNav from "@/components/site/SiteNav";
 import SiteFooter from "@/components/site/SiteFooter";
+import EngineIntro from "@/components/site/landing/EngineIntro";
+import Pipeline, { MODES } from "@/components/site/landing/Pipeline";
+import EngineDemo from "@/components/site/landing/EngineDemo";
+import TryBox from "@/components/site/landing/TryBox";
+import ProofStrip from "@/components/site/landing/ProofStrip";
+import SavingsCalc from "@/components/site/landing/SavingsCalc";
+import { initLanding } from "@/components/site/landing/fx";
+import "./landing.css";
 
-
-const PIPELINE = [
-  { icon: ScanSearch, title: "Analyze", body: "Reads intent, domain and complexity, and what tools the task needs." },
-  { icon: ListChecks, title: "Plan", body: "Breaks the work into steps and works out what depends on what." },
-  { icon: GitBranch, title: "Route", body: "Scores models on quality, cost, speed and fit, and picks the best." },
-  { icon: Workflow, title: "Execute", body: "Runs one model, an agent team, or several models in parallel." },
-  { icon: ShieldCheck, title: "Validate", body: "Checks accuracy and consistency, runs tests where there are any." },
-  { icon: PackageCheck, title: "Deliver", body: "Hands back the result with a receipt of what was used and why." },
+const TRUST = [
+  { icon: EyeOff, t: "No training on your work", b: "Skept doesn't train AI models on your prompts or files. Your ratings only tune which model gets picked." },
+  { icon: KeyRound, t: "Encrypted keys and passwords", b: "Provider API keys are encrypted at rest and never shown back. Passwords are hashed, never stored in plain text." },
+  { icon: Building2, t: "Isolated workspaces", b: "Every query is scoped to your organisation, so no other customer can reach your projects or history." },
+  { icon: ReceiptText, t: "A receipt for every run", b: "See which models handled your data, why they were picked and what each step cost." },
+  { icon: ShieldCheck, t: "Sandboxed tools", b: "Code runs in a time-limited sandbox, and web fetches are blocked from reaching private networks." },
+  { icon: Sparkles, t: "No ads, no data sales", b: "We make money from plans, not from your data. We never sell personal information." },
 ];
 
-const MODES = [
-  {
-    icon: Zap,
-    title: "Single model",
-    body: "One model, direct execution.",
-    roles: ["Model A → Task"],
-  },
-  {
-    icon: Users,
-    title: "Same-model agents",
-    body: "One AI model. Multiple specialized agents working together.",
-    roles: ["Planner", "Worker", "Reviewer"],
-  },
-  {
-    icon: Network,
-    title: "Multi-model agents",
-    body: "Different AI models selected for their strengths across your tasks.",
-    roles: ["Planner · A", "Developer · B", "QA · C"],
-  },
-];
+function Words({ text, accent }: { text: string; accent?: string }) {
+  return (
+    <>
+      {text.split(" ").map((w, i) => (
+        <span key={i} className="lx-w">
+          {w}{" "}
+        </span>
+      ))}
+      {accent && (
+        <span className="lx-w lx-w-accent">
+          {accent}
+        </span>
+      )}
+    </>
+  );
+}
 
 export default function Home() {
   const { user, loading } = useAuth();
   const router = useRouter();
-  const [ask, setAsk] = useState("");
+  const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!loading && user) router.replace("/chat");
   }, [loading, user, router]);
 
-  const submitAsk = (e: React.FormEvent) => {
-    e.preventDefault();
-    const text = ask.trim();
-    try {
-      if (text) sessionStorage.setItem(PENDING_PROMPT_KEY, text);
-    } catch {}
-    router.push(user ? "/chat" : "/login?mode=register");
-  };
+  useEffect(() => {
+    if (!rootRef.current) return;
+    return initLanding(rootRef.current);
+  }, []);
 
   return (
-    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
+    <div ref={rootRef} className="lx min-h-screen text-[var(--text)]">
+      <EngineIntro />
+
+      {/* One continuous aura behind every section. */}
+      <div className="lx-aura" aria-hidden="true">
+        <div className="lx-blob lx-blob-a" />
+        <div className="lx-blob lx-blob-b" />
+        <div className="lx-blob lx-blob-c" />
+        <div className="lx-grain" />
+      </div>
+
       <SiteNav />
 
       {/* Hero */}
-      <section className="relative overflow-hidden">
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(55%_60%_at_75%_30%,var(--accent-subtle),transparent_70%)]" />
-        <div className="pointer-events-none absolute inset-0 grid-fade opacity-50" />
-        <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-5 pb-10 pt-14 md:grid-cols-[1.15fr_0.85fr] md:pt-20">
-          <div className="animate-fade-up">
-            <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--panel)] px-3 py-1 text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" /> AI workspace for modern work
-            </div>
-            <h1 className="text-[42px] font-bold leading-[1.02] tracking-[-0.035em] sm:text-[56px] lg:text-[64px]">
-              We challenge your <span className="text-gradient-accent">blind</span> loyalty towards AIs.
-            </h1>
-            <p className="mt-5 max-w-xl text-[17px] leading-relaxed text-[var(--text-secondary)] sm:text-[19px]">
-              Stop relying on just one AI. Skept picks the right model for every task, so you get better results,
-              lower costs and a simpler workflow, all in one workspace.
-            </p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Link
-                href="/login?mode=register"
-                className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-5 py-3 text-[15px] font-semibold text-white shadow-[0_12px_28px_-10px_var(--accent-ring)] hover:bg-[var(--accent-hover)]"
-              >
-                Start for free <ArrowRight size={17} />
-              </Link>
-              <a
-                href="#how-it-works"
-                className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--panel)] px-5 py-3 text-[15px] font-semibold hover:bg-[var(--hover)]"
-              >
-                See how it works <ChevronDown size={17} />
-              </a>
-            </div>
-          </div>
-          <div className="relative mx-auto flex h-[470px] w-full max-w-[360px] items-end justify-center" aria-hidden="true">
-            <div className="absolute bottom-4 left-1/2 h-12 w-[85%] -translate-x-1/2 rounded-[50%] border border-[var(--accent-ring)] bg-[var(--accent-subtle)] shadow-[0_0_60px_10px_var(--accent-subtle)]" />
-            <div className="relative animate-float pb-7">
-              <Mascot size={420} alt="" priority />
-            </div>
-          </div>
+      <section className="lx-hero">
+        <div className="lx-hero-media" aria-hidden="true">
+          <video
+            className="lx-hero-video"
+            src="/media/skept-demo.mp4"
+            poster="/media/skept-demo.jpg"
+            autoPlay
+            muted
+            loop
+            playsInline
+            preload="metadata"
+          />
+          <div className="lx-hero-spot" />
+          <div className="lx-hero-fade" />
         </div>
 
-        {/* Ask bar */}
-        <div className="relative mx-auto max-w-6xl px-5 pb-20">
-          <form
-            onSubmit={submitAsk}
-            className="grid items-center gap-4 rounded-2xl border border-[var(--border-strong)] bg-[var(--panel)] p-5 shadow-[var(--shadow-lg)] md:grid-cols-[260px_1fr]"
-          >
-            <div className="md:border-r md:border-[var(--border)] md:pr-5">
-              <div className="text-[19px] font-semibold tracking-tight">Tell us what you need.</div>
-              <div className="text-[14px] text-[var(--text-secondary)]">We&apos;ll find the right AI for the job.</div>
-            </div>
-            <div className="flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-1.5 pl-4 focus-within:border-[var(--accent)] focus-within:ring-4 focus-within:ring-[var(--accent-subtle)]">
-              <label htmlFor="landing-ask" className="sr-only">Describe your task</label>
-              <input
-                id="landing-ask"
-                value={ask}
-                onChange={(e) => setAsk(e.target.value)}
-                placeholder="e.g. Analyse a market, write a report, refactor my code…"
-                className="min-w-0 flex-1 bg-transparent py-2 text-[15px] outline-none placeholder:text-[var(--muted)]"
-              />
-              <button
-                type="submit"
-                aria-label="Start"
-                className="inline-flex h-10 w-11 shrink-0 items-center justify-center rounded-lg bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]"
-              >
-                <SendHorizontal size={18} />
-              </button>
-            </div>
-          </form>
+        <div className="lx-hero-inner">
+          <h1 className="lx-h1 lx-enter" style={{ ["--d" as string]: 1 }}>
+            Every AI.
+            <br />
+            <span className="lx-blind">One engine.</span>
+          </h1>
+          <p className="lx-lead lx-enter" style={{ ["--d" as string]: 2 }}>
+            Skept reads your task, scores every model for quality, cost and speed, and runs the best one, or a whole
+            team of them. Better answers, lower bills, one workspace.
+          </p>
+
+          <TryBox signedIn={!!user} />
+
+          <div className="lx-enter mt-10 w-full" style={{ ["--d" as string]: 5 }}>
+            <ProofStrip />
+          </div>
         </div>
       </section>
 
-      {/* Problem */}
-      <section className="border-y border-[var(--border)] bg-[var(--sidebar)]">
-        <div className="mx-auto grid max-w-6xl gap-12 px-5 py-20 md:grid-cols-2">
-          <div>
-            <h2 className="text-[34px] font-bold leading-[1.08] tracking-[-0.03em] sm:text-[42px]">
-              You have a favourite AI.
-              <br />
-              <span className="text-gradient-accent">Your task doesn&apos;t.</span>
-            </h2>
-            <p className="mt-5 max-w-md text-[16px] leading-relaxed text-[var(--text-secondary)]">
-              Different tasks need different intelligence. Skept chooses the right AI for you, every time.
+      {/* Try the engine */}
+      <section id="engine" className="lx-section scroll-mt-16">
+        <div className="lx-wrap">
+          <div className="max-w-3xl">
+            <div className="lx-eyebrow">Engine playground</div>
+            <h2 className="lx-h2">Your favourite AI vs. the engine.</h2>
+            <p className="lx-sub">
+              Pick a task and tell it what matters. Watch Skept score every model, wire up the best ones and compare
+              the result with the AI you&apos;d have used anyway.
             </p>
           </div>
-          <ul className="space-y-6">
+          <EngineDemo />
+        </div>
+      </section>
+
+      {/* Statement */}
+      <section className="lx-section">
+        <div className="lx-wrap grid gap-14 lg:grid-cols-[1.25fr_1fr] lg:items-end">
+          <h2 className="lx-statement">
+            <Words text="You have a favourite AI." />
+            <br />
+            <Words text="Your task" accent="doesn't." />
+          </h2>
+          <ul className="grid gap-3">
             {[
               { icon: Sparkles, t: "Popular doesn't mean better.", b: "The most recognisable AI isn't always the right one for your work." },
               { icon: Coins, t: "More expensive doesn't mean smarter.", b: "Pay for the intelligence you need, not the name behind it." },
-              { icon: SlidersHorizontal, t: "Stop choosing models. Start getting results.", b: "Tell us what you need. We'll handle the rest." },
-            ].map(({ icon: Icon, t, b }) => (
-              <li key={t} className="flex gap-4">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--panel)] text-[var(--accent-text)]">
-                  <Icon size={20} />
+              { icon: SlidersHorizontal, t: "Stop choosing models.", b: "Tell us what you need. We'll handle the rest." },
+            ].map(({ icon: Icon, t, b }, i) => (
+              <li key={t} className="lx-point">
+                <span className="lx-point-icon">
+                  <Icon size={18} />
                 </span>
                 <div>
-                  <div className="text-[17px] font-semibold">{t}</div>
-                  <div className="mt-0.5 text-[15px] text-[var(--text-secondary)]">{b}</div>
+                  <div className="lx-point-title">{t}</div>
+                  <div className="lx-point-body">{b}</div>
                 </div>
               </li>
             ))}
@@ -186,49 +151,44 @@ export default function Home() {
       </section>
 
       {/* How it works */}
-      <section id="how-it-works" className="scroll-mt-16">
-        <div className="mx-auto max-w-6xl px-5 py-20">
-          <div className="max-w-2xl">
-            <div className="eyebrow mb-2">How it works</div>
-            <h2 className="text-[34px] font-bold leading-tight tracking-[-0.03em] sm:text-[40px]">
-              From request to result, in six steps.
-            </h2>
-            <p className="mt-3 text-[16px] text-[var(--text-secondary)]">
-              Every request goes through the same pipeline: understand it, plan it, pick the models, run it, check it,
-              and hand it back.
-            </p>
+      <section id="how-it-works" className="lx-section scroll-mt-16">
+        <div className="lx-wrap">
+          <div className="lx-how-head">
+            <div>
+              <div className="lx-eyebrow">How it works</div>
+              <h2 className="lx-h2">
+                From request to result,
+                <br />
+                in six steps.
+              </h2>
+              <p className="lx-sub">
+                Every request goes through the same pipeline: understand it, plan it, pick the models, run it, check it,
+                and hand it back.
+              </p>
+            </div>
+            <div className="lx-how-mascot" aria-hidden="true">
+              <div className="lx-float-card lx-fc-a">&lt;/&gt;</div>
+              <div className="lx-float-card lx-fc-b">
+                <span />
+                <span />
+                <span />
+              </div>
+              <Mascot size={260} alt="" />
+            </div>
           </div>
-          <ol className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
-            {PIPELINE.map(({ icon: Icon, title, body }, i) => (
-              <li key={title} className="relative rounded-2xl border border-[var(--border)] bg-[var(--panel)] p-4">
-                <div className="flex items-center justify-between">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent-subtle)] text-[var(--accent-text)]">
-                    <Icon size={18} />
-                  </span>
-                  <span className="text-[12px] font-semibold tabular-nums text-[var(--muted)]">0{i + 1}</span>
-                </div>
-                <div className="mt-3 text-[15px] font-semibold">{title}</div>
-                <p className="mt-1 text-[13px] leading-snug text-[var(--text-secondary)]">{body}</p>
-              </li>
-            ))}
-          </ol>
 
-          <div className="mt-6 grid gap-4 md:grid-cols-3">
-            {MODES.map(({ icon: Icon, title, body, roles }) => (
-              <div key={title} className="rounded-2xl border border-[var(--border)] bg-[var(--panel)] p-6">
-                <div className="flex items-center gap-3">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--panel-2)] text-[var(--accent-text)]">
-                    <Icon size={20} />
-                  </span>
-                  <div className="text-[17px] font-semibold">{title}</div>
-                </div>
-                <p className="mt-3 text-[14px] text-[var(--text-secondary)]">{body}</p>
-                <div className="mt-4 flex flex-wrap gap-1.5">
-                  {roles.map((r) => (
-                    <span key={r} className="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1 text-[12px] text-[var(--text-secondary)]">
-                      {r}
-                    </span>
-                  ))}
+          <Pipeline />
+
+          <div className="lx-modes">
+            <div className="lx-modes-label">Execution modes</div>
+            {MODES.map(({ icon: Icon, title, tag }) => (
+              <div key={title} className="lx-mode">
+                <span className="lx-mode-icon">
+                  <Icon size={18} />
+                </span>
+                <div>
+                  <div className="lx-mode-title">{title}</div>
+                  <div className="lx-mode-tag">{tag}</div>
                 </div>
               </div>
             ))}
@@ -236,89 +196,99 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Value */}
-      <section className="border-y border-[var(--border)] bg-[var(--sidebar)]">
-        <div className="mx-auto grid max-w-6xl items-center gap-10 px-5 py-20 lg:grid-cols-[1fr_1.2fr]">
-          <div>
-            <h2 className="text-[34px] font-bold leading-[1.08] tracking-[-0.03em] sm:text-[40px]">
-              Why pay for <span className="text-gradient-accent">a single AI</span>?
-            </h2>
-            <p className="mt-4 text-[16px] leading-relaxed text-[var(--text-secondary)]">
-              The big assistants are excellent, but each has strengths, trade-offs and limits. Instead of committing to
-              one, get the right intelligence for every task in one workspace.
+      {/* Savings */}
+      <section id="savings" className="lx-section scroll-mt-16">
+        <div className="lx-wrap">
+          <div className="max-w-3xl">
+            <div className="lx-eyebrow">Savings calculator</div>
+            <h2 className="lx-h2">Stop paying for AIs you only half use.</h2>
+            <p className="lx-sub">
+              Most people pay for two or three assistants and still use the wrong one half the time. See what one Skept
+              plan costs instead.
             </p>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="rounded-2xl border border-[var(--border)] bg-[var(--panel)] p-6">
-              <div className="text-[14px] font-medium text-[var(--text-secondary)]">A single AI subscription</div>
-              <div className="mt-1 text-[28px] font-bold tracking-tight">One model</div>
-              <ul className="mt-5 space-y-2.5 text-[14px]">
-                <Li ok>Access to one model</Li>
-                <Li ok>Great at some tasks</Li>
-                <Li>Not always the best choice</Li>
-                <Li>Another subscription for more</Li>
-              </ul>
-            </div>
-            <div className="relative rounded-2xl border border-[var(--accent)] bg-[var(--panel)] p-6 shadow-[0_0_0_1px_var(--accent),0_20px_50px_-20px_var(--accent-ring)]">
-              <div className="flex items-center gap-2 text-[14px] font-semibold">
-                <Mascot size={22} variant="head" alt="" /> Skept
-              </div>
-              <div className="mt-1 text-[28px] font-bold tracking-tight">
-                From <span className="text-[var(--accent-text)]">€9.99</span>
-                <span className="text-[15px] font-medium text-[var(--muted)]"> / month</span>
-              </div>
-              <ul className="mt-5 space-y-2.5 text-[14px]">
-                <Li ok accent>Multiple leading models</Li>
-                <Li ok accent>The right AI for each task</Li>
-                <Li ok accent>One workspace, one plan</Li>
-                <Li ok accent>A receipt for every run</Li>
-              </ul>
-              <Link href="/pricing" className="mt-5 inline-flex items-center gap-1 text-[14px] font-semibold text-[var(--accent-text)] hover:underline">
-                Compare plans <ArrowRight size={15} />
-              </Link>
-            </div>
-          </div>
+          <SavingsCalc />
         </div>
       </section>
 
       {/* Receipts */}
-      <section id="receipts" className="scroll-mt-16">
-        <div className="mx-auto grid max-w-6xl items-center gap-12 px-5 py-20 lg:grid-cols-[0.9fr_1.1fr]">
+      <section id="receipts" className="lx-section scroll-mt-16">
+        <div className="lx-wrap grid items-center gap-12 lg:grid-cols-[0.9fr_1.1fr]">
           <div>
-            <h2 className="text-[34px] font-bold leading-[1.08] tracking-[-0.03em] sm:text-[40px]">
+            <div className="lx-eyebrow">Receipts</div>
+            <h2 className="lx-h2">
               Intelligence.
               <br />
-              <span className="text-gradient-accent">With receipts.</span>
+              With receipts.
             </h2>
-            <p className="mt-4 text-[16px] leading-relaxed text-[var(--text-secondary)]">
-              Every run tells you what was used, why it was picked, what it cost, and how the result was checked.
-            </p>
+            <p className="lx-sub">Every run tells you what was used, why it was picked, what it cost, and how the result was checked.</p>
             <ul className="mt-6 space-y-3 text-[15px]">
               {["Which models ran, and in what role", "Why they were selected", "Actual cost next to the single-model estimate", "How the result was validated"].map((t) => (
                 <li key={t} className="flex items-center gap-2.5">
-                  <CheckCircle2 size={18} className="shrink-0 text-[var(--accent-text)]" /> {t}
+                  <span className="lx-tick">
+                    <Check size={13} strokeWidth={2.6} />
+                  </span>
+                  {t}
                 </li>
               ))}
             </ul>
           </div>
-          <ReceiptCard />
+          <div>
+            <ReceiptCard />
+          </div>
+        </div>
+      </section>
+
+      {/* Trust */}
+      <section id="trust" className="lx-section scroll-mt-16">
+        <div className="lx-wrap">
+          <div className="max-w-3xl">
+            <div className="lx-eyebrow">Trust and security</div>
+            <h2 className="lx-h2">Your work stays yours.</h2>
+            <p className="lx-sub">
+              Skept sends each step only to the model that runs it, and tells you exactly which one did.
+            </p>
+          </div>
+          <div className="lx-trust">
+            {TRUST.map(({ icon: Icon, t, b }) => (
+              <div key={t} className="lx-trust-card">
+                <span className="lx-point-icon">
+                  <Icon size={18} />
+                </span>
+                <div className="lx-point-title">{t}</div>
+                <p>{b}</p>
+              </div>
+            ))}
+          </div>
+          <p className="mt-6 text-[14px] text-[var(--text-secondary)]">
+            Read the{" "}
+            <Link href="/privacy" className="text-[var(--accent-text)] hover:underline">
+              privacy policy
+            </Link>{" "}
+            and{" "}
+            <Link href="/terms" className="text-[var(--accent-text)] hover:underline">
+              terms of service
+            </Link>
+            .
+          </p>
         </div>
       </section>
 
       {/* CTA */}
-      <section className="relative overflow-hidden border-t border-[var(--border)]">
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(50%_80%_at_50%_100%,var(--accent-subtle),transparent_70%)]" />
-        <div className="relative mx-auto max-w-3xl px-5 py-24 text-center">
-          <h2 className="text-[36px] font-bold leading-tight tracking-[-0.03em] sm:text-[46px]">Don&apos;t trust us blindly either.</h2>
-          <p className="mt-3 text-[17px] text-[var(--text-secondary)]">Compare the results. See the costs. Decide for yourself.</p>
+      <section className="lx-section lx-cta">
+        <div className="lx-cta-glow" aria-hidden="true" />
+        <div className="lx-wrap relative text-center">
+          <div className="mx-auto mb-6 w-fit lx-cta-badge">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand/owl-badge.webp" alt="" width={72} height={72} />
+          </div>
+          <h2 className="lx-h2 lx-h2-xl">Don&apos;t trust us blindly either.</h2>
+          <p className="lx-sub mx-auto">Compare the results. See the costs. Decide for yourself.</p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <Link
-              href="/login?mode=register"
-              className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-5 py-3 text-[15px] font-semibold text-white shadow-[0_12px_28px_-10px_var(--accent-ring)] hover:bg-[var(--accent-hover)]"
-            >
+            <Link href="/login?mode=register" className="lx-btn lx-btn-primary">
               Start for free <ArrowRight size={17} />
             </Link>
-            <Link href="/pricing" className="inline-flex items-center rounded-xl border border-[var(--border-strong)] bg-[var(--panel)] px-5 py-3 text-[15px] font-semibold hover:bg-[var(--hover)]">
+            <Link href="/pricing" className="lx-btn lx-btn-ghost">
               View pricing
             </Link>
           </div>
@@ -337,67 +307,61 @@ export default function Home() {
   );
 }
 
-function Li({ children, ok, accent }: { children: React.ReactNode; ok?: boolean; accent?: boolean }) {
-  return (
-    <li className="flex items-center gap-2.5">
-      {ok ? (
-        <Check size={16} className={accent ? "text-[var(--accent-text)]" : "text-[var(--text-secondary)]"} />
-      ) : (
-        <X size={16} className="text-[var(--muted)]" />
-      )}
-      <span className={ok ? "" : "text-[var(--text-secondary)]"}>{children}</span>
-    </li>
-  );
-}
-
 /** Illustrative receipt. Clearly labelled as an example: no real figures. */
 function ReceiptCard() {
   return (
-    <div className="rounded-2xl border border-[var(--border-strong)] bg-[var(--panel)] p-5 shadow-[var(--shadow-lg)]">
+    <div className="lx-glass lx-receipt p-5">
       <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-[15px] font-semibold">
+        <div className="flex items-center gap-2 text-[15px] font-medium">
           <ListChecks size={18} className="text-[var(--accent-text)]" /> Execution report
         </div>
         <div className="flex items-center gap-2">
           <span className="rounded-full border border-[var(--border)] px-2 py-0.5 text-[11px] text-[var(--muted)]">Example</span>
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-[var(--success)]">
+          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-[var(--success)]">
             <Check size={12} /> Completed
           </span>
         </div>
       </div>
       <div className="mt-4 grid gap-3 sm:grid-cols-[1.2fr_1fr]">
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4">
-          <div className="text-[12px] font-semibold text-[var(--muted)]">Models used</div>
-          <ul className="mt-3 space-y-2.5 text-[13px]">
-            <li className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-[var(--chart-1)]" /> Model A</span>
-              <span className="text-[var(--text-secondary)]">Planning &amp; structure</span>
-            </li>
-            <li className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-[var(--chart-3)]" /> Model B</span>
-              <span className="text-[var(--text-secondary)]">Implementation</span>
-            </li>
-            <li className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-[var(--chart-2)]" /> Model C</span>
-              <span className="text-[var(--text-secondary)]">Review &amp; tests</span>
-            </li>
+        <div className="lx-inset p-4">
+          <div className="text-[12px] text-[var(--muted)]">Models used</div>
+          <ul className="mt-3 space-y-3 text-[13px]">
+            {[
+              { m: "Model A", r: "Planning & structure", c: "var(--chart-1)", w: 34 },
+              { m: "Model B", r: "Implementation", c: "var(--chart-3)", w: 48 },
+              { m: "Model C", r: "Review & tests", c: "var(--chart-2)", w: 18 },
+            ].map((x) => (
+              <li key={x.m}>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-2">
+                    <span className="h-2 w-2 rounded-full" style={{ background: x.c }} /> {x.m}
+                  </span>
+                  <span className="text-[var(--text-secondary)]">{x.r}</span>
+                </div>
+                <div className="lx-bar mt-1.5">
+                  <span style={{ width: `${x.w}%`, background: x.c }} />
+                </div>
+              </li>
+            ))}
           </ul>
         </div>
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4">
-          <div className="text-[12px] font-semibold text-[var(--muted)]">Total cost</div>
-          <div className="mt-1 text-[26px] font-bold tabular-nums">$0.68</div>
+        <div className="lx-inset p-4">
+          <div className="text-[12px] text-[var(--muted)]">Total cost</div>
+          <div className="mt-1 font-mono text-[28px] font-medium tabular-nums">
+            $0.68
+          </div>
           <div className="mt-1 flex justify-between text-[12px] text-[var(--text-secondary)]">
             <span>Single-model estimate</span>
-            <span className="tabular-nums">$2.40</span>
+            <span className="font-mono tabular-nums">$2.40</span>
           </div>
-          <div className="mt-3 rounded-lg bg-emerald-500/15 px-2.5 py-1.5 text-[12px] font-semibold text-[var(--success)]">
+          <div className="mt-3 rounded-lg bg-emerald-500/15 px-2.5 py-1.5 text-[12px] font-medium text-[var(--success)]">
             ↓ 72% lower on this run
           </div>
         </div>
       </div>
       <div className="mt-3 space-y-2">
         {["Why these models?", "Result validation"].map((t) => (
-          <div key={t} className="flex items-center justify-between rounded-xl border border-[var(--border)] px-4 py-2.5 text-[13px] font-medium">
+          <div key={t} className="lx-inset flex items-center justify-between px-4 py-2.5 text-[13px] font-medium">
             {t} <ChevronDown size={16} className="text-[var(--muted)]" />
           </div>
         ))}

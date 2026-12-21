@@ -467,7 +467,7 @@ def _routing_candidates(db: Session) -> list[dict]:
                 "m.supports_tools, m.extra, p.is_enabled AS provider_enabled, "
                 "p.is_healthy AS provider_healthy, p.is_mock "
                 "FROM models m JOIN providers p ON p.id = m.provider_id "
-                "WHERE m.is_enabled = 1 AND p.is_enabled = 1"
+                "WHERE m.is_enabled = TRUE AND p.is_enabled = TRUE"
             )
         ).mappings().all()
     except Exception:

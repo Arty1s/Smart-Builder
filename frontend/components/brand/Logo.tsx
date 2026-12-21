@@ -1,6 +1,6 @@
 import React from "react";
 
-/** Owl-head badge plus the "Skept" wordmark. */
+/** Round owl badge plus the "Skept" wordmark. */
 export default function Logo({
   size = 32,
   showWordmark = true,
@@ -12,24 +12,19 @@ export default function Logo({
 }) {
   return (
     <span className={`inline-flex items-center gap-2.5 ${className}`}>
-      <span
-        className="relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-[#0d1428] ring-1 ring-inset ring-white/10"
-        style={{ width: size, height: size }}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/brand/owl-badge.webp"
+        alt=""
         aria-hidden="true"
-      >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src="/brand/owl-head.webp"
-          alt=""
-          width={size}
-          height={size}
-          draggable={false}
-          className="select-none"
-          style={{ width: size * 0.96, height: size * 0.96, marginTop: size * 0.08, objectFit: "contain" }}
-        />
-      </span>
+        width={size}
+        height={size}
+        draggable={false}
+        className="shrink-0 select-none drop-shadow-[0_2px_10px_rgba(47,107,255,0.35)]"
+        style={{ width: size, height: size, objectFit: "contain" }}
+      />
       {showWordmark && (
-        <span className="text-[17px] font-semibold tracking-tight text-[var(--text)]">Skept</span>
+        <span className="text-[18px] font-semibold tracking-[-0.03em] text-[var(--text)]">Skept</span>
       )}
     </span>
   );
