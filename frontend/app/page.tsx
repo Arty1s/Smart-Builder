@@ -109,7 +109,7 @@ export default function Home() {
       <section id="engine" className="lx-section scroll-mt-16">
         <div className="lx-wrap">
           <h2 className="lx-h2">Your favourite AI vs. the engine.</h2>
-          <p className="lx-sub">Pick a task and say what matters. The ranking changes, and so does the best answer.</p>
+          <p className="lx-sub">Pick a task and say what matters. Watch the engine wire up the models that fit.</p>
           <EngineDemo />
         </div>
       </section>
@@ -117,11 +117,14 @@ export default function Home() {
       {/* How it works */}
       <section id="how-it-works" className="lx-section scroll-mt-16">
         <div className="lx-wrap">
-          <h2 className="lx-h2">
-            From request to result,
-            <br />
-            in six steps.
-          </h2>
+          <div className="lx-how-head">
+            <h2 className="lx-h2">
+              From request to result,
+              <br />
+              in six steps.
+            </h2>
+            <Mascot size={230} alt="" />
+          </div>
           <Pipeline />
         </div>
       </section>

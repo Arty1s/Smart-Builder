@@ -1,70 +1,88 @@
+import { GitBranch, Layers, ListChecks, PackageCheck, ScanSearch, ShieldCheck, Users, Zap } from "lucide-react";
+
 /**
- * The six steps as one example run on a shared time axis: each row is a step,
- * each bar is when it worked. The bars fill once when the section comes on
- * screen (`data-live`, see fx.ts) and are simply full without motion.
+ * The six-step pipeline with live wires: the nodes light up in order and dots
+ * travel the wires while the section is on screen (`data-live`, see fx.ts).
+ * Desktop draws it on one 1200 x 390 stage; below 1024px it becomes a track.
  */
-type Bar = { from: number; to: number; label: string };
-
-/** Seconds of the example run. */
-const TOTAL = 15;
-
-const STEPS: { title: string; body: string; bars: Bar[] }[] = [
-  { title: "Analyze", body: "Reads what you want, how hard it is and which tools it needs.", bars: [{ from: 0, to: 1.2, label: "Code task, medium" }] },
-  { title: "Plan", body: "Splits the work into parts and sees what depends on what.", bars: [{ from: 1.2, to: 3, label: "Two parts, one review" }] },
-  { title: "Route", body: "Scores every model on quality, cost, speed and fit.", bars: [{ from: 3, to: 3.9, label: "Model B, then C to review" }] },
-  {
-    title: "Execute",
-    body: "Runs one model, a team of the same model, or several at once.",
-    bars: [
-      { from: 3.9, to: 10.6, label: "Model B, code" },
-      { from: 3.9, to: 9.4, label: "Model B, tests" },
-    ],
-  },
-  { title: "Validate", body: "Runs the tests and has a second model check the first.", bars: [{ from: 10.6, to: 14, label: "Model C, tests pass" }] },
-  { title: "Deliver", body: "Hands back the result, with a receipt.", bars: [{ from: 14, to: 15, label: "Done, $0.68" }] },
+const STEPS = [
+  { n: 1, icon: ScanSearch, title: "Analyze", body: "Reads what you want, how hard it is and which tools it needs.", x: 0 },
+  { n: 2, icon: ListChecks, title: "Plan", body: "Splits the work into parts and sees what depends on what.", x: 175 },
+  { n: 3, icon: GitBranch, title: "Route", body: "Scores every model on quality, cost, speed and fit.", x: 350 },
+  { n: 4, icon: Zap, title: "Execute", body: "Runs one model, a team of the same model, or several at once.", x: 530 },
+  { n: 5, icon: ShieldCheck, title: "Validate", body: "Checks the result, and runs tests where there are any.", x: 880 },
+  { n: 6, icon: PackageCheck, title: "Deliver", body: "Hands back the result, with a receipt.", x: 1050 },
 ];
+
+const LANES = [
+  { icon: Zap, title: "Single model", body: "Fast and low cost", y: 190 },
+  { icon: Users, title: "Same-model agents", body: "More structure", y: 262 },
+  { icon: Layers, title: "Multi-model agents", body: "Best fit for each part", y: 334 },
+];
+
+const W = 1200;
+const H = 390;
+const Y = 262;
+const NODE = 64;
+const LANE_X = 530;
+const LANE_W = 250;
+
+const WIRES = [
+  `M${NODE} ${Y} H175`,
+  `M${175 + NODE} ${Y} H350`,
+  ...LANES.map(({ y }) => `M${350 + NODE} ${Y} C474 ${Y} 470 ${y} ${LANE_X} ${y}`),
+  ...LANES.map(({ y }) => `M${LANE_X + LANE_W} ${y} C836 ${y} 824 ${Y} 880 ${Y}`),
+  `M${880 + NODE} ${Y} H1050`,
+];
+
+const pct = (v: number, of: number) => `${(v / of) * 100}%`;
+
+function Lanes() {
+  return (
+    <>
+      {LANES.map(({ icon: Icon, title, body, y }) => (
+        <div key={title} className="lx-lane" style={{ ["--y" as string]: pct(y - 29, H) }}>
+          <Icon size={20} strokeWidth={1.8} />
+          <div>
+            {title}
+            <small>{body}</small>
+          </div>
+        </div>
+      ))}
+    </>
+  );
+}
 
 export default function Pipeline() {
   return (
     <div className="lx-pipe" data-live>
-      <div className="lx-pipe-axis" aria-hidden="true">
-        <span>One example run</span>
-        <div>
-          {[0, 5, 10, 15].map((s) => (
-            <i key={s} style={{ left: `${(s / TOTAL) * 100}%` }}>
-              {s}s
-            </i>
-          ))}
-        </div>
-      </div>
+      <svg viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
+        {WIRES.map((d, i) => (
+          <g key={d}>
+            <path d={d} />
+            <circle r="4.5">
+              <animateMotion dur="1.8s" begin={`${-(i % 3) * 0.6}s`} repeatCount="indefinite" path={d} />
+            </circle>
+          </g>
+        ))}
+      </svg>
       <ol>
-        {STEPS.map(({ title, body, bars }, i) => (
-          <li key={title}>
-            <h3>
-              <span>{i + 1}</span> {title}
-            </h3>
-            <p>{body}</p>
-            <div className="lx-lanes">
-              {bars.map((b) => {
-                const long = b.to - b.from > 4;
-                const late = !long && b.from > TOTAL / 2;
-                return (
-                  <div key={b.label} className={`lx-run-lane ${long ? "is-long" : late ? "is-late" : ""}`}>
-                    <i
-                      style={{
-                        left: `${(b.from / TOTAL) * 100}%`,
-                        width: `${((b.to - b.from) / TOTAL) * 100}%`,
-                        ["--s" as string]: b.from / TOTAL,
-                        ["--w" as string]: (b.to - b.from) / TOTAL,
-                      }}
-                    />
-                    <span style={late ? { right: `${(1 - b.from / TOTAL) * 100}%` } : { left: `${((long ? b.from : b.to) / TOTAL) * 100}%` }}>
-                      {b.label}
-                    </span>
-                  </div>
-                );
-              })}
+        {STEPS.map(({ n, icon: Icon, title, body, x }, i) => (
+          <li
+            key={title}
+            className={title === "Execute" ? "is-exec" : ""}
+            style={{ ["--x" as string]: pct(x, W), ["--w" as string]: pct(title === "Execute" ? LANE_W : 150, W), ["--i" as string]: i }}
+          >
+            <div className="lx-node">
+              <Icon size={26} strokeWidth={1.75} />
             </div>
+            <div className="lx-step">
+              <h3>
+                <span>{n}</span> {title}
+              </h3>
+              <p>{body}</p>
+            </div>
+            {title === "Execute" && <Lanes />}
           </li>
         ))}
       </ol>

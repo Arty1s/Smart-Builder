@@ -1,12 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Play } from "lucide-react";
 
 /**
- * "Your favourite AI vs. the engine": an interactive, illustrative ranking.
+ * "Your favourite AI vs. the engine": an interactive, illustrative routing map.
  * Visitors pick a task, a mode and what they care about; eight archetype
- * models re-rank live, and the engine's pick is scored next to the model they
- * would have used anyway. Scores are illustrative and labelled as such.
+ * models around the engine grow and shrink with their fit, the winners are
+ * wired up, and the result is compared with the visitor's favourite. Scores
+ * are illustrative and labelled as such on the page.
  */
 
 type Skill = "code" | "research" | "write" | "analyze";
@@ -93,14 +95,42 @@ function fit(m: Model, skill: Skill, w: { q: number; c: number; s: number }) {
 
 const money = (v: number) => `$${v.toFixed(2)}`;
 
-/** Row pitch of the ranking in px; keep in step with .lx-rank in landing.css. */
-const ROW = 52;
+const STAGES = ["Analyzing", "Planning", "Routing", "Executing", "Validating", "Delivered"];
+
+/** The map is drawn on a 600 x 600 stage. */
+const C = 300;
+const POS = MODELS.map((_, i) => {
+  const a = (i / MODELS.length) * Math.PI * 2 - Math.PI / 2;
+  return { x: C + Math.cos(a) * 218, y: C + Math.sin(a) * 218 };
+});
+const pct = (v: number) => `${(v / 600) * 100}%`;
 
 export default function EngineDemo() {
   const [task, setTask] = useState<Skill>("code");
   const [w, setW] = useState({ q: 80, c: 35, s: 20 });
   const [mode, setMode] = useState<Mode>("multi");
   const [fav, setFav] = useState("G");
+  const [hover, setHover] = useState<string | null>(null);
+  const [stage, setStage] = useState(-1);
+  const timers = useRef<number[]>([]);
+
+  const stop = () => {
+    timers.current.forEach((x) => window.clearTimeout(x));
+    timers.current = [];
+  };
+  useEffect(() => stop, []);
+  // A changed setting makes the last run out of date.
+  useEffect(() => {
+    stop();
+    setStage(-1);
+  }, [task, w, mode, fav]);
+
+  const run = () => {
+    stop();
+    setStage(0);
+    timers.current = STAGES.slice(1).map((_, i) => window.setTimeout(() => setStage(i + 1), (i + 1) * 520));
+  };
+  const running = stage >= 0 && stage < STAGES.length - 1;
 
   const t = TASKS.find((x) => x.id === task)!;
 
@@ -140,6 +170,8 @@ export default function EngineDemo() {
   }, [task, w, mode, fav, t]);
 
   const rolesOf = (id: string) => result.picks.filter((p) => p.model.id === id).map((p) => p.role);
+
+  const hovered = MODELS.find((m) => m.id === hover);
 
   return (
     <div className="lx-vs">
@@ -184,74 +216,117 @@ export default function EngineDemo() {
           </div>
         </div>
 
-        <div>
-          <p className="lx-vs-prompt">&ldquo;{t.prompt}&rdquo;</p>
-          <ul className="lx-rank" style={{ height: MODELS.length * ROW }}>
-            {MODELS.map((m) => {
+        <div className="lx-map-col">
+          <div className={`lx-map ${running ? "is-running" : ""}`} data-live>
+            <svg viewBox="0 0 600 600" aria-hidden="true">
+              <circle cx={C} cy={C} r="218" className="lx-map-orbit" />
+              {MODELS.map((m, i) => {
+                const on = rolesOf(m.id).length > 0;
+                const line = `M${C} ${C} L${POS[i].x} ${POS[i].y}`;
+                return (
+                  <g key={m.id} className={on ? "is-on" : ""}>
+                    <path d={line} />
+                    {on && (
+                      <circle r="5">
+                        <animateMotion dur="1.6s" repeatCount="indefinite" path={line} />
+                      </circle>
+                    )}
+                  </g>
+                );
+              })}
+            </svg>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand/owl-badge.webp" alt="" />
+            {MODELS.map((m, i) => {
               const roles = rolesOf(m.id);
               const isFav = fav === m.id;
               const score = Math.round(fit(m, task, w) * 100);
-              const note = [isFav && "Your favourite", ...roles].filter(Boolean).join(", ") || m.kind;
+              const note = [...(roles.length > 2 ? ["The whole team"] : roles), isFav && (roles.length ? "your favourite" : "Your favourite")].filter(Boolean).join(", ");
               return (
-                <li key={m.id} style={{ transform: `translateY(${result.ranked.indexOf(m) * ROW}px)` }}>
-                  <button
-                    type="button"
-                    className={`${roles.length ? "is-on" : ""} ${isFav ? "is-fav" : ""}`}
-                    aria-pressed={isFav}
-                    aria-label={`${m.name}, ${note}, fit ${score}. Make it your favourite.`}
-                    onClick={() => setFav(m.id)}
-                  >
-                    <span className="lx-rank-name">
-                      {m.name}
-                      <small>{note}</small>
-                    </span>
-                    <span className="lx-rank-bar">
-                      <i style={{ width: `${Math.max(score, 1)}%` }} />
-                    </span>
-                    <b>{score}</b>
-                  </button>
-                </li>
+                <button
+                  key={m.id}
+                  type="button"
+                  className={`${roles.length ? "is-on" : ""} ${isFav ? "is-fav" : ""} ${POS[i].y < C - 1 ? "is-top" : ""}`}
+                  style={{ left: pct(POS[i].x), top: pct(POS[i].y), ["--f" as string]: Math.max(0, Math.min(1, (score - 25) / 60)) }}
+                  aria-pressed={isFav}
+                  aria-label={`${m.name}, ${note || m.kind}, fit ${score}. Make it your favourite.`}
+                  onClick={() => setFav(m.id)}
+                  onMouseEnter={() => setHover(m.id)}
+                  onMouseLeave={() => setHover(null)}
+                  onFocus={() => setHover(m.id)}
+                  onBlur={() => setHover(null)}
+                >
+                  <b>{m.id}</b>
+                  <span>{score}</span>
+                  {note && <em>{note}</em>}
+                </button>
               );
             })}
-          </ul>
-          <p className="lx-fine">
-            Click a model to make it your favourite. A team can use a lower-ranked model for the one part it does best.
+          </div>
+          <p className="lx-map-cap">
+            {hovered ? (
+              <>
+                <b>{hovered.name}</b>, {hovered.kind.toLowerCase()}
+              </>
+            ) : (
+              "Bigger means a better fit. Click a model to make it your favourite."
+            )}
           </p>
         </div>
-      </div>
 
-      <div className="lx-score" aria-live="polite">
-        <Side
-          name={`${result.favM.name}, on its own`}
-          quality={result.favQuality}
-          cost={result.favCost}
-          time={result.favTime}
-        />
-        <Side skept name="The engine" quality={result.quality} cost={result.cost} time={result.time} />
+        <div className="lx-vs-out">
+          <p className="lx-vs-prompt">&ldquo;{t.prompt}&rdquo;</p>
+          <ul>
+            {result.picks.map((p) => (
+              <li key={p.role}>
+                <span>{p.role}</span>
+                <span>
+                  {p.model.name}
+                  <small>{p.model.kind}</small>
+                </span>
+              </li>
+            ))}
+          </ul>
+          <table>
+            <thead>
+              <tr>
+                <td />
+                <th scope="col">{result.favM.name}</th>
+                <th scope="col">Engine</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Quality</th>
+                <td>{result.favQuality}</td>
+                <td>{result.quality}</td>
+              </tr>
+              <tr>
+                <th scope="row">Cost</th>
+                <td>{money(result.favCost)}</td>
+                <td>{money(result.cost)}</td>
+              </tr>
+              <tr>
+                <th scope="row">Time</th>
+                <td>{Math.round(result.favTime)}s</td>
+                <td>{Math.round(result.time)}s</td>
+              </tr>
+            </tbody>
+          </table>
+          <button type="button" onClick={run} className="lx-btn lx-btn-primary">
+            <Play size={16} /> Run the engine
+          </button>
+          <div className="lx-vs-stage" aria-live="polite">
+            <div aria-hidden="true">
+              {STAGES.map((x, i) => (
+                <i key={x} className={stage >= i ? "is-on" : ""} />
+              ))}
+            </div>
+            {stage < 0 ? "Ready" : STAGES[stage]}
+          </div>
+        </div>
       </div>
       <p className="lx-fine">Illustrative scores for eight types of model. Real runs score live models on your task.</p>
-    </div>
-  );
-}
-
-function Side({ name, quality, cost, time, skept }: { name: string; quality: number; cost: number; time: number; skept?: boolean }) {
-  return (
-    <div className={skept ? "is-skept" : ""}>
-      <h3>{name}</h3>
-      <dl>
-        <div>
-          <dt>Quality</dt>
-          <dd>{quality}</dd>
-        </div>
-        <div>
-          <dt>Cost</dt>
-          <dd>{money(cost)}</dd>
-        </div>
-        <div>
-          <dt>Time</dt>
-          <dd>{Math.round(time)}s</dd>
-        </div>
-      </dl>
     </div>
   );
 }

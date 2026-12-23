@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import LoyaltyCard from "@/components/site/landing/LoyaltyCard";
 import SavingsCalc from "@/components/site/landing/SavingsCalc";
 import Receipt from "@/components/site/landing/Receipt";
@@ -35,12 +35,24 @@ describe("landing: lower sections", () => {
     expect(screen.getByText("-57%")).toBeInTheDocument();
   });
 
-  it("engine re-ranks for the task and compares with the chosen favourite", () => {
+  it("engine re-wires for the task and compares with the chosen favourite", () => {
     render(<EngineDemo />);
     expect(screen.getByRole("button", { name: /^Model B, Developer/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Write" }));
     expect(screen.getByRole("button", { name: /^Model E, .*Writer/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /^Model A,/ }));
-    expect(screen.getByRole("heading", { name: "Model A, on its own" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Model A" })).toBeInTheDocument();
+  });
+
+  it("running the engine walks through to delivered, and a new setting resets it", () => {
+    vi.useFakeTimers();
+    render(<EngineDemo />);
+    fireEvent.click(screen.getByRole("button", { name: "Run the engine" }));
+    expect(screen.getByText("Analyzing")).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(3000));
+    expect(screen.getByText("Delivered")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Research" }));
+    expect(screen.getByText("Ready")).toBeInTheDocument();
+    vi.useRealTimers();
   });
 });
