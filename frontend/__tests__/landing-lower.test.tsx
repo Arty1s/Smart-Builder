@@ -1,8 +1,8 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import LoyaltyCard from "@/components/site/landing/LoyaltyCard";
 import SavingsCalc from "@/components/site/landing/SavingsCalc";
 import Receipt from "@/components/site/landing/Receipt";
-import WhoSees from "@/components/site/landing/WhoSees";
+import EngineDemo from "@/components/site/landing/EngineDemo";
 
 describe("landing: lower sections", () => {
   it("loyalty card names the better fit and can be filled and reset", () => {
@@ -19,11 +19,11 @@ describe("landing: lower sections", () => {
     expect(screen.getByText("€240.00")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("ChatGPT Plus monthly price"), { target: { value: "30" } });
     expect(screen.getByText("€360.00")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Claude Pro" }));
-    fireEvent.click(screen.getByRole("button", { name: "ChatGPT Plus" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Claude Pro" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "ChatGPT Plus" }));
     expect(screen.getByText(/Same money/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Google AI Pro" }));
-    expect(screen.getByText(/Start from/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Google AI Pro" }));
+    expect(screen.getByText(/a month to start/)).toBeInTheDocument();
   });
 
   it("receipts add up and are marked as examples", () => {
@@ -35,12 +35,24 @@ describe("landing: lower sections", () => {
     expect(screen.getByText("-57%")).toBeInTheDocument();
   });
 
-  it("redacts the prompt for everyone but its owner", () => {
-    render(<WhoSees />);
-    expect(screen.getAllByText("Redacted")).toHaveLength(3);
-    fireEvent.click(screen.getByRole("button", { name: "You" }));
-    expect(screen.getAllByText("Redacted")).toHaveLength(1);
-    fireEvent.click(screen.getByRole("button", { name: "Another customer" }));
-    expect(screen.getAllByText("Redacted")).toHaveLength(4);
+  it("engine re-wires for the task and compares with the chosen favourite", () => {
+    render(<EngineDemo />);
+    expect(screen.getByRole("button", { name: /^Model B, Developer/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Write" }));
+    expect(screen.getByRole("button", { name: /^Model E, .*Writer/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Model A,/ }));
+    expect(screen.getByRole("columnheader", { name: "Model A" })).toBeInTheDocument();
+  });
+
+  it("running the engine walks through to delivered, and a new setting resets it", () => {
+    vi.useFakeTimers();
+    render(<EngineDemo />);
+    fireEvent.click(screen.getByRole("button", { name: "Run the engine" }));
+    expect(screen.getByText("Analyzing")).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(3000));
+    expect(screen.getByText("Delivered")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Research" }));
+    expect(screen.getByText("Ready")).toBeInTheDocument();
+    vi.useRealTimers();
   });
 });

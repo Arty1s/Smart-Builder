@@ -1,146 +1,90 @@
 import { GitBranch, Layers, ListChecks, PackageCheck, ScanSearch, ShieldCheck, Users, Zap } from "lucide-react";
 
 /**
- * The six-step pipeline with "live" wires: every wire carries a flowing
- * gradient and a few energy pulses, and the nodes light up in order while
- * the section is on screen. Desktop draws it on one 1200x380 stage; below
- * 1024px it becomes a vertical track.
+ * The six-step pipeline with live wires: the nodes light up in order and dots
+ * travel the wires while the section is on screen (`data-live`, see fx.ts).
+ * Desktop draws it on one 1200 x 390 stage; below 1024px it becomes a track.
  */
-
 const STEPS = [
-  { n: "01", icon: ScanSearch, title: "Analyze", body: "Reads intent, domain and complexity, and what tools the task needs.", cx: 75 },
-  { n: "02", icon: ListChecks, title: "Plan", body: "Breaks the work into steps and works out what depends on what.", cx: 263 },
-  { n: "03", icon: GitBranch, title: "Route", body: "Scores models on quality, cost, speed and fit, and picks the best.", cx: 451 },
-  { n: "05", icon: ShieldCheck, title: "Validate", body: "Checks accuracy and consistency, runs tests where there are any.", cx: 937 },
-  { n: "06", icon: PackageCheck, title: "Deliver", body: "Hands back the result with a receipt of what was used and why.", cx: 1125 },
+  { n: 1, icon: ScanSearch, title: "Analyze", body: "Reads what you want, how hard it is and which tools it needs.", x: 0 },
+  { n: 2, icon: ListChecks, title: "Plan", body: "Splits the work into parts and sees what depends on what.", x: 175 },
+  { n: 3, icon: GitBranch, title: "Route", body: "Scores every model on quality, cost, speed and fit.", x: 350 },
+  { n: 4, icon: Zap, title: "Execute", body: "Runs one model, a team of the same model, or several at once.", x: 530 },
+  { n: 5, icon: ShieldCheck, title: "Validate", body: "Checks the result, and runs tests where there are any.", x: 880 },
+  { n: 6, icon: PackageCheck, title: "Deliver", body: "Hands back the result, with a receipt.", x: 1050 },
 ];
 
-export const MODES = [
-  { icon: Zap, title: "Single model", body: "One model, direct execution.", tag: "Fast and cost-efficient" },
-  { icon: Users, title: "Same-model agents", body: "Specialised agents, one model.", tag: "Better structure and quality" },
-  { icon: Layers, title: "Multi-model agents", body: "Several models, best fit.", tag: "Highest quality and best fit" },
+const LANES = [
+  { icon: Zap, title: "Single model", body: "Fast and low cost", y: 190 },
+  { icon: Users, title: "Same-model agents", body: "More structure", y: 262 },
+  { icon: Layers, title: "Multi-model agents", body: "Best fit for each part", y: 334 },
 ];
 
-const NODE_Y = 262;
-const LANES = [190, 262, 334];
 const W = 1200;
 const H = 390;
+const Y = 262;
+const NODE = 64;
+const LANE_X = 530;
+const LANE_W = 250;
 
 const WIRES = [
-  `M107 ${NODE_Y} H231`,
-  `M295 ${NODE_Y} H419`,
-  ...LANES.map((y) => `M483 ${NODE_Y} C532 ${NODE_Y} 536 ${y} 584 ${y}`),
-  ...LANES.map((y) => `M804 ${y} C852 ${y} 856 ${NODE_Y} 905 ${NODE_Y}`),
-  `M969 ${NODE_Y} H1093`,
+  `M${NODE} ${Y} H175`,
+  `M${175 + NODE} ${Y} H350`,
+  ...LANES.map(({ y }) => `M${350 + NODE} ${Y} C474 ${Y} 470 ${y} ${LANE_X} ${y}`),
+  ...LANES.map(({ y }) => `M${LANE_X + LANE_W} ${y} C836 ${y} 824 ${Y} 880 ${Y}`),
+  `M${880 + NODE} ${Y} H1050`,
 ];
 
 const pct = (v: number, of: number) => `${(v / of) * 100}%`;
 
+function Lanes() {
+  return (
+    <>
+      {LANES.map(({ icon: Icon, title, body, y }) => (
+        <div key={title} className="lx-lane" style={{ ["--y" as string]: pct(y - 29, H) }}>
+          <Icon size={20} strokeWidth={1.8} />
+          <div>
+            {title}
+            <small>{body}</small>
+          </div>
+        </div>
+      ))}
+    </>
+  );
+}
+
 export default function Pipeline() {
   return (
     <div className="lx-pipe" data-live>
-      {/* Desktop stage */}
-      <div className="lx-stage" aria-hidden="false">
-        <svg className="lx-wires" viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
-          <defs>
-            <linearGradient id="lxFlow" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0" stopColor="#2f6bff" stopOpacity="0" />
-              <stop offset="0.5" stopColor="#7cc4ff" />
-              <stop offset="1" stopColor="#2f6bff" stopOpacity="0" />
-            </linearGradient>
-            <radialGradient id="lxPulse">
-              <stop offset="0" stopColor="#ffffff" />
-              <stop offset="0.35" stopColor="#9fd2ff" />
-              <stop offset="1" stopColor="#2f6bff" stopOpacity="0" />
-            </radialGradient>
-          </defs>
-          {WIRES.map((d, i) => (
-            <g key={i}>
-              <path d={d} className="lx-wire-base" />
-              <path d={d} className="lx-wire-glow" />
-              <path d={d} className="lx-wire-flow" style={{ animationDelay: `${-i * 0.37}s` }} />
-              {[0, 1].map((k) => (
-                <circle key={k} r="7" className="lx-pulse">
-                  <animateMotion dur={`${2.4 + (i % 3) * 0.35}s`} begin={`${-(k * 1.2 + i * 0.29)}s`} repeatCount="indefinite" path={d} />
-                </circle>
-              ))}
-            </g>
-          ))}
-        </svg>
-
-        {STEPS.map(({ n, icon: Icon, title, body, cx }, i) => (
-          <div
+      <svg viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
+        {WIRES.map((d, i) => (
+          <g key={d}>
+            <path d={d} />
+            <circle r="4.5">
+              <animateMotion dur="1.8s" begin={`${-(i % 3) * 0.6}s`} repeatCount="indefinite" path={d} />
+            </circle>
+          </g>
+        ))}
+      </svg>
+      <ol>
+        {STEPS.map(({ n, icon: Icon, title, body, x }, i) => (
+          <li
             key={title}
-            className={`lx-step ${title === "Deliver" ? "is-final" : ""}`}
-            style={{ left: pct(cx - 75, W), width: pct(150, W), ["--i" as string]: i < 3 ? i : i + 1 }}
+            className={title === "Execute" ? "is-exec" : ""}
+            style={{ ["--x" as string]: pct(x, W), ["--w" as string]: pct(title === "Execute" ? LANE_W : 150, W), ["--i" as string]: i }}
           >
-            <div className="lx-step-card">
-              <span className="lx-num">{n}</span>
-              <div className="lx-step-title">{title}</div>
+            <div className="lx-node">
+              <Icon size={26} strokeWidth={1.75} />
+            </div>
+            <div className="lx-step">
+              <h3>
+                <span>{n}</span> {title}
+              </h3>
               <p>{body}</p>
             </div>
-            <div className="lx-node" style={{ top: pct(NODE_Y - 32, H) }}>
-              <Icon size={24} strokeWidth={1.75} />
-            </div>
-          </div>
+            {title === "Execute" && <Lanes />}
+          </li>
         ))}
-
-        <div className="lx-exec" style={{ left: pct(564, W), width: pct(260, W), ["--i" as string]: 3 }}>
-          <div className="lx-exec-head">
-            <span className="lx-num">04</span>
-            <div className="lx-step-title">Execute</div>
-            <p>Runs one model, an agent team, or several models in parallel.</p>
-          </div>
-          {MODES.map(({ icon: Icon, title, body }, k) => (
-            <div key={title} className="lx-lane" style={{ top: pct(LANES[k] - 29, H), height: pct(58, H) }}>
-              <Icon size={17} strokeWidth={1.8} />
-              <div>
-                <div className="lx-lane-title">{title}</div>
-                <div className="lx-lane-body">{body}</div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Mobile / tablet track */}
-      <ol className="lx-track">
-        {[...STEPS.slice(0, 3), null, ...STEPS.slice(3)].map((s, i) =>
-          s ? (
-            <li key={s.title} className={`lx-track-item ${s.title === "Deliver" ? "is-final" : ""}`} style={{ ["--i" as string]: i }}>
-              <div className="lx-node lx-node-sm">
-                <s.icon size={20} strokeWidth={1.75} />
-              </div>
-              <div>
-                <span className="lx-num">{s.n}</span>
-                <div className="lx-step-title">{s.title}</div>
-                <p>{s.body}</p>
-              </div>
-            </li>
-          ) : (
-            <li key="exec" className="lx-track-item" style={{ ["--i" as string]: i }}>
-              <div className="lx-node lx-node-sm lx-node-brand">
-                <Zap size={20} strokeWidth={1.75} />
-              </div>
-              <div className="min-w-0 flex-1">
-                <span className="lx-num">04</span>
-                <div className="lx-step-title">Execute</div>
-                <p>Runs one model, an agent team, or several models in parallel.</p>
-                <div className="mt-3 grid gap-2">
-                  {MODES.map(({ icon: Icon, title, body }) => (
-                    <div key={title} className="lx-lane lx-lane-static">
-                      <Icon size={17} strokeWidth={1.8} />
-                      <div>
-                        <div className="lx-lane-title">{title}</div>
-                        <div className="lx-lane-body">{body}</div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </li>
-          ),
-        )}
       </ol>
     </div>
   );
