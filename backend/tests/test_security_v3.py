@@ -186,9 +186,8 @@ def test_adaptive_plan_mutation_thread_safe():
 # 3. Budget guard
 # ---------------------------------------------------------------------------
 
-def test_budget_two_orgs_isolation_and_no_overspend():
-    from app.db import SessionLocal
-    s = SessionLocal()
+def test_budget_two_orgs_isolation_and_no_overspend(threaded_sessions):
+    s = threaded_sessions()
     set_budget(s, scope="org", scope_id="orgA", limit_usd=1.00)
     set_budget(s, scope="org", scope_id="orgB", limit_usd=1.00)
     s.close()
@@ -198,8 +197,7 @@ def test_budget_two_orgs_isolation_and_no_overspend():
     barrier = threading.Barrier(20)
 
     def worker(org, idx):
-        from app.db import SessionLocal
-        session = SessionLocal()
+        session = threaded_sessions()
         try:
             barrier.wait()
             r = reserve(session, org_id=org, user_id=None, amount_usd=0.25, execution_id=2000 + idx)
@@ -216,8 +214,7 @@ def test_budget_two_orgs_isolation_and_no_overspend():
     for t in threads: t.start()
     for t in threads: t.join(timeout=60)
 
-    from app.db import SessionLocal
-    s = SessionLocal()
+    s = threaded_sessions()
     snapA = balance(s, scope="org", scope_id="orgA")
     snapB = balance(s, scope="org", scope_id="orgB")
     s.close()

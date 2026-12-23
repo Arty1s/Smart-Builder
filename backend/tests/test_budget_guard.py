@@ -59,16 +59,16 @@ def test_budget_exceeded_is_typed_with_http_402_and_fields():
     session.close()
 
 
-def test_reserve_atomic_under_10_threads_cannot_overspend(capsys):
+def test_reserve_atomic_under_10_threads_cannot_overspend(threaded_sessions, capsys):
     """4 x $0.25 fit a $1.00 ledger; the other 6 threads must be rejected."""
-    set_budget(SessionLocal(), scope="org", scope_id="atomic-org", limit_usd=1.00)
+    set_budget(threaded_sessions(), scope="org", scope_id="atomic-org", limit_usd=1.00)
 
     succeeded: list[float] = []
     rejected: list[BudgetExceeded] = []
     barrier = threading.Barrier(10)
 
     def worker(index: int) -> None:
-        session = SessionLocal()
+        session = threaded_sessions()
         try:
             barrier.wait()  # maximise contention on the same ledger row
             reservation = reserve(
@@ -91,7 +91,7 @@ def test_reserve_atomic_under_10_threads_cannot_overspend(capsys):
         thread.join(timeout=30)
         assert not thread.is_alive()
 
-    snapshot = balance(SessionLocal(), scope="org", scope_id="atomic-org")
+    snapshot = balance(threaded_sessions(), scope="org", scope_id="atomic-org")
     total = round(sum(succeeded), 6)
     print(
         "ATOMICITY: succeeded=%d rejected=%d reserved=%.6f limit=%.6f remaining=%.6f"

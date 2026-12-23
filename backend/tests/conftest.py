@@ -15,8 +15,9 @@ os.environ.setdefault("OPENCODE_BASE_URL", "https://api.opencode.example")
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import sessionmaker
 
-from app.db import engine, init_db, SessionLocal
+from app.db import _make_engine, engine, init_db, SessionLocal
 from app.models import Base
 from app.main import app
 from app.core.deps import get_db
@@ -44,6 +45,20 @@ def db_session():
         yield session
     finally:
         session.close()
+
+
+@pytest.fixture
+def threaded_sessions(tmp_path):
+    """Session factory for tests that race threads against the database.
+
+    The suite's ``:memory:`` engine hands every thread the same connection, so
+    one thread closing its session rolls back another's open transaction. A
+    file database gives each thread its own connection, as in production.
+    """
+    file_engine = _make_engine(f"sqlite:///{tmp_path / 'threads.db'}")
+    Base.metadata.create_all(bind=file_engine)
+    yield sessionmaker(bind=file_engine, autoflush=False, future=True)
+    file_engine.dispose()
 
 
 @pytest.fixture
