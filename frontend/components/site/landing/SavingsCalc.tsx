@@ -2,13 +2,12 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { ArrowRight, Check, Plus } from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
 
 /**
- * "What do you pay for AI today?" Two bars drawn to the same scale: the
- * visitor's subscriptions, and the Skept plan that covers the same need. The
- * difference is the empty part of the shorter bar. Prices are editable;
- * defaults are typical list prices (about 20 a month).
+ * "What do you pay for AI today?" A plain bill: tick what you pay for, edit
+ * any price, and read the difference against the Skept plan that covers the
+ * same need. Defaults are typical list prices (about 20 a month).
  */
 const SUBS = [
   { id: "chatgpt", name: "ChatGPT Plus", price: 20 },
@@ -36,76 +35,27 @@ export default function SavingsCalc() {
     const count = picked.length;
     const plan = count >= 2 ? PLANS[2] : count === 1 ? PLANS[1] : PLANS[0];
     const monthly = total - plan.price;
-    return { picked, total, count, plan, monthly, scale: Math.max(total, plan.price) };
+    return { total, count, plan, monthly };
   }, [on, price]);
 
   const even = r.count > 0 && Math.abs(r.monthly) < 1;
 
   return (
     <div className="lx-bill">
-      <div className="lx-bill-pick" role="group" aria-label="What do you pay for today?">
-        <span>I pay for</span>
-        {SUBS.map((s) => (
-          <button key={s.id} type="button" aria-pressed={!!on[s.id]} onClick={() => setOn({ ...on, [s.id]: !on[s.id] })}>
-            {on[s.id] ? <Check size={15} strokeWidth={2.6} /> : <Plus size={15} />}
-            {s.name}
-          </button>
-        ))}
-      </div>
-
-      <div className="lx-bars">
-        <div className="lx-barcol">
-          <div className="lx-bar-head">
-            <span>Your bill</span>
-            <b>{eur(r.total)}</b>
-          </div>
-          <div className="lx-bar-row">
-            {r.picked.map((s) => (
-              <label key={s.id} className="lx-seg" style={{ flexGrow: Math.max(s.cost, 0.01) }}>
-                <span>{s.name}</span>
-                <span className="lx-seg-price">
-                  €
-                  <input
-                    aria-label={`${s.name} monthly price`}
-                    inputMode="decimal"
-                    value={price[s.id]}
-                    onChange={(e) => setPrice({ ...price, [s.id]: e.target.value.replace(/[^\d.]/g, "") })}
-                  />
-                </span>
-              </label>
-            ))}
-            {r.scale - r.total > 0.01 && <div className="lx-seg-gap" style={{ flexGrow: r.scale - r.total }} />}
-          </div>
-        </div>
-
-        <div className="lx-barcol">
-          <div className="lx-bar-head">
-            <span>Skept {r.plan.name}</span>
-            <b>{eur(r.plan.price)}</b>
-          </div>
-          <div className="lx-bar-row">
-            <div className="lx-seg lx-seg-skept" style={{ flexGrow: r.plan.price }}>
-              <span>Every model in one place</span>
-              <small>{r.plan.covers}</small>
-            </div>
-            {r.scale - r.plan.price > 0.01 && <div className="lx-seg-gap" style={{ flexGrow: r.scale - r.plan.price }} />}
-          </div>
-        </div>
-      </div>
-
-      <div className="lx-bill-out">
-        <p aria-live="polite">
+      <div className="lx-bill-say">
+        <h2 className="lx-h2">Stop paying for AIs you only half use.</h2>
+        <p className="lx-bill-out" aria-live="polite">
           {r.count === 0 ? (
             <>
-              Start from <b>{eur(PLANS[0].price)}</b> a month.
+              <b>{eur(PLANS[0].price)}</b> a month to start.
             </>
           ) : even ? (
             <>
-              Same money, <b>every model</b>.
+              <b>Same money.</b> Every model.
             </>
           ) : r.monthly > 0 ? (
             <>
-              You keep <b>{eur(r.monthly * 12)}</b> a year.
+              <b>{eur(r.monthly * 12)}</b> back every year.
             </>
           ) : (
             <>
@@ -117,7 +67,45 @@ export default function SavingsCalc() {
           Compare plans <ArrowRight size={16} />
         </Link>
       </div>
-      <p className="lx-eng-note">Defaults are typical list prices. Edit them to match your bill.</p>
+
+      <div>
+        <ul className="lx-bill-list">
+          {SUBS.map((s) => (
+            <li key={s.id} className={on[s.id] ? "is-on" : ""}>
+              <label>
+                <input type="checkbox" checked={!!on[s.id]} onChange={(e) => setOn({ ...on, [s.id]: e.target.checked })} />
+                <span className="lx-box">{on[s.id] && <Check size={14} strokeWidth={3} />}</span>
+                {s.name}
+              </label>
+              <span className="lx-bill-price">
+                €
+                <input
+                  aria-label={`${s.name} monthly price`}
+                  inputMode="decimal"
+                  value={price[s.id]}
+                  disabled={!on[s.id]}
+                  style={{ width: `${Math.max(price[s.id].replace(".", "").length + (price[s.id].includes(".") ? 0.4 : 0), 1) + 0.1}ch` }}
+                  onChange={(e) => setPrice({ ...price, [s.id]: e.target.value.replace(/[^\d.]/g, "") })}
+                />
+              </span>
+            </li>
+          ))}
+        </ul>
+        <dl className="lx-bill-sum">
+          <div>
+            <dt>You pay today</dt>
+            <dd>{eur(r.total)}</dd>
+          </div>
+          <div className="is-skept">
+            <dt>
+              Skept {r.plan.name}
+              <small>{r.plan.covers}</small>
+            </dt>
+            <dd>{eur(r.plan.price)}</dd>
+          </div>
+        </dl>
+        <p className="lx-fine">Per month. Defaults are typical list prices, so edit them to match your bill.</p>
+      </div>
     </div>
   );
 }
