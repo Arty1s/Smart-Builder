@@ -1,12 +1,12 @@
 /**
  * Facts the legal pages share. There is no registered company yet: when there
- * is, set `entity`, `governingLaw` and `email`, and the pages pick them up.
+ * is, set `entity` and `email`, and the pages pick them up.
  */
 export const LEGAL = {
   /** Registered legal entity, e.g. "Skept Ltd". */
   entity: "",
-  /** Country whose law governs the terms, e.g. "Pakistan". */
-  governingLaw: "",
+  /** Country whose law governs the terms, e.g. "Slovakia". */
+  governingLaw: "Slovakia",
   /** Public contact address for privacy and legal requests. */
   email: "",
 };
@@ -17,7 +17,7 @@ export const LEGAL_DOCS = {
     href: "/terms",
     title: "Terms of service",
     summary: "The rules for using Skept, what we're responsible for and what you are.",
-    version: "0.2",
+    version: "0.3",
     updated: "27 December 2026",
   },
   privacy: {
