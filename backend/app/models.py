@@ -1117,3 +1117,81 @@ class ContactMessage(Base, TimestampMixin):
     topic: Mapped[str] = mapped_column(String(32), nullable=False, default="question")
     message: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="new", index=True)
+
+
+class SiteArticle(Base, TimestampMixin):
+    """A page on the website's blog: a post, or a patch note (``kind="update"``).
+
+    Public once ``status`` is published and ``published_at`` has passed.
+    """
+
+    __tablename__ = "site_articles"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False, default="post")
+    slug: Mapped[str] = mapped_column(String(120), nullable=False, unique=True)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    summary: Mapped[str] = mapped_column(String(400), nullable=False, default="")
+    body: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    cover: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Every social media file id the cover and body use; only these are served publicly.
+    media: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="draft")
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+
+
+class ShippedUpdate(Base, TimestampMixin):
+    """A change that went live, synced from GitHub's merged pull requests."""
+
+    __tablename__ = "shipped_updates"
+
+    number: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    details: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    shipped_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # Set once a draft was made from it.
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class Newsletter(Base, TimestampMixin):
+    """Planned like a social post: ``scheduled_at`` reminds the team, a person sends it."""
+
+    __tablename__ = "newsletters"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    subject: Mapped[str] = mapped_column(String(200), nullable=False)
+    preview: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    body: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    # draft | scheduled | sending | stopped | sent
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="draft")
+    scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+
+
+class NewsletterSubscriber(Base, TimestampMixin):
+    """Gets newsletters only while ``subscribed``: after confirming the address."""
+
+    __tablename__ = "newsletter_subscribers"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    email: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
+    # pending | subscribed | unsubscribed
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending", index=True)
+    token: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    asked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    unsubscribed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class NewsletterSend(Base):
+    """One row per recipient, written before the email goes out, so nobody gets it twice."""
+
+    __tablename__ = "newsletter_sends"
+
+    newsletter_id: Mapped[int] = mapped_column(ForeignKey("newsletters.id", ondelete="CASCADE"), primary_key=True)
+    subscriber_id: Mapped[int] = mapped_column(
+        ForeignKey("newsletter_subscribers.id", ondelete="CASCADE"), primary_key=True
+    )
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
