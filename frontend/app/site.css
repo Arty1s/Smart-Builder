@@ -649,7 +649,11 @@
   }
 }
 
-/* 404 and error: cover the app shell, which wraps unknown addresses */
+/* 404 and error: cover the app shell, which wraps unknown addresses. The shell's
+   fade-in leaves a transform behind, and that would trap the fixed cover. */
+.animate-fade-up:has(> .sx-full) {
+  animation: none;
+}
 .lx.sx-full {
   position: fixed;
   inset: 0;
