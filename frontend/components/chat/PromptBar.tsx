@@ -235,7 +235,7 @@ export default function PromptBar({
           </div>
         </div>
       </div>
-      <p className="hidden px-1 text-center text-[11.5px] text-[var(--muted)] sm:block">
+      <p className="relative hidden px-1 text-center text-[11.5px] text-[var(--text-secondary)] sm:block">
         <span className="kbd">Enter</span> to send · <span className="kbd">Shift</span> + <span className="kbd">Enter</span> for a new line · <span className="kbd">/</span> to focus
       </p>
     </div>

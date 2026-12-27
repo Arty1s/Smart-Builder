@@ -3,7 +3,7 @@
    on authed routes only), so the public site is never affected.
 
    Two ideas carry the look:
-   1. One aurora behind the whole window (same hues as the landing page);
+   1. One night sea behind the whole window, a seamless video loop;
       the sidebar and cards are tinted glass on top of it.
    2. "Tones": a tile picks a hue with .tone-*, and the shared recipes
       (.tile, .chip-icon, .cover, .meter) read it from --t1 / --t2.
@@ -31,51 +31,42 @@
 .tone-green { --t1: 5 150 105; --t2: 52 211 153; }
 .tone-slate { --t1: 71 88 140; --t2: 148 170 220; }
 
-/* ------------------------------ Aurora ------------------------------ */
-/* Plain radial gradients moved with transforms only: no blur filters. */
-.app-aurora {
+/* ------------------------------ Sea ------------------------------ */
+/* Looping night water, see components/layout/SeaBackdrop.tsx. */
+.app-sea {
   position: absolute;
   inset: 0;
   z-index: -1;
   overflow: hidden;
   pointer-events: none;
-  background: linear-gradient(180deg, #080d1b, var(--bg) 60%);
+  background: #060a14;
 }
-.app-aurora i {
+.app-sea video,
+.app-sea canvas {
   position: absolute;
-  display: block;
-  border-radius: 50%;
-  will-change: transform;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
-.app-aurora i:nth-child(1) {
-  width: 78vmax;
-  height: 58vmax;
-  left: -26vmax;
-  top: -32vmax;
-  background: radial-gradient(closest-side, rgba(47, 107, 255, 0.4), transparent);
-  animation: app-drift-a 34s ease-in-out infinite alternate;
+/* The shade keeps text readable; `calm` pages get much more of it. */
+.app-sea::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(5, 8, 17, 0.42), rgba(5, 8, 17, 0.3) 45%, rgba(5, 8, 17, 0.62));
 }
-.app-aurora i:nth-child(2) {
-  width: 62vmax;
-  height: 48vmax;
-  right: -20vmax;
-  top: -20vmax;
-  background: radial-gradient(closest-side, rgba(124, 92, 255, 0.27), transparent);
-  animation: app-drift-b 42s ease-in-out infinite alternate;
+.app-sea::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: rgba(6, 10, 21, 0.74);
+  opacity: 0;
+  transition: opacity 600ms ease;
 }
-.app-aurora i:nth-child(3) {
-  width: 70vmax;
-  height: 44vmax;
-  left: 24vmax;
-  bottom: -32vmax;
-  background: radial-gradient(closest-side, rgba(34, 211, 238, 0.17), rgba(217, 70, 239, 0.07) 55%, transparent);
-  animation: app-drift-a 50s ease-in-out infinite alternate-reverse;
-}
-@keyframes app-drift-a {
-  to { transform: translate3d(9vmax, 5vmax, 0) scale(1.1); }
-}
-@keyframes app-drift-b {
-  to { transform: translate3d(-8vmax, 7vmax, 0) scale(1.14); }
+.app-sea.is-calm::before {
+  opacity: 1;
 }
 
 /* ------------------------------ Surfaces ------------------------------ */
@@ -92,7 +83,7 @@
 }
 .app .app-sidebar {
   border-right: 1px solid var(--hairline);
-  background: linear-gradient(180deg, rgba(13, 19, 37, 0.72), rgba(8, 12, 24, 0.86));
+  background: linear-gradient(180deg, rgba(9, 14, 28, 0.8), rgba(6, 9, 19, 0.9));
 }
 /* The drawer sits over page content on phones, so it has to be opaque. */
 .app .app-drawer .app-sidebar {
@@ -103,13 +94,25 @@
 .app .tile {
   position: relative;
   overflow: hidden;
-  border: 1px solid transparent;
+  border: 0;
   border-radius: 18px;
   background:
-    radial-gradient(130% 120% at 0% 0%, rgb(var(--t1) / 0.3), rgb(var(--t2) / 0.07) 48%, transparent 72%) padding-box,
-    linear-gradient(180deg, #131b31, #0c1120) padding-box,
-    linear-gradient(150deg, rgb(var(--t2) / 0.55), var(--hairline) 45%) border-box,
-    var(--bg) border-box;
+    radial-gradient(130% 120% at 0% 0%, rgb(var(--t1) / 0.34), rgb(var(--t2) / 0.08) 48%, transparent 72%),
+    linear-gradient(180deg, rgba(16, 23, 43, 0.86), rgba(9, 13, 26, 0.86));
+}
+/* Gradient hairline on a see-through panel: masked so only the edge paints. */
+.app .tile::before,
+.app .composer::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(150deg, rgb(var(--t2) / 0.6), var(--hairline-strong) 45%, var(--hairline));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
 }
 .app .tile-press:hover {
   transform: translateY(-2px);
@@ -229,22 +232,26 @@
 
 /* ------------------------------ Composer ------------------------------ */
 .app .composer {
-  border: 1.5px solid transparent;
+  position: relative;
+  border: 0;
   border-radius: 22px;
-  background:
-    linear-gradient(180deg, #121a31, #0c1223) padding-box,
-    linear-gradient(110deg, rgba(56, 189, 248, 0.6), rgba(61, 108, 255, 0.45) 35%, rgba(124, 92, 255, 0.5) 70%, rgba(217, 70, 239, 0.5)) border-box;
-  box-shadow: 0 30px 70px -34px rgba(61, 108, 255, 0.75);
+  background: rgba(10, 15, 30, 0.66);
+  -webkit-backdrop-filter: blur(22px) saturate(1.3);
+  backdrop-filter: blur(22px) saturate(1.3);
+  box-shadow: 0 30px 70px -30px rgba(0, 0, 0, 0.9);
 }
-.app .composer:focus-within {
-  background:
-    linear-gradient(180deg, #121a31, #0c1223) padding-box,
-    linear-gradient(110deg, #38bdf8, #3d6cff 35%, #7c5cff 70%, #d946ef) border-box;
-  box-shadow: 0 30px 80px -30px rgba(61, 108, 255, 1);
+.app .composer::before {
+  padding: 1.5px;
+  background: linear-gradient(110deg, #38bdf8, #3d6cff 35%, #7c5cff 70%, #d946ef);
+  opacity: 0.55;
+  transition: opacity 200ms ease;
+}
+.app .composer:focus-within::before {
+  opacity: 1;
 }
 
 .app .text-aurora {
-  background: linear-gradient(95deg, #7cc4ff, #5b86ff 45%, #a78bfa 75%, #e879f9);
+  background: linear-gradient(95deg, #a5dcff, #86aaff 45%, #b9a2ff 75%, #f0a0ff);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
