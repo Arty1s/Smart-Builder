@@ -131,6 +131,7 @@ for _mod, _name in (
     ("app.api.feedback", "feedback_router"),
     ("app.api.integrations", "integrations_router"),
     ("app.api.public", "public_router"),
+    ("app.api.social", "social_router"),
     ("app.api.contact", "contact_router"),
 ):
     try:

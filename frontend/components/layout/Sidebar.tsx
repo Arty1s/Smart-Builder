@@ -29,6 +29,7 @@ import {
   Settings,
   ShieldCheck,
   LineChart,
+  Megaphone,
   Trash2,
 } from "lucide-react";
 
@@ -306,6 +307,7 @@ export default function Sidebar() {
         {navItem("/models", "Explore models", Layers)}
         {navItem("/dashboard", "Usage", BarChart3)}
         {user.is_admin ? navItem("/admin/analytics", "Analytics", LineChart) : null}
+        {user.is_admin ? navItem("/admin/social", "Social hub", Megaphone) : null}
         {user.is_admin ? navItem("/admin", "Admin", ShieldCheck, { active: pathname === "/admin" }) : null}
       </nav>
 

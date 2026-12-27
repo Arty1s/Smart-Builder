@@ -38,6 +38,11 @@ UPLOAD_MAX_REQUEST_BYTES = _env_int("UPLOAD_MAX_REQUEST_BYTES", DEFAULT_UPLOAD_M
 _THUMBNAIL_PATH = re.compile(r"^/projects/[^/]+/thumbnail/?$")
 
 
+# Social hub media streams to disk and enforces its own, larger cap, so it must
+# not be buffered here (videos would sit in memory).
+STREAMED_PATHS = frozenset({"/admin/social/media"})
+
+
 def is_upload_path(path: str) -> bool:
     """Paths allowed the larger multipart budget."""
     normalized = path.rstrip("/") or "/"
@@ -89,6 +94,9 @@ class BodyLimitMiddleware:
             return
 
         path = scope.get("path", "")
+        if path in STREAMED_PATHS:
+            await self.app(scope, receive, send)
+            return
         limit = (
             self.upload_max_bytes if is_upload_path(path) else self.max_bytes
         )

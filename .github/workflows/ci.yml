@@ -96,5 +96,14 @@ jobs:
           git checkout -q FETCH_HEAD
       - name: Build backend image
         run: docker build -t ai-orchestrator-backend ./backend
+      - name: Build social hub browser image
+        run: docker build -t ai-orchestrator-social -f backend/Dockerfile.social ./backend
+      # Runs the publishing browser as it runs in production: same image, not root,
+      # no extra privileges, stand-in pages instead of the real sites.
+      - name: Social hub browser tests
+        run: |
+          docker run --rm --init --shm-size 512m --cap-drop ALL --security-opt no-new-privileges \
+            ai-orchestrator-social sh -c \
+            "Xvfb :99 -screen 0 1360x900x24 -nolisten tcp & python -m pytest -q -p no:cacheprovider tests/test_social_browser.py"
       - name: Build frontend image
         run: docker build -t ai-orchestrator-frontend ./frontend
