@@ -121,6 +121,11 @@ class Settings(BaseSettings):
     PLATFORM_ADMIN_EMAILS: str = ""
     # EUR -> USD rate used to compare subscription revenue (EUR) with costs (USD).
     ANALYTICS_EUR_USD_RATE: float = 1.08
+    # Background check of OpenCode limits, balance and key (internal alerts).
+    OPENCODE_MONITOR_ENABLED: bool = True
+    OPENCODE_MONITOR_INTERVAL_S: int = 300
+    # Share of a limit (0-1) at which a warning is raised.
+    OPENCODE_ALERT_THRESHOLD: float = 0.8
 
     WORKER_RECOVERY: bool = True
 
