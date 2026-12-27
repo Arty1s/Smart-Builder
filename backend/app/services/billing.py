@@ -990,15 +990,18 @@ def get_usage_summary(db: Any, org: Any) -> dict:
     org_id = _org_id(org_obj if org_obj is not None else org)
     m = _models()
     UsageRecord = getattr(m, "UsageRecord", None)
+    now = datetime.now(timezone.utc)
+    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     records = []
     if UsageRecord is not None:
         try:
-            records = db.query(UsageRecord).filter(UsageRecord.organization_id == org_id).all()
+            records = (
+                db.query(UsageRecord)
+                .filter(UsageRecord.organization_id == org_id, UsageRecord.created_at >= month_start)
+                .all()
+            )
         except Exception:
-            try:
-                records = db.query(UsageRecord).filter(UsageRecord.organization_id == org_id).all()
-            except Exception:
-                records = []
+            records = []
 
     total_input = 0
     total_output = 0
@@ -1025,9 +1028,6 @@ def get_usage_summary(db: Any, org: Any) -> dict:
         eid = getattr(r, "execution_id", None)
         if eid is not None:
             exec_ids.add(eid)
-
-    now = datetime.now(timezone.utc)
-    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
 
     return {
         "organization_id": org_id,

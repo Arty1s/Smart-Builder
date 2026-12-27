@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { api } from "@/lib/api";
 import { getMonthlyReport } from "@/lib/costApi";
+import { getMyUsage, type MyUsage } from "@/lib/myUsage";
+import UsageExtras from "@/components/usage/UsageExtras";
 import Link from "next/link";
 import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
@@ -15,11 +17,6 @@ import Spinner from "@/components/ui/Spinner";
 import { getModels } from "@/lib/modelCache";
 import type { Entitlement, Execution, Model } from "@/lib/types";
 import { Activity, ArrowUpRight, BarChart3, CheckCircle2, Gauge, RefreshCw, Wallet } from "lucide-react";
-
-type OrgUsage = {
-  spend?: { total_cost_usd?: number; input_tokens?: number; output_tokens?: number; cached_tokens?: number; record_count?: number };
-  usage_by_model?: Array<{ model_id: number; input_tokens?: number; output_tokens?: number; cost_usd?: number; records?: number }>;
-};
 
 const HISTORY_PREVIEW = 8;
 
@@ -58,7 +55,7 @@ export default function DashboardPage() {
   const [entitlement, setEntitlement] = useState<Entitlement | null>(null);
   const [limits, setLimits] = useState<Record<string, unknown> | null>(null);
   const [executions, setExecutions] = useState<Execution[]>([]);
-  const [orgUsage, setOrgUsage] = useState<OrgUsage | null>(null);
+  const [orgUsage, setOrgUsage] = useState<MyUsage | null>(null);
   const [loadingData, setLoadingData] = useState(false);
   const [models, setModels] = useState<Model[]>([]);
 
@@ -85,9 +82,7 @@ export default function DashboardPage() {
     } catch { setLimits(null); }
     try { setExecutions(await api.get<Execution[]>("/executions")); } catch { setExecutions([]); }
     try { setMonthly(await getMonthlyReport(m)); } catch (e) { setMonthly(null); setMonthlyError(e instanceof Error ? e.message : "No monthly data"); }
-    if (user.organization_id) {
-      try { setOrgUsage(await api.get<OrgUsage>(`/admin/orgs/${user.organization_id}/usage`)); } catch { setOrgUsage(null); }
-    }
+    try { setOrgUsage(await getMyUsage(m)); } catch { setOrgUsage(null); }
     // reset deferred stats; no per-execution fan-out on load
     setLatencyAvg(null);
     setVerificationCount(0);
@@ -143,7 +138,7 @@ export default function DashboardPage() {
 
   const spend = orgUsage?.spend;
   const byModel = orgUsage?.usage_by_model || [];
-  const budget = (limits?.budget as number) ?? null;
+  const budget = orgUsage?.limit.cap_usd ?? (limits?.budget as number) ?? null;
   const totalCost = spend?.total_cost_usd ?? monthly?.total_cost_usd ?? 0;
   const budgetRemaining = budget !== null ? budget - (totalCost || 0) : null;
 
@@ -163,7 +158,7 @@ export default function DashboardPage() {
 
   // Daily spend for the selected month, every day present so gaps read as zero.
   const spendSeries = monthDays(month).map((day) => ({ day, value: 0 }));
-  const byDay = new Map(groupSpendByDay(executions).map((d) => [d.day, d.value]));
+  const byDay = new Map(orgUsage ? orgUsage.daily.map((d) => [d.day, d.cost_usd]) : groupSpendByDay(executions).map((d) => [d.day, d.value]));
   for (const d of spendSeries) d.value = byDay.get(d.day) || 0;
   const spendMax = Math.max(...spendSeries.map((s) => s.value), 0);
 
@@ -182,7 +177,7 @@ export default function DashboardPage() {
   const hasSavings = savings != null && (typeof savings !== "object" || Object.keys(savings as any).length > 0) && (!Array.isArray(savings) || savings.length > 0);
 
   const simulatedMonthly = Boolean(monthly?.is_demo);
-  const tasksCompleted = monthly?.tasks_completed ?? countCompleted(executions);
+  const tasksCompleted = orgUsage?.runs.completed ?? monthly?.tasks_completed ?? countCompleted(executions);
   const budgetPct = budget && budget > 0 ? Math.min(100, Math.max(0, ((totalCost || 0) / budget) * 100)) : null;
 
   return (
@@ -221,6 +216,8 @@ export default function DashboardPage() {
         </div>
       )}
 
+      <UsageExtras usage={orgUsage} />
+
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
         <section className="tile tone-blue flex flex-col p-5 sm:p-6 xl:col-span-2" aria-label="Spend">
           <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
@@ -244,7 +241,7 @@ export default function DashboardPage() {
         </section>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 xl:grid-cols-1">
-          <StatTile tone="cyan" icon={<CheckCircle2 size={18} />} label="Tasks completed" value={String(tasksCompleted)} hint={`${executions.length} total runs`} />
+          <StatTile tone="cyan" icon={<CheckCircle2 size={18} />} label="Tasks completed" value={String(tasksCompleted)} hint={`${orgUsage?.runs.total ?? executions.length} total runs`} />
           <StatTile
             tone="violet"
             icon={<Activity size={18} />}
