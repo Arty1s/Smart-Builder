@@ -69,7 +69,7 @@ function Monitoring() {
         error ? null : <div className="flex justify-center py-20"><Spinner /></div>
       ) : (
         <>
-          <Section title="Open alerts" subtitle="Alerts close by themselves once the cause is gone">
+          <Section title="Open alerts" subtitle="Alerts close by themselves once the cause is gone. Admins see new ones on every page.">
             {alerts.open.length === 0 ? (
               <p className="flex items-center gap-2 text-[13.5px] text-[var(--text-secondary)]">
                 <CheckCircle2 size={16} className="text-emerald-500" /> Nothing needs attention.
@@ -89,7 +89,7 @@ function Monitoring() {
                 {alerts.past.map((a) => (
                   <li key={a.id} className="flex flex-wrap justify-between gap-x-4 py-2">
                     <span>{a.title}</span>
-                    <span className="text-[var(--muted)]">Closed {relTime(a.resolved_at)}</span>
+                    <span className="text-[var(--muted)]">Closed {relTime(a.resolved_at).toLowerCase()}</span>
                   </li>
                 ))}
               </ul>
@@ -113,11 +113,12 @@ function AlertRow({ alert: a, busy, onAction }: { alert: PlatformAlert; busy: bo
           {a.acknowledged_at ? <Badge variant="muted">Seen</Badge> : null}
         </div>
         <p className="mt-1 text-[13px] text-[var(--text-secondary)]">{a.detail}</p>
-        <p className="mt-1.5 text-[12px] text-[var(--muted)]">Opened {relTime(a.opened_at)}, last seen {relTime(a.last_seen_at)}</p>
+        <p className="mt-1.5 text-[12px] text-[var(--muted)]">Opened {relTime(a.opened_at).toLowerCase()}, last seen {relTime(a.last_seen_at).toLowerCase()}</p>
       </div>
       <div className="flex gap-2">
         {!a.acknowledged_at ? <Button size="sm" variant="secondary" disabled={busy} onClick={() => onAction("acknowledge")}>Mark as seen</Button> : null}
-        <Button size="sm" variant="ghost" disabled={busy} onClick={() => onAction("resolve")}>Close</Button>
+        {/* Alerts from the regular check would reopen, so only those from refused calls can be closed by hand. */}
+        {a.key.startsWith("opencode-call:") ? <Button size="sm" variant="ghost" disabled={busy} onClick={() => onAction("resolve")}>Fixed</Button> : null}
       </div>
     </li>
   );
