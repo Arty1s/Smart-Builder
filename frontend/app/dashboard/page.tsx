@@ -6,7 +6,7 @@ import { useAuth } from "@/lib/auth";
 import { api } from "@/lib/api";
 import { getMonthlyReport } from "@/lib/costApi";
 import { getMyUsage, type MyUsage } from "@/lib/myUsage";
-import UsageExtras from "@/components/usage/UsageExtras";
+import UsageExtras, { ReportProblem } from "@/components/usage/UsageExtras";
 import Link from "next/link";
 import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
@@ -187,6 +187,8 @@ export default function DashboardPage() {
         description="What ran, which models did the work, and what it cost."
         icon={<BarChart3 size={20} />}
         actions={
+          <>
+          <ReportProblem />
           <form
             className="flex items-center gap-2"
             onSubmit={(e) => {
@@ -207,6 +209,7 @@ export default function DashboardPage() {
               <span className="hidden sm:inline">{loadingData ? "Loading" : "Refresh"}</span>
             </Button>
           </form>
+          </>
         }
       />
 

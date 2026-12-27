@@ -9,29 +9,29 @@ import { reportProblem, type MyUsage } from "@/lib/myUsage";
 
 const money = (v: number) => v.toLocaleString(undefined, { style: "currency", currency: "USD" });
 
-/** Spending-limit notice, practice-run note and the "Report a problem" form. */
+/** Spending-limit notice and practice-run note. Renders nothing when there is nothing to say. */
 export default function UsageExtras({ usage }: { usage: MyUsage | null }) {
   const limit = usage?.limit;
   const over = limit?.state === "reached";
+  const nearLimit = !!limit?.cap_usd && (limit.state === "near" || over);
+  if (!usage || (!nearLimit && usage.simulated_records <= 0)) return null;
   return (
     <div className="space-y-3">
-      {usage && limit?.cap_usd && (limit.state === "near" || over) ? (
+      {nearLimit && limit?.cap_usd ? (
         <div role="status" className={`rounded-xl border px-4 py-3 text-[13.5px] ${over ? "border-red-500/40 bg-red-500/5" : "border-amber-500/40 bg-amber-500/5"}`}>
           <strong className="font-semibold">{over ? "You have reached your spending limit." : `You have used ${Math.round((limit.used_pct || 0) * 100)}% of your spending limit.`}</strong>{" "}
           <span className="text-[var(--text-secondary)]">{money(usage.spend.total_cost_usd)} of {money(limit.cap_usd)} this month.</span>
         </div>
       ) : null}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-[13px] text-[var(--muted)]">
-          {usage && usage.simulated_records > 0 ? "Some runs used a test model. They cost nothing and are not counted in spend or tokens." : ""}
-        </p>
-        <ReportProblem />
-      </div>
+      {usage.simulated_records > 0 ? (
+        <p className="text-[13px] text-[var(--text-secondary)]">Some runs used a test model. They cost nothing and are not counted in spend or tokens.</p>
+      ) : null}
     </div>
   );
 }
 
-function ReportProblem() {
+/** Button and form, shown in the page header. */
+export function ReportProblem() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState("");
@@ -58,7 +58,7 @@ function ReportProblem() {
 
   return (
     <>
-      <Button size="sm" variant="secondary" onClick={() => { setSent(false); setError(null); setOpen(true); }}>Report a problem</Button>
+      <Button variant="secondary" onClick={() => { setSent(false); setError(null); setOpen(true); }}>Report a problem</Button>
       <Dialog
         open={open}
         onClose={close}
@@ -84,7 +84,7 @@ function ReportProblem() {
               maxLength={4000}
               value={message}
               onChange={(e) => setMessage(e.target.value)}
-              className="w-full rounded-[10px] border border-[var(--border)] bg-[var(--panel)] px-3 py-2 text-[14px] focus:border-[var(--accent)] focus:outline-none focus:ring-4 focus:ring-[var(--accent-subtle)]"
+              className="w-full rounded-xl border border-[var(--border)] bg-[var(--panel)] px-3 py-2 text-[14px] focus:border-[var(--accent)] focus:outline-none focus:ring-4 focus:ring-[var(--accent-subtle)]"
             />
           </>
         )}
