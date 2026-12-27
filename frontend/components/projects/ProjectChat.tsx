@@ -1,14 +1,13 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
+import { addText, chatText, loadChat, stageForEvent } from "@/lib/chatRun";
 import { streamSSE } from "@/lib/sse";
 import MessageList from "@/components/chat/MessageList";
 import PromptBar from "@/components/chat/PromptBar";
 import type { ChatMessage } from "@/components/chat/MessageList";
-import type { Conversation, Execution, Message } from "@/lib/types";
-import Button from "@/components/ui/Button";
+import type { Conversation, Execution } from "@/lib/types";
 import Spinner from "@/components/ui/Spinner";
 
 export default function ProjectChat({
@@ -20,139 +19,111 @@ export default function ProjectChat({
   conversationId: number | null;
   onConversationCreated?: (id: number) => void;
 }) {
-  const router = useRouter();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [prompt, setPrompt] = useState("");
-  const [running, setRunning] = useState(false);
+  const [stage, setStage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [convId, setConvId] = useState<number | null>(conversationId);
   const [loadingMsgs, setLoadingMsgs] = useState(false);
+  /** The chat on screen. Set before the parent hears of a new one, so it isn't reloaded mid-run. */
+  const openRef = useRef<number | null>(null);
+  const watchRef = useRef<AbortController | null>(null);
+  const running = stage !== null;
+
+  const watch = async (executionId: number) => {
+    const controller = new AbortController();
+    watchRef.current = controller;
+    setStage("Working");
+    try {
+      for await (const msg of streamSSE(`/executions/${executionId}/events`, controller.signal)) {
+        if (controller.signal.aborted || msg.event === "done") break;
+        const next = stageForEvent(msg.event);
+        if (next && next !== "Collaborating") setStage(next);
+        const text = chatText(msg);
+        if (text === null) continue;
+        setMessages((prev) => addText(prev, `${executionId}-${msg.data?.sequence ?? prev.length}`, text));
+      }
+    } catch {
+      if (!controller.signal.aborted) {
+        setError("Connection lost. The answer will be here when you reopen this chat.");
+      }
+    }
+    if (watchRef.current === controller) {
+      watchRef.current = null;
+      setStage(null);
+    }
+  };
 
   useEffect(() => {
-    setConvId(conversationId);
+    if (conversationId !== null && conversationId === openRef.current) return;
+    openRef.current = conversationId;
+    watchRef.current?.abort();
+    watchRef.current = null;
+    setStage(null);
+    setError(null);
+    setMessages([]);
+    if (conversationId === null) return;
+    const isCurrent = () => openRef.current === conversationId;
+    setLoadingMsgs(true);
+    loadChat(conversationId)
+      .then(({ messages: saved, openRun }) => {
+        if (!isCurrent()) return;
+        setMessages(saved);
+        if (openRun !== null) void watch(openRun);
+      })
+      .catch((e) => {
+        if (isCurrent()) setError(e instanceof Error ? e.message : "Failed to load messages");
+      })
+      .finally(() => {
+        if (isCurrent()) setLoadingMsgs(false);
+      });
   }, [conversationId]);
 
-  useEffect(() => {
-    if (!convId) {
-      setMessages([]);
-      return;
-    }
-    let cancelled = false;
-    (async () => {
-      setLoadingMsgs(true);
-      try {
-        const msgs = await api.get<Message[]>(`/conversations/${convId}/messages`);
-        if (cancelled) return;
-        setMessages(
-          (msgs || []).map((m) => ({
-            id: String(m.id),
-            role: (m.role as ChatMessage["role"]) || "assistant",
-            content: m.content || "",
-          }))
-        );
-      } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load messages");
-      } finally {
-        if (!cancelled) setLoadingMsgs(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [convId]);
+  useEffect(
+    () => () => {
+      watchRef.current?.abort();
+      openRef.current = null;
+    },
+    [],
+  );
 
   const send = async () => {
-    if (!prompt.trim() || running) return;
     const text = prompt.trim();
+    if (!text || running) return;
     setPrompt("");
-    setMessages((prev) => [...prev, { id: String(Date.now()), role: "user", content: text }]);
     setError(null);
-
-    let cid = convId;
-    if (!cid) {
-      try {
+    setStage("Understanding");
+    setMessages((prev) => [...prev, { id: String(Date.now()), role: "user", content: text }]);
+    let cid = openRef.current;
+    try {
+      if (cid === null) {
         const conv = await api.post<Conversation>("/conversations", {
           title: text.slice(0, 40),
           project_id: projectId,
         });
         cid = conv.id;
-        setConvId(conv.id);
-        onConversationCreated?.(conv.id);
-      } catch (e) {
-        setError(e instanceof Error ? e.message : "Failed to create conversation");
-        return;
+        openRef.current = cid;
+        onConversationCreated?.(cid);
       }
-    }
-
-    setRunning(true);
-    try {
       const exec = await api.post<Execution>("/executions", {
         prompt: text,
         mode: "SINGLE",
         profile: "BALANCED",
+        project_id: projectId,
         conversation_id: cid,
-        metadata: { project_id: projectId },
       });
-      // consume SSE stream and show progress/result
-      const controller = new AbortController();
-      try {
-        for await (const msg of streamSSE(`/executions/${exec.id}/events`, controller.signal)) {
-          if (msg.event === "connected") continue;
-          if (msg.event === "done") break;
-          const payload = msg.data?.payload ?? msg.data;
-          let content = "Working…";
-          const t = String(msg.event || "").toUpperCase();
-          if (t.includes("ANALYZ")) content = "Understanding your request…";
-          else if (t.includes("ROUTE")) content = "Choosing the best model…";
-          else if (t.includes("PLAN")) content = "Planning the work…";
-          else if (t.includes("VALID") || t.includes("VERIF")) content = "Verifying the result…";
-          else if (t.includes("FAIL") || t.includes("ERROR")) content = "Something went wrong.";
-          else if (payload && typeof payload === "object") {
-            if (typeof payload.output === "string") content = payload.output;
-            else if (typeof payload.content === "string") content = payload.content;
-            else if (typeof payload.result === "string") content = payload.result;
-          }
-          setMessages((prev) => [
-            ...prev,
-            { id: `${exec.id}-${Date.now()}-${Math.random()}`, role: "assistant", content },
-          ]);
-        }
-      } catch (e) {
-        // ignore stream errors; still show link
-      }
-      // fetch final execution + artifacts
-      let finalStatus = "";
-      try {
-        const finalEx = await api.get<Execution>(`/executions/${exec.id}`);
-        finalStatus = finalEx?.status ? ` (${finalEx.status})` : "";
-        if (finalEx?.error) {
-          setMessages((prev) => [...prev, { id: `${exec.id}-err`, role: "assistant", content: `Error: ${finalEx.error}` }]);
-        }
-      } catch {}
-      setMessages((prev) => [
-        ...prev,
-        { id: `${exec.id}-link`, role: "assistant", content: `Execution #${exec.id}${finalStatus}. View details: /executions/${exec.id}` },
-      ]);
-      try {
-        const arts = await api.get<any[]>(`/artifacts/executions/${exec.id}`);
-        if (Array.isArray(arts) && arts.length) {
-          setMessages((prev) => [
-            ...prev,
-            { id: `${exec.id}-arts`, role: "assistant", content: `Artifacts: ${arts.map((a: any) => a.name || a.id).join(", ")}` },
-          ]);
-        }
-      } catch {}
+      if (openRef.current === cid) await watch(exec.id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to start execution");
-    } finally {
-      setRunning(false);
+      if (openRef.current !== cid) return;
+      setStage(null);
+      setError(e instanceof Error ? e.message : "Failed to start the task");
+      setPrompt((prev) => prev || text);
     }
   };
 
   return (
     <div className="flex flex-col h-full min-h-0">
       {error && (
-        <div className="text-sm text-red-400 bg-red-950/40 border border-red-900 rounded px-3 py-2 m-2">
+        <div role="alert" className="text-sm text-red-400 bg-red-950/40 border border-red-900 rounded px-3 py-2 m-2">
           {error}
         </div>
       )}
@@ -161,7 +132,7 @@ export default function ProjectChat({
           <Spinner />
         </div>
       ) : (
-        <MessageList messages={messages} />
+        <MessageList messages={messages} pending={stage} />
       )}
       <div className="border-t border-[var(--border)] p-3">
         <PromptBar

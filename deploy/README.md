@@ -107,3 +107,9 @@ platform APIs. The `social` container (Chromium, `backend/Dockerfile.social`) ru
 - When a platform changes its post form, fix the steps in `backend/app/social/recipes.py`. The
   dashboard shows a screenshot of where it stopped.
 - `EMAIL_SMTP_*`, if set, is used to email the author when a post fails or needs a person.
+
+## Email
+
+Nothing is emailed until `EMAIL_SMTP_HOST` is set in `deploy/.env` (see `EMAIL_SMTP_*` in
+`backend/.env.example`). Until then a password reset request lands in `/admin/messages`, where an
+admin creates a one-time link and emails it by hand. Once SMTP is set, the link is emailed at once.

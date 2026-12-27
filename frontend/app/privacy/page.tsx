@@ -52,7 +52,7 @@ Skept picks AI models automatically. It doesn't make automated decisions about y
 
 ## Who receives it
 
-**AI providers.** To run a task, Skept sends your prompt to the provider or gateway that offers the chosen model. It handles the prompt under its own terms and privacy policy. The run's page shows which model was used.
+**AI providers.** To run a task, Skept sends your prompt to the provider or gateway that offers the chosen model. Recent messages from the same chat go with it, and in a project so do its instructions, description, and text files or memory documents. The provider handles all of this under its own terms and privacy policy. The run's page shows which model was used.
 
 **The home page trial.** Trial prompts go to a free model through OpenCode. The model's provider may use them to improve its models, so don't put anything private in a trial.
 

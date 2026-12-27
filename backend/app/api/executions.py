@@ -43,6 +43,13 @@ from app.schemas.execution import (
     ExecutionEventRead,
     ExecutionRead,
 )
+from app.services.run_context import (
+    NOTE_ROLE,
+    STOPPED_NOTE,
+    build_run_context,
+    has_history,
+    record_message,
+)
 
 try:
     from app.core.config import settings  # noqa: E402
@@ -50,6 +57,8 @@ except Exception:  # pragma: no cover - config import is always available
     settings = None  # type: ignore
 
 router = APIRouter(prefix="/executions", tags=["executions"])
+
+CLARIFY_TEXT = "That's a bit short for me to act on. What would you like, and what should I work from?"
 
 TERMINAL = {ExecutionStatus.COMPLETED, ExecutionStatus.FAILED, ExecutionStatus.CANCELLED}
 
@@ -878,6 +887,16 @@ def _enqueue_execution(
             classifier, _classifier_reason = get_analysis_classifier(db)
         except Exception:
             classifier = None
+    # Chat history and project material travel with the prompt, so the model has
+    # to be big enough for them and the estimate has to count them.
+    try:
+        extra_tokens = build_run_context(db, execution).tokens
+    except Exception as exc:
+        logger.warning("run context could not be sized for execution %s: %s", execution_id, exc)
+        extra_tokens = 0
+    if extra_tokens:
+        analysis["context_tokens_estimate"] = int(analysis.get("context_tokens_estimate") or 0) + extra_tokens
+        classification_profile = _task_profile(analysis)
     context = dict(analysis)
     # Tenant must be part of the classifier context so the analysis cache can
     # never serve one org's classification to another (SEC3-001).
@@ -977,13 +996,16 @@ def _enqueue_execution(
     # classification and estimation metadata consumed downstream.
     _event(db, execution_id, "ANALYSIS", analysis)
 
-    if analysis.get("needs_clarification") and len(prompt.strip()) < 10:
+    # "Shorter" is a clear request when the chat already has something to shorten.
+    if analysis.get("needs_clarification") and len(prompt.strip()) < 10 and not has_history(db, execution):
         execution.status = ExecutionStatus.AWAITING_CLARIFICATION
+        record_message(db, execution, "user", prompt)
+        record_message(db, execution, "assistant", CLARIFY_TEXT)
         _event(
             db,
             execution_id,
             ExecutionStatus.AWAITING_CLARIFICATION.value,
-            {"reason": "prompt too short to act on"},
+            {"reason": "prompt too short to act on", "content": CLARIFY_TEXT},
         )
         db.commit()
         return "Clarification required before execution."
@@ -1016,6 +1038,8 @@ def _enqueue_execution(
         "classification": analysis.get("classification") or {},
         "plan_version": 1,
     }
+    if extra_tokens:
+        execution_metadata["context_tokens_estimate"] = int(analysis["context_tokens_estimate"])
     raw_request = request_metadata.get("metadata")
     if isinstance(raw_request, dict):
         execution_metadata["request"] = dict(raw_request)
@@ -1124,6 +1148,7 @@ def _enqueue_execution(
         ExecutionStatus.QUEUED.value,
         {"job_token": execution.job_token, "task_count": len(tasks)},
     )
+    record_message(db, execution, "user", prompt)
     db.commit()
     return rationale
 
@@ -1153,6 +1178,9 @@ def create_execution(payload: ExecutionCreate, user=Depends(get_current_user), d
         project = get_project(db, payload.project_id, user)
     if payload.conversation_id is not None:
         conversation = get_conversation(db, payload.conversation_id, user)
+        if project is None and conversation.project_id is not None:
+            # A chat inside a project always works with that project.
+            project = get_project(db, conversation.project_id, user)
 
     if project is not None and project.organization_id is not None:
         org_id = project.organization_id
@@ -1164,7 +1192,7 @@ def create_execution(payload: ExecutionCreate, user=Depends(get_current_user), d
     execution = Execution(
         organization_id=org_id,
         user_id=getattr(user, "id", None),
-        project_id=payload.project_id,
+        project_id=getattr(project, "id", None),
         conversation_id=payload.conversation_id,
         status=ExecutionStatus.CREATED,
         mode=mode_enum,
@@ -1266,6 +1294,7 @@ def create_execution(payload: ExecutionCreate, user=Depends(get_current_user), d
         )
         _event(db, execution.id, "ENQUEUE_FALLBACK", {"error": str(exc)})
         _event(db, execution.id, ExecutionStatus.QUEUED.value, {"job_token": execution.job_token})
+        record_message(db, execution, "user", execution.prompt or "")
         db.commit()
     return response
 
@@ -1559,6 +1588,7 @@ def cancel_execution(execution_id: int, user=Depends(get_current_user), db: Sess
         )
     except Exception:
         pass
+    record_message(db, e, NOTE_ROLE, STOPPED_NOTE)
     db.commit()
     db.refresh(e)
     return CancelResponse(id=e.id, status="CANCELLED", cancelled=True)
@@ -1616,7 +1646,8 @@ async def stream_events(
                     }
                 ex = db.get(Execution, execution_id)
                 status_val = str(getattr(ex.status, "value", ex.status)).upper() if ex else "UNKNOWN"
-            if status_val in {"COMPLETED", "FAILED", "CANCELLED"}:
+            # Nothing resumes a clarification: the person answers with a new message.
+            if status_val in {"COMPLETED", "FAILED", "CANCELLED", "AWAITING_CLARIFICATION"}:
                 yield {"event": "done", "data": json.dumps({"status": status_val})}
                 break
             idle = 0 if batch_size else idle + 1

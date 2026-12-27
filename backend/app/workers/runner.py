@@ -28,6 +28,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import json
+import logging
 import time
 import uuid
 from contextlib import contextmanager
@@ -42,6 +43,8 @@ from ..services.orchestration import (
     AgentOrchestrator,
     ExecutionCancelled,
 )
+
+logger = logging.getLogger(__name__)
 
 # Statuses considered "in flight" for crash recovery.
 IN_FLIGHT_STATUSES: tuple[str, ...] = (
@@ -1229,6 +1232,7 @@ class ExecutionWorker:
             except Exception:
                 pass
         self.orchestrator = orchestrator
+        self.stop_requested = False
 
     def _make_image_fn(self):
         """Image-generation callable iff the configured provider supports it.
@@ -1313,7 +1317,6 @@ class ExecutionWorker:
             return True
         except Exception:
             return False
-        self.stop_requested = False
 
     # -- discovery / claim ---------------------------------------------------
 
@@ -2036,6 +2039,7 @@ class ExecutionWorker:
                 if adaptive_requested
                 else None
             )
+            run_context = self._load_run_context(execution_id, token)
             result = await self.orchestrator.dispatch(
                 mode,
                 tasks,
@@ -2054,6 +2058,7 @@ class ExecutionWorker:
                     "cancel_event": cancel_event,
                     "cancel_check": cancel_check,
                     "prompt": prompt,
+                    "run_context": run_context,
                     "org_id": record.get("organization_id"),
                     "user_id": record.get("user_id"),
                     "project_id": record.get("project_id"),
@@ -2140,6 +2145,52 @@ class ExecutionWorker:
                 record, "FAILED", {"error": error}, error=error
             )
 
+    def _load_run_context(self, execution_id: Any, token: Any) -> Any:
+        """Earlier chat messages and project material for this run, or None."""
+        if not hasattr(self.store, "session_factory"):
+            return None
+        try:
+            from ..models import Execution
+            from ..services.run_context import build_run_context
+
+            with self.store._session() as db:
+                execution = db.get(Execution, int(execution_id))
+                if execution is None or (
+                    execution.conversation_id is None and execution.project_id is None
+                ):
+                    return None
+                run_context = build_run_context(db, execution)
+        except Exception as exc:
+            self.store.add_event(
+                execution_id, token, "CONTEXT_SKIPPED", {"error": f"{type(exc).__name__}: {exc}"}
+            )
+            return None
+        self.store.add_event(execution_id, token, "CONTEXT", run_context.summary())
+        return run_context
+
+    def _save_to_chat(self, execution_id: Any, status: str, outputs: Mapping[str, Any]) -> bool:
+        """Save the answer to the run's chat. True when the run belongs to one."""
+        if not hasattr(self.store, "session_factory"):
+            return False
+        try:
+            from ..models import Execution
+            from ..services.run_context import FAILED_NOTE, NOTE_ROLE, record_message
+
+            with self.store._session() as db:
+                execution = db.get(Execution, int(execution_id))
+                if execution is None or execution.conversation_id is None:
+                    return False
+                if status == "COMPLETED":
+                    texts = [str(text) for text in outputs.values() if str(text or "").strip()]
+                    record_message(db, execution, "assistant", "\n\n".join(texts))
+                elif status == "FAILED":
+                    record_message(db, execution, NOTE_ROLE, FAILED_NOTE)
+                db.commit()
+                return True
+        except Exception as exc:
+            logger.warning("chat reply was not saved: %s", type(exc).__name__)
+            return False
+
     def _finalize(
         self,
         record: dict,
@@ -2158,9 +2209,14 @@ class ExecutionWorker:
             cost = _field(result, "total_cost_usd", default=None)
             if cost is not None:
                 patch["total_cost"] = float(cost or 0)
-        self.store.set_status(
+        saved = self.store.set_status(
             record.get("id"), record.get("job_token"), status, patch
         )
+        in_chat = False
+        if saved:
+            in_chat = self._save_to_chat(
+                record.get("id"), status, _field(result, "outputs", default={}) or {}
+            )
         self.store.add_event(
             record.get("id"), record.get("job_token"), status, payload or {}
         )
@@ -2220,7 +2276,8 @@ class ExecutionWorker:
                     _user.id = None
                     _user.organization_id = _org
 
-                    if _pid is not None and content:
+                    # A chat reply lives in its chat; it isn't a project file.
+                    if _pid is not None and content and not in_chat:
                         from app.services import project_files as pf
 
                         try:
@@ -2396,6 +2453,16 @@ class ExecutionWorker:
         asyncio.run(self._run_execution(record))
         return True
 
+    def _deliver_chat_app_replies(self) -> None:
+        """Send finished answers back to connected chat apps, such as Telegram."""
+        try:
+            from ..services.integrations.service import deliver_pending_replies
+
+            with self.store._session() as db:
+                deliver_pending_replies(db)
+        except Exception as exc:
+            logger.warning("chat app replies were not delivered: %s", type(exc).__name__)
+
     def loop_forever(self, *, recover_on_start: bool = True) -> None:
         """In-process polling loop. Ctrl-C / stop_requested exits cleanly."""
         if recover_on_start:
@@ -2403,6 +2470,7 @@ class ExecutionWorker:
         while not self.stop_requested:
             try:
                 processed = self.run_once()
+                self._deliver_chat_app_replies()
             except KeyboardInterrupt:
                 break
             if processed == 0:

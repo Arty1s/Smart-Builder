@@ -64,11 +64,11 @@ const GROUPS = [
     items: [
       {
         q: "Can I upload files?",
-        a: "Yes, to a project. Files can be up to 10 MB and keep their earlier versions. They aren't added to the model's prompt automatically yet, so paste the parts that matter into your message.",
+        a: "Yes, to a project. Files can be up to 10 MB and keep their earlier versions. Tasks in the project use text files automatically. PDF, Word and image files are stored but can't be read yet.",
       },
       {
         q: "Does it remember what I said earlier?",
-        a: "Not yet. Each message runs on its own, so include everything the task needs in one message.",
+        a: "Yes, within a chat. Follow-ups like \"make it shorter\" work. Chats don't share what you said with each other, but chats in a project share its instructions and files.",
       },
       {
         q: "Can it search the web?",

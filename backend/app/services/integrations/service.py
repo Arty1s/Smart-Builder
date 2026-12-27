@@ -18,16 +18,18 @@ from app.models import (
     ExecutionEvent,
     IntegrationConnection,
     IntegrationEvent,
-    Message,
     User,
 )
+
+from app.services.run_context import record_message
 
 from .base import ConnectionContext, IntegrationError
 from .registry import CONNECTORS, PLANNED, get_connector
 
 logger = logging.getLogger("app.integrations")
 
-TERMINAL = ("COMPLETED", "FAILED", "CANCELLED")
+# A clarification question ends the run too: the person answers with a new message.
+TERMINAL = ("COMPLETED", "FAILED", "CANCELLED", "AWAITING_CLARIFICATION")
 REPLY_TIMEOUT = timedelta(hours=2)
 
 
@@ -356,8 +358,6 @@ def _run_prompt(db: Session, conn: IntegrationConnection, ctx: ConnectionContext
         connector.send_text(ctx, chat_id, f"Couldn't start that: {detail}")  # type: ignore[attr-defined]
         return
     exec_id = getattr(execution, "id", None)
-    if conversation_id:
-        db.add(Message(conversation_id=conversation_id, role="user", content=text, execution_id=exec_id))
     db.add(IntegrationEvent(
         connection_id=conn.id, direction="inbound", event_type="message",
         status="waiting", external_ref=chat_id, execution_id=exec_id,
@@ -432,7 +432,7 @@ def deliver_pending_replies(db: Session, *, limit: int = 50) -> int:
                 continue
             if event.status != "expired":
                 event.payload = dict(event.payload or {}, approval_notified=True)
-        elif status == "COMPLETED":
+        elif status in ("COMPLETED", "AWAITING_CLARIFICATION"):
             text = final_output(db, event.execution_id) or "Done, but there was no text output. See Smart-Builder."
         elif status == "CANCELLED":
             text = "That request was cancelled."
@@ -445,13 +445,8 @@ def deliver_pending_replies(db: Session, *, limit: int = 50) -> int:
             if execution is None or (event.status == "waiting" and status in TERMINAL):
                 event.status = "delivered"
             sent += 1
-            conv_id = None
-            for entry in ctx.config.get("allowed_chats") or []:
-                if str(entry.get("id")) == str(event.external_ref):
-                    conv_id = entry.get("conversation_id")
-            if conv_id and status == "COMPLETED":
-                db.add(Message(conversation_id=conv_id, role="assistant", content=text,
-                               execution_id=event.execution_id))
+            if execution is not None and status == "COMPLETED":
+                record_message(db, execution, "assistant", text)
         except Exception as exc:
             event.status = "failed"
             event.error = str(exc)[:500]

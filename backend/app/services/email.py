@@ -26,6 +26,11 @@ def _dev_tokens_enabled() -> bool:
     return _env("EMAIL_DEV_TOKENS_IN_RESPONSE").lower() in {"1", "true", "yes", "on"}
 
 
+def is_configured() -> bool:
+    """True when this server can send email at all."""
+    return bool(_env("EMAIL_SMTP_HOST"))
+
+
 def send(to: str, subject: str, body: str) -> Dict[str, Any]:
     """Send one email. Returns a small status dict."""
     host = _env("EMAIL_SMTP_HOST")
@@ -64,4 +69,4 @@ def send(to: str, subject: str, body: str) -> Dict[str, Any]:
         return {"sent": False, "reason": "email send failed"}
 
 
-__all__ = ["send"]
+__all__ = ["is_configured", "send"]
