@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import AlertBubble from "@/components/admin/AlertBubble";
-import UsageExtras from "@/components/usage/UsageExtras";
+import UsageExtras, { ReportProblem } from "@/components/usage/UsageExtras";
 import { api } from "@/lib/api";
 import type { MyUsage } from "@/lib/myUsage";
 
@@ -31,7 +31,7 @@ it("tells admins about unseen alerts and never asks for them as a normal user", 
 it("warns near the spending limit and sends a problem report", async () => {
   vi.mocked(api.post).mockResolvedValue({ id: 1, status: "open" });
   const usage = { spend: { total_cost_usd: 9 }, simulated_records: 0, limit: { cap_usd: 10, used_pct: 0.9, state: "near" } } as MyUsage;
-  render(<UsageExtras usage={usage} />);
+  render(<><UsageExtras usage={usage} /><ReportProblem /></>);
   expect(screen.getByRole("status")).toHaveTextContent("90% of your spending limit");
   fireEvent.click(screen.getByRole("button", { name: "Report a problem" }));
   expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();

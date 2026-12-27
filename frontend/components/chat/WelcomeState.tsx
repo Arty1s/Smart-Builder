@@ -23,7 +23,7 @@ export default function WelcomeState({ name, children }: { name?: string | null;
     <div className="w-full">
       <div className="flex items-end justify-between gap-6">
         <div className="min-w-0 pb-8 animate-fade-up">
-          <p className="mb-3 text-[15px] font-medium text-[var(--text-secondary)]">
+          <p className="mb-3 text-[15px] font-medium text-[#d3dcf0]">
             {hello}
             {name ? `, ${name}` : ""}
           </p>
@@ -33,7 +33,7 @@ export default function WelcomeState({ name, children }: { name?: string | null;
           >
             What’s on <span className="text-aurora">your mind?</span>
           </h1>
-          <p className="mt-4 max-w-[46ch] text-balance text-[16px] leading-relaxed text-[var(--text-secondary)] sm:text-[17px]">
+          <p className="mt-4 max-w-[46ch] text-balance text-[16px] leading-relaxed text-[#d3dcf0] sm:text-[17px]">
             Just type. Skept sends it to the right model and shows you the receipt.
           </p>
         </div>

@@ -5,6 +5,7 @@ import React, { Suspense, useCallback, useEffect, useState } from "react";
 import { Menu, X } from "lucide-react";
 import Sidebar from "@/components/layout/Sidebar";
 import MainColumn from "@/components/layout/MainColumn";
+import SeaBackdrop from "@/components/layout/SeaBackdrop";
 import Logo from "@/components/brand/Logo";
 import { isPublicRoute } from "@/lib/publicRoutes";
 
@@ -44,11 +45,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="app flex h-[100dvh] w-full overflow-hidden">
-      <div className="app-aurora" aria-hidden="true">
-        <i />
-        <i />
-        <i />
-      </div>
+      <SeaBackdrop calm={!pathname.startsWith("/chat")} />
       <div className="hidden h-full shrink-0 md:flex">
         <Suspense fallback={<aside className="app-sidebar h-full w-[68px]" />}>
           <Sidebar />

@@ -32,7 +32,7 @@ export default function SuggestionChips({
           key={text}
           type="button"
           onClick={() => onPick?.(text)}
-          className="rounded-full border border-[var(--hairline-strong)] bg-[rgba(148,170,230,0.06)] px-4 py-2 text-[13px] text-[var(--text-secondary)] hover:border-[rgba(124,196,255,0.6)] hover:bg-[rgba(148,170,230,0.14)] hover:text-[var(--text)]"
+          className="rounded-full border border-[var(--hairline-strong)] bg-[rgba(10,15,30,0.6)] px-4 py-2 text-[13px] text-[var(--text)] hover:border-[rgba(124,196,255,0.6)] hover:bg-[rgba(30,42,76,0.8)]"
         >
           {text}
         </button>

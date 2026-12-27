@@ -3,7 +3,7 @@
 ## Brand
 - Name: **Skept**. Tagline: "We challenge your blind loyalty towards AIs."
 - Accent: electric blue `#2f6bff` dark / `#1f5bff` light (hover `#4b80ff` / `#1749d6`), used for primary buttons, active nav, links and focus rings.
-- Gradients: the signed-in app sits on one aurora (blue, violet, cyan) and colours tiles by tone, see "Signed-in app skin". No emoji nav, no cards-in-cards.
+- Gradients: the signed-in app sits on one night-sea video loop and colours tiles by tone, see "Signed-in app skin". No emoji nav, no cards-in-cards.
 - Radius: 10px controls, 14px cards, 16px (rounded-2xl) for large interactive tiles and the composer.
 
 ## Theme
@@ -16,7 +16,7 @@
 
 ## Signed-in app skin
 - Lives in `frontend/app/app.css`, scoped under `.app` (set by `AppShell` on authed routes only). The public site never sees it.
-- `.app-aurora` is the single background. Pages and the sidebar stay transparent over it; do not add page-level backgrounds or glows.
+- `SeaBackdrop` (`public/media/sea-loop.mp4`, a seamless 15 s loop we rendered ourselves with `scripts/render-sea.py`) is the single background: full strength on the chat home, dimmed (`calm`) on pages people read. Reduced-motion and data-saver visitors get the still poster.
 - `Card` / `.surface` is neutral glass. Use it by default.
 - `.tile` + `.tone-*` (blue, cyan, violet, pink, amber, green, slate) is a tinted card for headline numbers and choices. A tone means something: task type, project type or metric. Do not tone everything on a page.
 - `.chip-icon` (gradient icon square), `.cover` (project covers), `.meter` (progress) and `.text-aurora` (one phrase or number per page) read the same tones.

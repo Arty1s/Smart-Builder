@@ -26,7 +26,7 @@ export default function AdminNav() {
     "/admin/issues": alerts?.open_reports ?? 0,
   };
   return (
-    <nav aria-label="Internal dashboard" className="mb-6 flex gap-1 overflow-x-auto border-b border-[var(--border)]">
+    <nav aria-label="Internal dashboard" className="mb-6 flex gap-1 overflow-x-auto">
       {LINKS.map(({ href, label, icon: Icon, also }) => {
         const active = href === "/admin" ? pathname === href : pathname.startsWith(href) || (!!also && pathname.startsWith(also));
         return (
@@ -34,8 +34,8 @@ export default function AdminNav() {
             key={href}
             href={href}
             aria-current={active ? "page" : undefined}
-            className={`-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3 py-2.5 text-[13.5px] font-medium ${
-              active ? "border-[var(--accent)] text-[var(--text)]" : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text)]"
+            className={`nav-item flex shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-[13.5px] font-medium ${
+              active ? "text-[var(--text)]" : "text-[var(--text-secondary)] hover:text-[var(--text)]"
             }`}
           >
             <Icon size={15} /> {label}

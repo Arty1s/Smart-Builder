@@ -343,6 +343,11 @@ function ChatPage() {
 
   return (
     <div className="relative flex h-full min-h-0 flex-col">
+      {/* Answers are for reading, so the water steps back once a chat starts. */}
+      <div
+        className={`pointer-events-none absolute inset-0 bg-[rgba(6,10,21,0.68)] transition-opacity duration-700 ${isEmpty ? "opacity-0" : "opacity-100"}`}
+        aria-hidden="true"
+      />
       <TopBar title={!isEmpty ? conversationTitle || "Conversation" : null} />
       {isEmpty ? (
         <div className="relative flex-1 overflow-auto">
@@ -355,10 +360,10 @@ function ChatPage() {
         </div>
       ) : (
         <>
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
             <MessageList messages={messages} pending={running ? stage || "Working" : null} />
           </div>
-          <div className="shrink-0">
+          <div className="relative shrink-0">
             <div className="mx-auto flex w-full max-w-[880px] flex-col gap-2 px-4 pb-4 pt-3">
               {errorBanner}
               {running && stage ? (

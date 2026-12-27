@@ -7,7 +7,7 @@ import React from "react";
 export default function TopBar({ title }: { title?: string | null }) {
   if (!title) return null;
   return (
-    <div className="flex shrink-0 items-center px-5 py-3.5 sm:px-8">
+    <div className="relative flex shrink-0 items-center px-5 py-3.5 sm:px-8">
       <h1 className="min-w-0 truncate text-[15px] font-medium tracking-normal text-[var(--text)]">{title}</h1>
     </div>
   );
