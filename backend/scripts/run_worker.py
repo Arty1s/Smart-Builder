@@ -32,6 +32,10 @@ def main() -> None:
 
     signal.signal(signal.SIGTERM, _stop)
     signal.signal(signal.SIGINT, _stop)
+    # The API polls OpenCode; the worker only forwards problems its calls hit.
+    from app.services.opencode_monitor import start_background_monitor
+
+    start_background_monitor(poll=False)
     logging.getLogger("worker").info("worker started")
     worker.loop_forever()
 
