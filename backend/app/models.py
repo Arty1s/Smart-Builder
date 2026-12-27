@@ -24,7 +24,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
 # ---------------------------------------------------------------------------
@@ -964,3 +964,93 @@ class OperatingCost(Base, TimestampMixin):
     created_by: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
+
+
+# ---------------------------------------------------------------------------
+# Social hub (the team's own accounts; platform-wide, not tenant-scoped)
+# ---------------------------------------------------------------------------
+class SocialAccount(Base, TimestampMixin):
+    """A company social account the hub publishes to through a signed-in browser.
+
+    ``encrypted_session`` is the browser's cookies and site storage (Fernet,
+    ``CREDENTIALS_KEY``). It gives full access to the account, so no API ever
+    returns it. Passwords are typed into the live browser and never stored.
+    """
+
+    __tablename__ = "social_accounts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    platform: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    page_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    # logged_out | connected | needs_login
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="logged_out")
+    # auto: the hub presses Post. review: it fills the post in and a person presses Post.
+    publish_mode: Mapped[str] = mapped_column(String(16), nullable=False, default="auto")
+    encrypted_session: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    session_saved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+
+
+class SocialPost(Base, TimestampMixin):
+    """One piece of content, sent to one or more accounts."""
+
+    __tablename__ = "social_posts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    title: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    body: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    link: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    media: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    # draft | scheduled | done | cancelled
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="draft")
+    scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+
+    deliveries: Mapped[list["SocialDelivery"]] = relationship(
+        back_populates="post", cascade="all, delete-orphan", order_by="SocialDelivery.id"
+    )
+
+    __table_args__ = (Index("ix_social_posts_status_scheduled", "status", "scheduled_at"),)
+
+
+class SocialDelivery(Base, TimestampMixin):
+    """A post going to one account.
+
+    ``submitted_at`` is committed just before the hub presses Post. From then on
+    the post may be live, so nothing retries it without a person saying so.
+    """
+
+    __tablename__ = "social_deliveries"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    post_id: Mapped[int] = mapped_column(
+        ForeignKey("social_posts.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    account_id: Mapped[int] = mapped_column(
+        ForeignKey("social_accounts.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    body_override: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # pending | running | waiting | published | unconfirmed | failed
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="pending", index=True)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    detail: Mapped[str | None] = mapped_column(Text, nullable=True)
+    external_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    screenshot: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    post: Mapped[SocialPost] = relationship(back_populates="deliveries")
+    account: Mapped[SocialAccount] = relationship()
+
+    __table_args__ = (UniqueConstraint("post_id", "account_id", name="uq_social_deliveries_post_account"),)
+
+
+class SocialSettings(Base, TimestampMixin):
+    """Single row (id=1) of hub-wide switches."""
+
+    __tablename__ = "social_settings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    paused: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)

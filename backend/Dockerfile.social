@@ -1,0 +1,23 @@
+# The social hub's browser: the backend code plus Chromium on a virtual display.
+FROM python:3.11-slim
+
+WORKDIR /srv/backend
+
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/browsers
+COPY requirements.txt requirements-social.txt /srv/backend/
+RUN pip install --no-cache-dir -r requirements-social.txt \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends xvfb xauth fonts-noto-color-emoji fonts-liberation \
+    && playwright install --with-deps --no-shell chromium \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --create-home --uid 10001 social
+
+COPY . /srv/backend
+
+ENV PYTHONPATH=/srv/backend:/srv \
+    PYTHONUNBUFFERED=1
+
+# Web pages run in here, so not as root.
+USER social
+EXPOSE 8100
+CMD ["xvfb-run", "-a", "-s", "-screen 0 1360x900x24 -nolisten tcp", "python", "scripts/run_social.py"]
