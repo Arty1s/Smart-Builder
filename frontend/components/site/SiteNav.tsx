@@ -6,12 +6,12 @@ import { useState } from "react";
 import { ArrowRight, Menu, X } from "lucide-react";
 import Logo from "@/components/brand/Logo";
 
+// Only what a first-time visitor needs. Everything else lives in the footer.
 const navLinks = [
-  { href: "/#engine", label: "Try the engine" },
   { href: "/#how-it-works", label: "How it works" },
-  { href: "/#receipts", label: "Receipts" },
   { href: "/pricing", label: "Pricing" },
-  { href: "/faq", label: "FAQ" },
+  { href: "/about", label: "About" },
+  { href: "/contact", label: "Contact" },
 ];
 
 export default function SiteNav() {

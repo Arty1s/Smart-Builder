@@ -7,7 +7,7 @@ import Sidebar from "@/components/layout/Sidebar";
 import MainColumn from "@/components/layout/MainColumn";
 import Logo from "@/components/brand/Logo";
 
-const PUBLIC_PREFIXES = ["/", "/pricing", "/faq", "/login", "/terms", "/privacy"];
+const PUBLIC_PREFIXES = ["/", "/pricing", "/faq", "/login", "/about", "/contact", "/guide", "/legal", "/terms", "/privacy", "/cookies"];
 
 function isPublicPath(pathname: string): boolean {
   if (pathname === "/") return true;
