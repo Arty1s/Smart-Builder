@@ -10,11 +10,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from cryptography.fernet import InvalidToken
-from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.security import _fernet
-from app.models import SocialPost, SocialSettings
+from app.models import SocialPost
 
 MAX_MEDIA_BYTES = 95 * 1024 * 1024  # just under Cloudflare's 100 MB request cap
 TICKET_TTL_SECONDS = 60
@@ -93,21 +92,14 @@ def read_ticket(ticket: str) -> int | None:
 
 
 # -- state ------------------------------------------------------------------
-def get_settings(db: Session) -> SocialSettings:
-    row = db.get(SocialSettings, 1)
-    if row is None:
-        row = SocialSettings(id=1, paused=False)
-        db.add(row)
-        db.flush()
-    return row
+CLOSED = ("published", "skipped")
 
 
 def refresh_post(post: SocialPost) -> None:
     """A scheduled post is done once nothing is left to do for any account."""
     if post.status not in ("scheduled", "done"):
         return
-    open_states = {"pending", "running", "waiting"}
-    post.status = "scheduled" if any(d.status in open_states for d in post.deliveries) else "done"
+    post.status = "done" if all(d.status in CLOSED for d in post.deliveries) else "scheduled"
 
 
 def delivery_text(post: SocialPost, body_override: str | None) -> str:

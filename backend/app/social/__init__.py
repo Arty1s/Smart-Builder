@@ -1,6 +1,9 @@
-"""Social hub: publish to the company's own accounts through a signed-in browser.
+"""Social hub: plan posts for the company's own accounts, without platform APIs.
 
-No platform APIs. ``app.api.social`` is the admin API, and the separate
-``social`` container (``app.social.server``) owns the browser: it streams it to
-the dashboard for logging in, and drives it to publish what is due.
+It is a scheduler. It never publishes by itself: when a post is due it tells the
+team, and a person posts it, either on the site directly or in the hub's browser
+with the form already filled in.
+
+``app.api.social`` is the admin API. The separate ``social`` container
+(``app.social.server``) runs that browser and streams it to the dashboard.
 """

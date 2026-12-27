@@ -19,12 +19,11 @@ export type SocialAccount = {
   name: string;
   page_url: string | null;
   status: "logged_out" | "connected" | "needs_login";
-  publish_mode: "auto" | "review";
   session_saved_at: string | null;
   last_published_at: string | null;
 };
 
-export type LivePurpose = "login" | "test" | "finish" | "publish";
+export type LivePurpose = "login" | "finish";
 
 export type LiveState = {
   account_id: number;
@@ -43,24 +42,19 @@ export type LiveState = {
 export type SocialHubData = {
   platforms: SocialPlatform[];
   accounts: SocialAccount[];
-  paused: boolean;
   browser: { online: boolean; session: LiveState | null };
 };
 
 export type SocialMedia = { id: string; kind: "image" | "video"; name?: string; size?: number };
 
-export type DeliveryStatus = "pending" | "running" | "waiting" | "published" | "unconfirmed" | "failed";
+export type DeliveryStatus = "pending" | "published" | "skipped";
 
 export type SocialDelivery = {
   id: number;
   account_id: number;
   body_override: string | null;
   status: DeliveryStatus;
-  detail: string | null;
-  external_url: string | null;
-  attempts: number;
   finished_at: string | null;
-  submitted: boolean;
 };
 
 export type SocialPost = {
@@ -75,13 +69,15 @@ export type SocialPost = {
   deliveries: SocialDelivery[];
 };
 
+export type DuePost = { id: number; text: string; scheduled_at: string | null };
+
 export type SocialPostInput = {
   title: string | null;
   body: string;
   link: string | null;
   media: string[];
   targets: Array<{ account_id: number; body: string | null }>;
-  action: "draft" | "schedule" | "publish";
+  action: "draft" | "schedule" | "now";
   scheduled_at: string | null;
 };
 
@@ -91,21 +87,20 @@ const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 export const social = {
   hub: () => api.get<SocialHubData>(BASE),
   posts: () => api.get<SocialPost[]>(`${BASE}/posts`),
-  setPaused: (paused: boolean) => api.put(`${BASE}/settings`, { paused }),
+  due: () => api.get<{ posts: DuePost[] }>(`${BASE}/due`),
 
-  createAccount: (a: { platform: string; name: string; page_url: string | null; publish_mode: string }) =>
+  createAccount: (a: { platform: string; name: string; page_url: string | null }) =>
     api.post<SocialAccount>(`${BASE}/accounts`, a),
-  updateAccount: (id: number, a: Partial<Pick<SocialAccount, "name" | "page_url" | "publish_mode">>) =>
+  updateAccount: (id: number, a: Partial<Pick<SocialAccount, "name" | "page_url">>) =>
     api.patch<SocialAccount>(`${BASE}/accounts/${id}`, a),
   logoutAccount: (id: number) => api.post<SocialAccount>(`${BASE}/accounts/${id}/logout`),
   deleteAccount: (id: number) => api.delete(`${BASE}/accounts/${id}`),
 
   savePost: (id: number | null, p: SocialPostInput) =>
     id ? api.put<SocialPost>(`${BASE}/posts/${id}`, p) : api.post<SocialPost>(`${BASE}/posts`, p),
-  cancelPost: (id: number) => api.post<SocialPost>(`${BASE}/posts/${id}/cancel`),
+  unschedulePost: (id: number) => api.post<SocialPost>(`${BASE}/posts/${id}/unschedule`),
   deletePost: (id: number) => api.delete(`${BASE}/posts/${id}`),
-  retry: (deliveryId: number) => api.post<SocialPost>(`${BASE}/deliveries/${deliveryId}/retry`),
-  resolve: (deliveryId: number, outcome: "published" | "not_published") =>
+  resolve: (deliveryId: number, outcome: DeliveryStatus) =>
     api.post<SocialPost>(`${BASE}/deliveries/${deliveryId}/resolve`, { outcome }),
 
   upload: (file: File) =>
@@ -115,9 +110,9 @@ export const social = {
       headers: { "Content-Type": "application/octet-stream" },
     }),
   mediaUrl: (id: string) => `${API_BASE}${BASE}/media/${id}`,
-  screenshotUrl: (deliveryId: number) => `${API_BASE}${BASE}/deliveries/${deliveryId}/screenshot`,
+  downloadUrl: (id: string) => `${API_BASE}${BASE}/media/${id}?download=true`,
 
-  openSession: (s: { purpose: "login" | "test" | "finish"; account_id?: number; delivery_id?: number }) =>
+  openSession: (s: { purpose: LivePurpose; account_id?: number; delivery_id?: number }) =>
     api.post<{ session: LiveState }>(`${BASE}/session`, s),
   closeSession: () => api.delete(`${BASE}/session`),
   /** One-use address for the live view; the ticket in it lasts a minute. */
@@ -148,10 +143,35 @@ export function contentProblems(p: SocialPlatform, text: string, title: string, 
   return out;
 }
 
-const NEEDS_YOU: DeliveryStatus[] = ["waiting", "failed", "unconfirmed"];
+/** Its time has passed and someone still has to post it. */
+export function isDue(post: SocialPost): boolean {
+  return (
+    post.status === "scheduled" &&
+    !!post.scheduled_at &&
+    new Date(post.scheduled_at).getTime() <= Date.now() &&
+    post.deliveries.some((d) => d.status === "pending")
+  );
+}
 
-export function needsYou(post: SocialPost): boolean {
-  return post.deliveries.some((d) => NEEDS_YOU.includes(d.status));
+/** Where a person posts this by hand, with the text filled in where the site allows it. */
+export function postingUrl(account: SocialAccount, text: string): string {
+  const page = account.page_url?.replace(/\/+$/, "");
+  switch (account.platform) {
+    case "linkedin":
+      return page && /\/company\/[^/?]+$/.test(page)
+        ? `${page}/admin/page-posts/published/?share=true`
+        : "https://www.linkedin.com/feed/?shareActive=true";
+    case "x":
+      return `https://x.com/intent/post?text=${encodeURIComponent(text)}`;
+    case "facebook":
+      return page || "https://www.facebook.com/";
+    case "tiktok":
+      return "https://www.tiktok.com/tiktokstudio/upload";
+    case "pinterest":
+      return "https://www.pinterest.com/pin-creation-tool/";
+    default:
+      return page || `https://www.${account.platform}.com/`;
+  }
 }
 
 export function when(iso: string | null): string {

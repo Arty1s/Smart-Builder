@@ -27,9 +27,7 @@ export function keyMessage(e: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" 
 
 const TITLE: Record<string, string> = {
   login: "Log in to",
-  test: "Test run on",
-  finish: "Finish the post on",
-  publish: "Publishing to",
+  finish: "Post to",
 };
 
 export default function LiveBrowser({ initial, onClose }: { initial: LiveState; onClose: () => void }) {
@@ -160,10 +158,8 @@ export default function LiveBrowser({ initial, onClose }: { initial: LiveState; 
     };
   }, [send]);
 
-  const watching = state.purpose === "publish";
-
   const finish = async (outcome?: "published") => {
-    if (watching || ended) {
+    if (ended) {
       if (outcome && state.delivery_id) await social.resolve(state.delivery_id, outcome).catch(() => undefined);
       onClose();
       return;
@@ -220,8 +216,8 @@ export default function LiveBrowser({ initial, onClose }: { initial: LiveState; 
               </Button>
             </>
           ) : (
-            <Button variant={state.purpose === "login" && state.logged_in ? "primary" : "secondary"} disabled={busy} onClick={() => finish()}>
-              {watching ? "Stop watching" : ended ? "Close" : state.purpose === "login" && state.logged_in ? "Save and close" : "Close"}
+            <Button variant={state.logged_in ? "primary" : "secondary"} disabled={busy} onClick={() => finish()}>
+              {ended ? "Close" : state.logged_in ? "Save and close" : "Close"}
             </Button>
           )}
         </div>

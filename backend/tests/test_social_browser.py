@@ -1,4 +1,4 @@
-"""The publishing browser end to end, with stand-in pages instead of real sites.
+"""The hub's browser end to end, with stand-in pages instead of real sites.
 
 Runs real Chromium, so it needs Playwright and an X display. CI runs it inside
 the social image; elsewhere it is skipped when either is missing.
@@ -6,6 +6,7 @@ the social image; elsewhere it is skipped when either is missing.
 import asyncio
 import json
 import os
+import re
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -17,8 +18,7 @@ if not os.environ.get("DISPLAY"):
 from app.core.security import decrypt_credentials, encrypt_credentials
 from app.db import SessionLocal
 from app.models import SocialAccount, SocialDelivery, SocialPost
-from app.social import engine as engine_mod
-from app.social import recipes, store
+from app.social import store
 from app.social.engine import Busy, Engine
 from app.social.platforms import PLATFORMS
 from tests.social_standins import LOGIN, PAGES, html
@@ -60,8 +60,6 @@ class Rig(Engine):
 @pytest.fixture(autouse=True)
 def _fast(monkeypatch, tmp_path):
     monkeypatch.setenv("STORAGE_PATH", str(tmp_path))
-    monkeypatch.setattr(recipes, "STEP_TIMEOUT", 6.0)
-    monkeypatch.setattr(recipes, "CONFIRM_TIMEOUT", 4.0)
     store.media_dir().mkdir(parents=True)
 
 
@@ -70,7 +68,7 @@ def seed(platform, *, media=(), logged_in=True, text=TEXT, **account):
     items = []
     for i, ext in enumerate(media):
         media_id = f"{i:032x}.{ext}"
-        store.media_path(media_id).write_bytes(engine_mod._sample("sample.mp4" if ext == "mp4" else "sample.png").read_bytes())
+        store.media_path(media_id).write_bytes(b"stand-in")
         items.append({"id": media_id, "kind": "video" if ext == "mp4" else "image"})
     with SessionLocal() as db:
         a = SocialAccount(platform=platform, name="Skept", status="connected", **account)
@@ -104,105 +102,58 @@ def run(scenario):
     asyncio.run(asyncio.wait_for(main(), 90))
 
 
-@pytest.mark.parametrize("platform,media,url", [
-    ("linkedin", ["png", "png"], "https://www.linkedin.com/feed/update/urn:li:share:77"),
-    ("linkedin", [], "https://www.linkedin.com/feed/update/urn:li:share:77"),
-    ("facebook", ["png"], None),
-    ("instagram", ["png"], None),
-    ("x", ["png"], "https://x.com/skept/status/42"),
-    ("tiktok", ["mp4"], None),
-    ("pinterest", ["png"], "https://www.pinterest.com/pin/9"),
+async def finish(rig, account_id, delivery_id):
+    session = await rig.open_live(account_id, "finish", delivery_id)
+    assert not session.interactive  # nobody types into a form that is being filled in
+    for _ in range(200):
+        await asyncio.sleep(0.2)
+        if session.interactive:
+            return session
+    raise AssertionError("never finished filling in")
+
+
+@pytest.mark.parametrize("platform,media", [
+    ("linkedin", ["png", "png"]),
+    ("linkedin", []),
+    ("facebook", ["png"]),
+    ("instagram", ["png"]),
+    ("x", ["png"]),
+    ("tiktok", ["mp4"]),
+    ("pinterest", ["png"]),
 ])
-def test_publishes(platform, media, url):
-    _, did = seed(platform, media=media)
+def test_fills_in_and_leaves_post_to_the_person(platform, media):
+    aid, did = seed(platform, media=media)
 
     async def scenario(rig):
-        assert await rig.publish_next()
-        d = delivery(did)
-        assert (d.status, d.detail) == ("published", None)
-        assert d.external_url == url and d.submitted_at and d.screenshot[:2] == b"\xff\xd8"
-        assert d.post.status == "done" and d.account.last_published_at
+        session = await finish(rig, aid, did)
+        assert session.note.startswith("Everything is filled in"), session.note
+        await asyncio.sleep(0.5)
+        assert not rig.posted and delivery(did).status == "pending"
+        # The person presses it, and the site gets the whole post.
+        await session.page.get_by_role("button", name=re.compile("^(post|share|publish)$", re.I)).last.click()
+        await asyncio.sleep(0.8)
         assert len(rig.posted) == 1 and len(rig.posted[0]["files"]) == len(media)
         assert rig.posted[0]["text"].split() == TEXT.split()
-        assert rig.session is None and not await rig.publish_next()
 
     run(scenario)
 
 
-def test_missing_confirmation_is_never_retried():
-    _, did = seed("x", text="hi")
-
-    async def scenario(rig):
-        rig.script = "window.MUTE=1"
-        await rig.publish_next()
-        assert delivery(did).status == "unconfirmed"
-        assert not await rig.publish_next()
-        assert len(rig.posted) == 1
-
-    run(scenario)
-
-
-def test_changed_form_fails_without_posting():
-    _, did = seed("x", text="hi")
+def test_changed_form_and_expired_login_are_explained():
+    aid, did = seed("x", text="hi")
 
     async def scenario(rig):
         rig.page_override = "<h1>All new design</h1>"
-        await rig.publish_next()
-        assert delivery(did).status == "pending"  # one more go
-        await rig.publish_next()
-        d = delivery(did)
-        assert d.status == "failed" and d.detail == "Could not find the post box. Nothing was posted."
-        assert d.screenshot and not d.submitted_at and not rig.posted
-
-    run(scenario)
-
-
-def test_pause_review_late_and_logged_out():
-    _, paused = seed("x", text="hi")
-
-    async def scenario(rig):
-        with SessionLocal() as db:
-            store.get_settings(db).paused = True
-            db.commit()
-        assert not await rig.publish_next()
-        # Paused while the form was being filled in: it goes back in the queue.
-        with SessionLocal() as db:
-            db.get(SocialDelivery, paused).status = "running"
-            db.commit()
-        assert not rig._mark_submitted(paused)
-        assert delivery(paused).status == "pending" and not delivery(paused).submitted_at
-        with SessionLocal() as db:
-            store.get_settings(db).paused = False
-            db.get(SocialDelivery, paused).post.scheduled_at = datetime.now(timezone.utc) - timedelta(hours=7)
-            db.commit()
-        await rig.publish_next()
-        assert delivery(paused).status == "failed"
-
-        _, review = seed("x", text="hi", publish_mode="review")
-        await rig.publish_next()
-        assert delivery(review).status == "waiting" and delivery(review).post.status == "scheduled"
-
-        aid, out = seed("x", text="hi")
+        session = await finish(rig, aid, did)
+        assert session.note == "Could not find the post box. Finish the post here by hand."
+        await rig.close_session()
         rig.page_override = "<script>if(!location.href.includes('login'))location.replace('https://x.com/i/flow/login')</script>"
-        await rig.publish_next()
-        d = delivery(out)
-        assert d.status == "failed" and d.account.status == "needs_login" and "logged out" in d.detail
+        session = await finish(rig, aid, did)
+        assert "logged out" in session.note
+        await rig.close_session()
+        assert delivery(did).account.status == "needs_login"
         assert not rig.posted
 
     run(scenario)
-
-
-def test_restart_recovery():
-    _, before = seed("x")
-    _, after = seed("x")
-    with SessionLocal() as db:
-        for did, submitted in ((before, None), (after, datetime.now(timezone.utc))):
-            d = db.get(SocialDelivery, did)
-            d.status, d.submitted_at = "running", submitted
-        db.commit()
-    Engine(SessionLocal).recover()
-    assert delivery(before).status == "pending"
-    assert delivery(after).status == "unconfirmed"
 
 
 def test_login_through_the_live_view():
@@ -215,7 +166,6 @@ def test_login_through_the_live_view():
         session = await rig.open_live(aid, "login")
         with pytest.raises(Busy):
             await rig.open_live(aid, "login")
-        assert not await rig.publish_next()  # one browser at a time
         viewer = await rig.add_viewer(session)
         await asyncio.sleep(2)
         assert viewer.frame[:2] == b"\xff\xd8" and viewer.state["interactive"]
@@ -239,26 +189,6 @@ def test_login_through_the_live_view():
             a = db.get(SocialAccount, aid)
             assert a.status == "connected" and b"li_at" not in a.encrypted_session
             assert "li_at" in json.dumps(decrypt_credentials(a.encrypted_session))
-
-    run(scenario)
-
-
-def test_finish_by_hand_and_test_run_never_press_post():
-    aid, did = seed("x", text="hi", publish_mode="review")
-
-    async def scenario(rig):
-        await rig.publish_next()
-        for purpose, d, note, text in (("finish", did, "Everything is filled in", "hi"), ("test", None, "The test worked", "Test from")):
-            session = await rig.open_live(aid, purpose, d)
-            assert not session.interactive
-            for _ in range(60):
-                await asyncio.sleep(0.2)
-                if session.interactive:
-                    break
-            assert session.note.startswith(note), session.note
-            assert text in await session.page.locator("[contenteditable]").inner_text()
-            await rig.close_session()
-        assert not rig.posted and delivery(did).status == "waiting"
 
     run(scenario)
 

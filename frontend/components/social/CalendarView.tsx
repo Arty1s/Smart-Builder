@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import PlatformIcon from "@/components/social/PlatformIcon";
-import { needsYou, type SocialHubData, type SocialPost } from "@/lib/social";
+import { isDue, type SocialHubData, type SocialPost } from "@/lib/social";
 
 /** Six Monday-first weeks that cover the month. */
 export function monthGrid(year: number, month: number): Date[] {
@@ -72,7 +72,7 @@ export default function CalendarView({
                     onClick={() => onOpen(p)}
                     title={p.body}
                     className={`mb-1 block w-full rounded-md px-1.5 py-1 text-left text-[11.5px] leading-tight hover:brightness-110 ${
-                      needsYou(p)
+                      isDue(p)
                         ? "bg-amber-500/15 text-[var(--warning)]"
                         : p.status === "done"
                           ? "bg-emerald-500/15 text-[var(--success)]"

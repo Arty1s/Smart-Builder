@@ -8,16 +8,15 @@ import Dialog from "@/components/ui/Dialog";
 import EmptyState from "@/components/ui/EmptyState";
 import ErrorBanner from "@/components/ui/ErrorBanner";
 import Input from "@/components/ui/Input";
-import Select from "@/components/ui/Select";
 import PlatformIcon from "@/components/social/PlatformIcon";
 import { errorText, social, when, type SocialAccount, type SocialHubData } from "@/lib/social";
 
-type Form = { id: number | null; platform: string; name: string; page_url: string; publish_mode: "auto" | "review" };
+type Form = { id: number | null; platform: string; name: string; page_url: string };
 
 const STATUS = {
   connected: { label: "Logged in", variant: "success" },
   needs_login: { label: "Log in again", variant: "warning" },
-  logged_out: { label: "Not logged in", variant: "muted" },
+  logged_out: { label: "No login saved", variant: "muted" },
 } as const;
 
 export default function Accounts({
@@ -27,7 +26,7 @@ export default function Accounts({
   act,
 }: {
   hub: SocialHubData;
-  onLive: (purpose: "login" | "test", account: SocialAccount) => void;
+  onLive: (purpose: "login", account: SocialAccount) => void;
   onChanged: () => void;
   act: (fn: () => Promise<unknown>) => Promise<void>;
 }) {
@@ -40,8 +39,8 @@ export default function Accounts({
     setError(null);
     setForm(
       a
-        ? { id: a.id, platform: a.platform, name: a.name, page_url: a.page_url || "", publish_mode: a.publish_mode }
-        : { id: null, platform: "linkedin", name: "", page_url: "", publish_mode: "auto" }
+        ? { id: a.id, platform: a.platform, name: a.name, page_url: a.page_url || "" }
+        : { id: null, platform: "linkedin", name: "", page_url: "" }
     );
   };
 
@@ -51,7 +50,7 @@ export default function Accounts({
     setSaving(true);
     setError(null);
     try {
-      const body = { name: form.name.trim(), page_url: form.page_url.trim() || null, publish_mode: form.publish_mode };
+      const body = { name: form.name.trim(), page_url: form.page_url.trim() || null };
       if (form.id) await social.updateAccount(form.id, body);
       else await social.createAccount({ platform: form.platform, ...body });
       setForm(null);
@@ -77,7 +76,7 @@ export default function Accounts({
         <div className="surface">
           <EmptyState
             title="No accounts yet"
-            description="Add a company account, then log in to it here once. The hub posts from that login."
+            description="Add the company accounts you want to plan posts for. Logging in to them here is optional."
             action={
               <Button onClick={() => open()}>
                 <Plus size={15} /> Add account
@@ -99,17 +98,13 @@ export default function Accounts({
                     <span className="font-semibold">{a.name}</span>
                     <Badge variant={s.variant}>{s.label}</Badge>
                   </div>
-                  <div className="mt-0.5 text-[13px] text-[var(--muted)]">
-                    {a.publish_mode === "review" ? "You press Post" : "Posts by itself"}
-                    {a.last_published_at ? `, last posted ${when(a.last_published_at)}` : ""}
-                  </div>
+                  {a.last_published_at ? (
+                    <div className="mt-0.5 text-[13px] text-[var(--muted)]">Last posted {when(a.last_published_at)}</div>
+                  ) : null}
                 </div>
                 <div className="flex flex-wrap gap-1">
                   {a.status === "connected" ? (
                     <>
-                      <Button size="sm" variant="secondary" disabled={!hub.browser.online} onClick={() => onLive("test", a)}>
-                        Test run
-                      </Button>
                       <Button size="sm" variant="ghost" disabled={!hub.browser.online} onClick={() => onLive("login", a)}>
                         Open
                       </Button>
@@ -118,7 +113,7 @@ export default function Accounts({
                       </Button>
                     </>
                   ) : (
-                    <Button size="sm" disabled={!hub.browser.online} onClick={() => onLive("login", a)}>
+                    <Button size="sm" variant="secondary" disabled={!hub.browser.online} onClick={() => onLive("login", a)}>
                       Log in
                     </Button>
                   )}
@@ -136,9 +131,9 @@ export default function Accounts({
       ) : null}
 
       <p className="max-w-2xl text-[13px] leading-relaxed text-[var(--muted)]">
-        Do a test run after logging in. It fills in a post and stops before the Post button, so you can see that it works. Keep the
-        accounts set to English, because the hub finds buttons by their English names. Platforms may restrict accounts that post
-        through automation. If you want to be careful with one, set it to “I press Post”.
+        You can post from your own browser without logging in here. If you do log in, the hub can also open the site and fill the post
+        in for you, and you press Post there. Keep those accounts set to English, because the hub finds buttons by their English
+        names. Some platforms don’t like automated tools, so skip the login for any account you want to be careful with.
       </p>
 
       <Dialog open={!!form} onClose={() => setForm(null)} title={form?.id ? "Edit account" : "Add account"}>
@@ -175,18 +170,6 @@ export default function Accounts({
                 <span className="mt-1 block text-[12px] text-[var(--muted)]">{platform.page_hint}</span>
               </label>
             ) : null}
-            <label className="block text-[13px] text-[var(--text-secondary)]">
-              When a post is due
-              <Select
-                className="mt-1.5 w-full"
-                value={form.publish_mode}
-                onChange={(e) => setForm({ ...form, publish_mode: e.target.value as Form["publish_mode"] })}
-                options={[
-                  { value: "auto", label: "The hub posts it" },
-                  { value: "review", label: "The hub fills it in, I press Post" },
-                ]}
-              />
-            </label>
             <div className="flex justify-end gap-2 pt-1">
               <Button type="button" variant="ghost" onClick={() => setForm(null)}>
                 Cancel

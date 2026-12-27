@@ -1,9 +1,9 @@
-"""The hub's one browser: live view for people, and the publisher.
+"""The hub's one browser, driven by a person from the dashboard.
 
-Only one browser session exists at a time, and none when there is nothing to
-do. The server is small and shared, and two sessions would fight over memory.
-A session is a login, a test run or a post being finished by hand (a person
-drives it from the dashboard), or a publish (the hub drives, people can watch).
+Only one browser session exists at a time, and only while someone uses it. The
+server is small and shared, and two sessions would fight over memory. A session
+is either a login or a due post: for a post, the hub fills in the site's form
+and the person checks it and presses Post. Nothing here publishes.
 
 The browser is ordinary Chromium with Playwright's defaults. It does not hide
 that it is automated and does not work around captchas or login checks; those
@@ -17,29 +17,23 @@ import logging
 import os
 import time
 from dataclasses import dataclass, field
-from datetime import timedelta
 from typing import Any, Callable
 
 from playwright.async_api import BrowserContext, FileChooser, Page, async_playwright
 from playwright.async_api import Error as PlaywrightError
-from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.core.security import decrypt_credentials, encrypt_credentials
-from app.models import SocialAccount, SocialDelivery, SocialPost, User
-from app.services import email
+from app.models import SocialAccount, SocialDelivery
 from app.social.platforms import PLATFORMS, Platform
 from app.social.recipes import RECIPES, Content, LoginNeeded, StepFailed
-from app.social.store import delivery_text, get_settings, media_path, now, refresh_post, utc
+from app.social.store import delivery_text, media_path, now
 
 logger = logging.getLogger("app.social.engine")
 
 VIEWPORT = {"width": 1280, "height": 800}
 IDLE_CLOSE = 10 * 60.0  # nobody touched it
 UNWATCHED_CLOSE = 3 * 60.0  # nobody has it open
-MAX_LATE = timedelta(hours=6)
-MAX_ATTEMPTS = 2
-TEST_TEXT = "Test from the social hub. This will not be posted."
 
 # The browser shows outside pages, so it must not reach the stack next to it.
 _BLOCKED_HOSTS = ("localhost", "*.localhost", "db", "redis", "api", "worker", "frontend", "social", "caddy",
@@ -66,7 +60,7 @@ class LiveSession:
     account_id: int
     account_name: str
     platform: Platform
-    purpose: str  # login | test | finish | publish
+    purpose: str  # login | finish
     delivery_id: int | None = None
     note: str = ""
     filling: bool = False
@@ -84,7 +78,7 @@ class LiveSession:
 
     @property
     def interactive(self) -> bool:
-        return self.purpose != "publish" and not self.filling
+        return not self.filling
 
     def state(self) -> dict[str, Any]:
         return {
@@ -111,22 +105,11 @@ class Engine:
     # -- lifecycle ----------------------------------------------------------
     async def start(self) -> None:
         self._playwright = await async_playwright().start()
-        self.recover()
 
     async def stop(self) -> None:
         await self.close_session()
         if self._playwright:
             await self._playwright.stop()
-
-    def recover(self) -> None:
-        """Settle deliveries that a restart cut off."""
-        with self.db() as db:
-            for d in db.query(SocialDelivery).filter(SocialDelivery.status == "running").all():
-                if d.submitted_at:
-                    self._finish(d, "unconfirmed", "The hub restarted right after pressing Post. Check the account.")
-                else:
-                    d.status = "pending"
-            db.commit()
 
     # -- browser ------------------------------------------------------------
     async def _launch(self, session: LiveSession, saved: dict | None) -> None:
@@ -184,14 +167,12 @@ class Engine:
         session.tasks.append(asyncio.create_task(self._tick(session)))
 
     async def open_live(self, account_id: int, purpose: str, delivery_id: int | None = None) -> LiveSession:
-        """Open a session for a person: login, test or finish."""
+        """Open a session for a person: login or finish."""
         session, saved, page_url = self._load_account(account_id)
         session.purpose, session.delivery_id = purpose, delivery_id
         content = None
         if purpose == "finish":
             content = self._content(delivery_id, account_id)
-        elif purpose == "test":
-            content = self._test_content(session.platform)
         session.filling = content is not None
         session.note = session.platform.login_hint if content is None else "Filling in the post…"
         await self._open(session, saved)
@@ -210,19 +191,14 @@ class Engine:
             session.note = "The site did not load. Press reload to try again."
 
     async def _fill(self, session: LiveSession, page_url: str | None, content: Content) -> None:
-        test = session.purpose == "test"
         try:
             await RECIPES[session.platform.key](session.page, page_url, content)
-            session.note = (
-                "The test worked. The hub can fill in posts here and stopped before the Post button. Close this to discard it."
-                if test
-                else "Everything is filled in. Check it, then press the post button here."
-            )
+            session.note = "Everything is filled in. Check it, then press the post button here."
         except LoginNeeded:
             await self._forget_login(session)
-            session.note = "This account is logged out. Log in here, then close."
+            session.note = "This account is logged out. Log in here, close, then open the post again."
         except StepFailed as exc:
-            session.note = f"{exc}. " + ("Posting to this account will not work yet." if test else "Finish the post here by hand.")
+            session.note = f"{exc}. Finish the post here by hand."
         except PlaywrightError:
             session.note = "The page stopped responding. Finish here by hand, or close and try again."
         finally:
@@ -432,190 +408,4 @@ class Engine:
             title=(d.post.title or "").strip(),
             link=(d.post.link or "").strip(),
             files=[media_path(m["id"]) for m in media],
-            has_video=any(m.get("kind") == "video" for m in media),
         )
-
-    @staticmethod
-    def _test_content(platform: Platform) -> Content | None:
-        if not platform.allow_images:
-            return Content(text=TEST_TEXT, files=[_sample("sample.mp4")], has_video=True)
-        files = [_sample("sample.png")] if platform.media_required else []
-        return Content(text=TEST_TEXT, title="Test", files=files)
-
-    # -- publisher ----------------------------------------------------------
-    async def run_publisher(self, poll_seconds: float = 5.0) -> None:
-        while True:
-            try:
-                if not await self.publish_next():
-                    await asyncio.sleep(poll_seconds)
-            except asyncio.CancelledError:
-                raise
-            except Exception:
-                logger.exception("publisher step failed")
-                await asyncio.sleep(poll_seconds)
-
-    async def publish_next(self) -> bool:
-        """Handle the next due delivery. False when there is nothing to do now."""
-        if self._slot.locked():
-            return False
-        with self.db() as db:
-            if get_settings(db).paused:
-                return False
-            d = (
-                db.query(SocialDelivery)
-                .join(SocialPost)
-                .filter(
-                    SocialDelivery.status == "pending",
-                    SocialPost.status == "scheduled",
-                    SocialPost.scheduled_at <= now(),
-                )
-                .order_by(SocialPost.scheduled_at, SocialDelivery.id)
-                .first()
-            )
-            if d is None:
-                return False
-            # Claim it, so an edit or unschedule that got there first wins.
-            claimed = db.execute(
-                update(SocialDelivery)
-                .where(SocialDelivery.id == d.id, SocialDelivery.status == "pending")
-                .values(status="running", attempts=SocialDelivery.attempts + 1, detail=None, submitted_at=None)
-            ).rowcount
-            db.commit()
-            if not claimed:
-                return True
-            db.refresh(d)
-            if now() - utc(d.post.scheduled_at) > MAX_LATE:
-                self._finish(d, "failed", "The hub was off or paused when this was due. Retry to post it now.")
-            elif d.account.status != "connected":
-                self._finish(d, "failed", f"{d.account.name} is logged out. Log in, then retry.")
-            elif d.account.publish_mode == "review":
-                self._finish(d, "waiting", "Ready for you to check and post.")
-            else:
-                delivery_id, account_id = d.id, d.account_id
-                try:
-                    content = self._content_of(d)
-                    if any(not f.exists() for f in content.files):
-                        raise FileNotFoundError
-                except (FileNotFoundError, ValueError, KeyError):
-                    self._finish(d, "failed", "A media file is missing. Add it again.")
-                    content = None
-                if content is not None:
-                    db.expunge_all()
-                    db.close()
-                    await self._publish(delivery_id, account_id, content)
-                    return True
-            db.commit()
-            self._notify(db, d)
-        return True
-
-    async def _publish(self, delivery_id: int, account_id: int, content: Content) -> None:
-        session, saved, page_url = self._load_account(account_id)
-        session.purpose, session.delivery_id, session.note = "publish", delivery_id, "Publishing…"
-        status, detail, url, shot = "failed", "", None, None
-        submitted = False
-        try:
-            await self._open(session, saved)
-            session.page.on("filechooser", lambda _chooser: None)
-            ready = await RECIPES[session.platform.key](session.page, page_url, content)
-            shot = await self._shot(session)
-            if not self._mark_submitted(delivery_id):
-                return  # paused at the last moment; it goes back in the queue
-            submitted = True
-            await ready.submit.click(timeout=15_000)
-            url = await ready.confirm()
-            shot = await self._shot(session) or shot
-            if url is None:
-                status = "unconfirmed"
-                detail = f"The hub pressed Post but {session.platform.label} never confirmed it. Check the account before retrying."
-            else:
-                status = "published"
-        except Busy:
-            self._requeue(delivery_id)
-            return
-        except LoginNeeded:
-            detail = f"{session.account_name} is logged out. Log in, then retry."
-            # The site no longer accepts this cookie; without it the account
-            # is saved as needing a login.
-            await self._forget_login(session)
-        except StepFailed as exc:
-            detail = f"{exc}. Nothing was posted."
-        except Exception as exc:
-            logger.warning("publishing delivery %s broke: %s", delivery_id, type(exc).__name__)
-            if submitted:
-                status, detail = "unconfirmed", "The browser stopped right after pressing Post. Check the account before retrying."
-            else:
-                detail = "The browser stopped before posting. Nothing was posted."
-        finally:
-            if status == "failed" and self.session is session:
-                shot = await self._shot(session) or shot
-            if self.session is session:
-                await self._save_login(session)
-                await self._teardown(session)
-
-        with self.db() as db:
-            d = db.get(SocialDelivery, delivery_id)
-            if d is None:
-                return
-            d.screenshot = shot
-            retryable = status == "failed" and d.attempts < MAX_ATTEMPTS and d.account.status == "connected"
-            if retryable:
-                d.status, d.detail = "pending", detail
-            else:
-                self._finish(d, status, detail)
-                d.external_url = (url or None) if status == "published" else None
-                if status == "published":
-                    d.account.last_published_at = now()
-            db.commit()
-            if not retryable:
-                self._notify(db, d)
-
-    def _mark_submitted(self, delivery_id: int) -> bool:
-        """Record that Post is about to be pressed, unless the hub was paused."""
-        with self.db() as db:
-            if get_settings(db).paused:
-                self._requeue(delivery_id)
-                return False
-            d = db.get(SocialDelivery, delivery_id)
-            if d is None:
-                return False
-            d.submitted_at = now()
-            db.commit()
-            return True
-
-    def _requeue(self, delivery_id: int) -> None:
-        with self.db() as db:
-            d = db.get(SocialDelivery, delivery_id)
-            if d:
-                d.status, d.attempts = "pending", max(0, d.attempts - 1)
-                db.commit()
-
-    @staticmethod
-    def _finish(d: SocialDelivery, status: str, detail: str) -> None:
-        d.status, d.detail = status, detail or None
-        d.finished_at = None if status == "waiting" else now()
-        refresh_post(d.post)
-
-    @staticmethod
-    async def _shot(session: LiveSession) -> bytes | None:
-        try:
-            return await session.page.screenshot(type="jpeg", quality=55, timeout=10_000)
-        except Exception:
-            return None
-
-    @staticmethod
-    def _notify(db: Session, d: SocialDelivery) -> None:
-        """Email whoever made the post when it needs them (if SMTP is set up)."""
-        if d.status not in ("failed", "unconfirmed", "waiting"):
-            return
-        author = db.get(User, d.post.created_by) if d.post.created_by else None
-        if author is None:
-            return
-        subject = f"Social hub: {d.account.name} needs you"
-        body = f"{d.detail}\n\nPost: {delivery_text(d.post, d.body_override)[:200]}\n\nOpen the social hub to sort it out."
-        asyncio.get_running_loop().run_in_executor(None, email.send, author.email, subject, body)
-
-
-def _sample(name: str):
-    from pathlib import Path
-
-    return Path(__file__).parent / "samples" / name
