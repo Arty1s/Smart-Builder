@@ -1,0 +1,247 @@
+/* ==================================================================
+   Signed-in app skin. Everything is scoped under .app (set by AppShell
+   on authed routes only), so the public site is never affected.
+
+   Two ideas carry the look:
+   1. One aurora behind the whole window (same hues as the landing page);
+      the sidebar and cards are tinted glass on top of it.
+   2. "Tones": a tile picks a hue with .tone-*, and the shared recipes
+      (.tile, .chip-icon, .cover, .meter) read it from --t1 / --t2.
+   ================================================================== */
+
+.app {
+  --t1: 47 107 255;
+  --t2: 56 189 248;
+  --card-top: rgba(24, 33, 58, 0.82);
+  --card-bottom: rgba(12, 17, 32, 0.82);
+  --hairline: rgba(148, 170, 230, 0.13);
+  --hairline-strong: rgba(148, 170, 230, 0.26);
+  --muted: #8b95ae;
+  position: relative;
+  isolation: isolate;
+}
+
+.tone-blue { --t1: 47 107 255; --t2: 56 189 248; }
+.tone-cyan { --t1: 6 182 212; --t2: 52 211 153; }
+.tone-violet { --t1: 124 92 255; --t2: 217 70 239; }
+.tone-pink { --t1: 217 70 239; --t2: 251 113 133; }
+.tone-amber { --t1: 245 130 32; --t2: 250 204 21; }
+.tone-green { --t1: 16 185 129; --t2: 132 204 22; }
+
+/* ------------------------------ Aurora ------------------------------ */
+/* Plain radial gradients moved with transforms only: no blur filters. */
+.app-aurora {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background: linear-gradient(180deg, #080d1b, var(--bg) 60%);
+}
+.app-aurora i {
+  position: absolute;
+  display: block;
+  border-radius: 50%;
+  will-change: transform;
+}
+.app-aurora i:nth-child(1) {
+  width: 78vmax;
+  height: 58vmax;
+  left: -26vmax;
+  top: -32vmax;
+  background: radial-gradient(closest-side, rgba(47, 107, 255, 0.4), transparent);
+  animation: app-drift-a 34s ease-in-out infinite alternate;
+}
+.app-aurora i:nth-child(2) {
+  width: 62vmax;
+  height: 48vmax;
+  right: -20vmax;
+  top: -20vmax;
+  background: radial-gradient(closest-side, rgba(124, 92, 255, 0.27), transparent);
+  animation: app-drift-b 42s ease-in-out infinite alternate;
+}
+.app-aurora i:nth-child(3) {
+  width: 70vmax;
+  height: 44vmax;
+  left: 24vmax;
+  bottom: -32vmax;
+  background: radial-gradient(closest-side, rgba(34, 211, 238, 0.17), rgba(217, 70, 239, 0.07) 55%, transparent);
+  animation: app-drift-a 50s ease-in-out infinite alternate-reverse;
+}
+@keyframes app-drift-a {
+  to { transform: translate3d(9vmax, 5vmax, 0) scale(1.1); }
+}
+@keyframes app-drift-b {
+  to { transform: translate3d(-8vmax, 7vmax, 0) scale(1.14); }
+}
+
+/* ------------------------------ Surfaces ------------------------------ */
+.app .surface,
+.app .card {
+  position: relative;
+  border: 1px solid transparent;
+  border-radius: 18px;
+  background:
+    linear-gradient(180deg, var(--card-top), var(--card-bottom)) padding-box,
+    linear-gradient(180deg, var(--hairline-strong), var(--hairline) 40%) border-box,
+    var(--bg) border-box;
+  box-shadow: 0 18px 40px -28px rgba(0, 0, 0, 0.9);
+}
+.app .app-sidebar {
+  border-right: 1px solid var(--hairline);
+  background: linear-gradient(180deg, rgba(13, 19, 37, 0.72), rgba(8, 12, 24, 0.86));
+}
+/* The drawer sits over page content on phones, so it has to be opaque. */
+.app .app-drawer .app-sidebar {
+  background: linear-gradient(180deg, #111a34, #090e1b);
+}
+
+/* A card tinted by its tone: colour pools in the top-left corner. */
+.app .tile {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: 18px;
+  background:
+    radial-gradient(130% 120% at 0% 0%, rgb(var(--t1) / 0.3), rgb(var(--t2) / 0.07) 48%, transparent 72%) padding-box,
+    linear-gradient(180deg, #131b31, #0c1120) padding-box,
+    linear-gradient(150deg, rgb(var(--t2) / 0.55), var(--hairline) 45%) border-box,
+    var(--bg) border-box;
+}
+.app .tile-press:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 18px 36px -20px rgb(var(--t1) / 0.75);
+}
+.app .tile-press[aria-checked="true"] {
+  box-shadow: 0 0 0 1.5px rgb(var(--t2) / 0.95), 0 18px 40px -18px rgb(var(--t1) / 0.9);
+}
+
+.app .chip-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: #fff;
+  background: linear-gradient(140deg, rgb(var(--t2)), rgb(var(--t1)) 65%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 8px 18px -8px rgb(var(--t1) / 0.9);
+}
+
+/* Project covers and other image-less headers. */
+.app .cover {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(70% 130% at 88% 0%, rgb(var(--t2) / 0.75), transparent 70%),
+    radial-gradient(90% 150% at 0% 100%, rgb(var(--t1) / 0.85), transparent 72%),
+    #0d1428;
+}
+
+.app .meter {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(148, 170, 230, 0.12);
+}
+.app .meter > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgb(var(--t1)), rgb(var(--t2)));
+}
+
+/* ------------------------------ Controls ------------------------------ */
+.app .btn-primary {
+  background: linear-gradient(135deg, #2560f5, #3d6cff 55%, #6f5bff);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 10px 24px -10px rgba(61, 108, 255, 0.85);
+}
+.app .btn-primary:hover {
+  filter: brightness(1.08);
+}
+.app .btn-secondary {
+  border-color: var(--hairline-strong);
+  background: rgba(148, 170, 230, 0.08);
+}
+.app .btn-secondary:hover {
+  background: rgba(148, 170, 230, 0.16);
+}
+.app .btn-danger {
+  color: #fda4a4;
+  border: 1px solid rgba(248, 113, 113, 0.32);
+  background: rgba(248, 113, 113, 0.1);
+}
+.app .btn-danger:hover {
+  color: #fff;
+  background: #dc2626;
+}
+.app .nav-item:hover {
+  background: rgba(148, 170, 230, 0.09);
+}
+.app .nav-item[aria-current="page"],
+.app .nav-item[aria-selected="true"] {
+  color: var(--text);
+  background: linear-gradient(90deg, rgba(61, 108, 255, 0.36), rgba(124, 92, 255, 0.12));
+  box-shadow: inset 0 0 0 1px rgba(124, 160, 255, 0.22);
+}
+
+/* On/off settings. Still a native checkbox underneath. */
+.app .switch {
+  appearance: none;
+  position: relative;
+  width: 40px;
+  height: 24px;
+  flex-shrink: 0;
+  cursor: pointer;
+  border-radius: 999px;
+  background: rgba(148, 170, 230, 0.24);
+}
+.app .switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 160ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.app .switch:checked {
+  background: linear-gradient(90deg, #2560f5, #38bdf8);
+}
+.app .switch:checked::after {
+  transform: translateX(16px);
+}
+.app input[type="checkbox"]:not(.switch) {
+  accent-color: var(--accent);
+}
+
+/* ------------------------------ Composer ------------------------------ */
+.app .composer {
+  border: 1.5px solid transparent;
+  border-radius: 22px;
+  background:
+    linear-gradient(180deg, #121a31, #0c1223) padding-box,
+    linear-gradient(110deg, rgba(56, 189, 248, 0.6), rgba(61, 108, 255, 0.45) 35%, rgba(124, 92, 255, 0.5) 70%, rgba(217, 70, 239, 0.5)) border-box;
+  box-shadow: 0 30px 70px -34px rgba(61, 108, 255, 0.75);
+}
+.app .composer:focus-within {
+  background:
+    linear-gradient(180deg, #121a31, #0c1223) padding-box,
+    linear-gradient(110deg, #38bdf8, #3d6cff 35%, #7c5cff 70%, #d946ef) border-box;
+  box-shadow: 0 30px 80px -30px rgba(61, 108, 255, 1);
+}
+
+.app .text-aurora {
+  background: linear-gradient(95deg, #7cc4ff, #5b86ff 45%, #a78bfa 75%, #e879f9);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  /* Keeps descenders and the tight tracking from being clipped. */
+  padding: 0 0.06em 0.1em 0;
+  margin-bottom: -0.1em;
+}
+
+.app .bubble-user {
+  background: linear-gradient(135deg, #2560f5, #4a63ff 60%, #6d57f5);
+  box-shadow: 0 14px 30px -18px rgba(61, 108, 255, 0.95);
+}

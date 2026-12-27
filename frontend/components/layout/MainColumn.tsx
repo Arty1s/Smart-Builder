@@ -10,7 +10,7 @@ export default function MainColumn({ children }: { children: React.ReactNode }) 
   const pathname = usePathname() || "";
   const fullBleed = FULL_BLEED.some((r) => r.test(pathname));
   return (
-    <main id="main" className="relative min-w-0 flex-1 overflow-auto bg-[var(--bg)]">
+    <main id="main" className="relative min-w-0 flex-1 overflow-auto">
       {fullBleed ? (
         children
       ) : (

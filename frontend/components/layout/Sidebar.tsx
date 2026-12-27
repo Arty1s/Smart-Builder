@@ -220,7 +220,7 @@ export default function Sidebar() {
   if (hide) return null;
 
   if (authLoading || !user) {
-    return <aside className="h-full w-[68px] min-w-[68px] shrink-0 border-r border-[var(--border)] bg-[var(--sidebar)]" />;
+    return <aside className="app-sidebar h-full w-[68px] min-w-[68px] shrink-0" />;
   }
 
   const width = collapsed ? "w-[68px] min-w-[68px]" : "w-[272px] min-w-[272px]";
@@ -237,18 +237,11 @@ export default function Sidebar() {
         href={href}
         title={collapsed ? label : undefined}
         aria-current={active ? "page" : undefined}
-        className={`group relative flex items-center gap-3 rounded-[10px] px-3 py-2 text-[14px] font-medium transition-colors ${
+        className={`nav-item flex items-center gap-3 rounded-xl px-3 py-2 text-[14px] font-medium ${
           collapsed ? "justify-center" : ""
-        } ${
-          active
-            ? "bg-[var(--hover)] text-[var(--text)]"
-            : "text-[var(--text-secondary)] hover:text-[var(--text)] hover:bg-[var(--hover)]"
-        }`}
+        } ${active ? "text-[var(--text)]" : "text-[var(--text-secondary)] hover:text-[var(--text)]"}`}
       >
-        {active && !collapsed && (
-          <span className="absolute left-0 top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-r-full bg-[var(--accent)]" aria-hidden="true" />
-        )}
-        <IconComp size={18} className={active ? "text-[var(--accent-text)]" : ""} />
+        <IconComp size={18} className={active ? "text-[#9dbbff]" : ""} />
         {!collapsed && <span className="flex-1 truncate">{label}</span>}
         {!collapsed && opts?.badge}
       </Link>
@@ -260,7 +253,7 @@ export default function Sidebar() {
 
   return (
     <aside
-      className={`${width} h-full shrink-0 border-r border-[var(--border)] bg-[var(--sidebar)] flex flex-col transition-[width] duration-200 ease-out overflow-hidden`}
+      className={`${width} app-sidebar h-full shrink-0 flex flex-col transition-[width] duration-200 ease-out overflow-hidden`}
     >
       {/* Header */}
       <div className={`flex items-center px-3 pt-4 pb-3 ${collapsed ? "justify-center" : "justify-between"}`}>
@@ -284,7 +277,7 @@ export default function Sidebar() {
         <Link
           href="/chat"
           title={collapsed ? "New chat" : undefined}
-          className={`flex items-center gap-2.5 rounded-[10px] bg-[var(--accent)] text-[14px] font-semibold text-white shadow-[0_1px_0_rgba(255,255,255,0.15)_inset,0_8px_20px_-8px_var(--accent-ring)] hover:bg-[var(--accent-hover)] ${
+          className={`flex items-center btn-primary gap-2.5 rounded-xl text-[14px] font-semibold text-white ${
             collapsed ? "h-10 w-10 justify-center" : "px-3.5 py-2.5"
           }`}
         >
@@ -295,25 +288,20 @@ export default function Sidebar() {
 
       {/* Nav */}
       <nav className="space-y-0.5 px-3" aria-label="Main">
-        <button
-          type="button"
-          onClick={() => {
-            if (collapsed) setCollapsed(false);
-            setTimeout(() => searchRef.current?.focus(), 50);
-          }}
-          title={collapsed ? "Search" : undefined}
-          className={`flex w-full items-center gap-3 rounded-[10px] px-3 py-2 text-[14px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--text)] ${
-            collapsed ? "justify-center" : ""
-          }`}
-        >
-          <Search size={18} />
-          {!collapsed && (
-            <>
-              <span className="flex-1 text-left">Search</span>
-              <span className="kbd">{isMac ? "⌘" : "Ctrl"} K</span>
-            </>
-          )}
-        </button>
+        {collapsed ? (
+          <button
+            type="button"
+            onClick={() => {
+              setCollapsed(false);
+              setTimeout(() => searchRef.current?.focus(), 50);
+            }}
+            title="Search chats"
+            aria-label="Search chats"
+            className="nav-item flex w-full items-center justify-center rounded-xl px-3 py-2 text-[var(--text-secondary)] hover:text-[var(--text)]"
+          >
+            <Search size={18} />
+          </button>
+        ) : null}
         {navItem("/projects", "Projects", Folder)}
         {navItem("/models", "Explore models", Layers)}
         {navItem("/dashboard", "Usage", BarChart3)}
@@ -321,7 +309,7 @@ export default function Sidebar() {
         {user.is_admin ? navItem("/admin", "Admin", ShieldCheck, { active: pathname === "/admin" }) : null}
       </nav>
 
-      <div className="mx-4 my-3 h-px bg-[var(--border)]" />
+      <div className="mx-4 my-3 h-px bg-[var(--hairline)]" />
 
       {/* Search input */}
       {!collapsed && (
@@ -334,7 +322,7 @@ export default function Sidebar() {
             <input
               ref={searchRef}
               id="skept-sidebar-search"
-              placeholder="Filter conversations"
+              placeholder="Search chats"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
@@ -343,8 +331,11 @@ export default function Sidebar() {
                   (e.target as HTMLInputElement).blur();
                 }
               }}
-              className="w-full rounded-[10px] border border-[var(--border)] bg-[var(--panel)] px-3 py-2 pl-9 text-[13px] text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-none focus:ring-4 focus:ring-[var(--accent-subtle)]"
+              className="w-full rounded-xl border border-[var(--hairline)] bg-[rgba(148,170,230,0.07)] py-2 pl-9 pr-16 text-[13px] text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-none focus:ring-4 focus:ring-[var(--accent-subtle)]"
             />
+            <span className="kbd pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" aria-hidden="true">
+              {isMac ? "⌘" : "Ctrl"} K
+            </span>
           </div>
         </div>
       )}
@@ -407,7 +398,7 @@ export default function Sidebar() {
       </div>
 
       {/* Bottom */}
-      <div className="space-y-1 border-t border-[var(--border)] p-3">
+      <div className="space-y-1 border-t border-[var(--hairline)] p-3">
         {navItem("/settings", "Settings", Settings)}
         <div className="relative">
           <button
@@ -415,12 +406,12 @@ export default function Sidebar() {
             onClick={() => setAccountOpen((v) => !v)}
             aria-expanded={accountOpen}
             aria-haspopup="menu"
-            className={`flex w-full items-center gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--panel)] px-2.5 py-2 transition-colors hover:border-[var(--border-strong)] ${
-              collapsed ? "justify-center border-transparent bg-transparent px-0" : ""
+            className={`flex w-full items-center gap-2.5 nav-item rounded-xl px-2.5 py-2 ${
+              collapsed ? "justify-center px-0" : ""
             }`}
             title={collapsed ? displayName(user) : undefined}
           >
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[var(--accent)] to-[#6b8cff] text-xs font-semibold text-white">
+            <div className="chip-icon tone-violet h-8 w-8 rounded-full text-xs font-semibold">
               {initials(user)}
             </div>
             {!collapsed && (
@@ -518,7 +509,6 @@ function ConvItem({
   onOpen: () => void;
   onDelete: () => void;
 }) {
-  const [menuOpen, setMenuOpen] = useState(false);
   if (collapsed) {
     return (
       <button
@@ -531,12 +521,11 @@ function ConvItem({
     );
   }
   return (
-    <div className={`group flex items-center gap-2 rounded-lg px-2 py-1.5 text-[13.5px] hover:bg-[var(--hover)] ${active ? "bg-[var(--hover)]" : ""}`}>
+    <div aria-current={active ? "page" : undefined}
+      className="nav-item group relative flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13.5px]">
       {pinned ? (
         <Pin size={12} className="shrink-0 fill-[var(--accent)] text-[var(--accent)]" aria-label="Pinned" />
-      ) : (
-        <MessageSquare size={14} className="shrink-0 text-[var(--muted)]" />
-      )}
+      ) : null}
       {editing ? (
         <input
           autoFocus
@@ -554,7 +543,8 @@ function ConvItem({
           {c.title || `Conversation ${c.id}`}
         </button>
       )}
-      <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+      {/* Out of flow until needed, so titles get the full width. */}
+      <div className="pointer-events-none absolute right-1 flex items-center gap-0.5 rounded-md bg-[#16203c] opacity-0 group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100">
         <button onClick={onTogglePin} aria-label={pinned ? "Unpin" : "Pin"} title={pinned ? "Unpin" : "Pin"} className="p-1 text-[var(--muted)] hover:text-[var(--accent)]">
           <Pin size={12} className={pinned ? "fill-[var(--accent)] text-[var(--accent)]" : ""} />
         </button>

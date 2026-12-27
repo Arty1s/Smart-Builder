@@ -18,8 +18,7 @@ import {
   Folder,
 } from "lucide-react";
 import ProjectTypeChip from "./ProjectTypeChip";
-import { TypeIcon } from "./ProjectIcon";
-import { fetchProjectThumbnail, relativeTime, isFavorite, isArchived } from "@/lib/projects";
+import { projectType, fetchProjectThumbnail, relativeTime, isFavorite, isArchived } from "@/lib/projects";
 import type { Project } from "@/lib/types";
 
 type Props = {
@@ -45,6 +44,18 @@ const typeIconMap: Record<string, React.ReactNode> = {
   Design: <Palette size={18} />,
 };
 
+/** Each project type owns a hue, shared with the project page header. */
+export const PROJECT_TONE: Record<string, string> = {
+  General: "violet",
+  Website: "blue",
+  Application: "blue",
+  Coding: "cyan",
+  Research: "green",
+  Writing: "pink",
+  "Data analysis": "amber",
+  Design: "violet",
+};
+
 export default function ProjectCard({
   project,
   excerpt,
@@ -57,7 +68,8 @@ export default function ProjectCard({
   view = "grid",
 }: Props) {
   const router = useRouter();
-  const type = (project.type || "General").toString();
+  const type = projectType(project);
+  const tone = PROJECT_TONE[type];
   const isWeb = type === "Website" || type === "Application";
   const [thumbStatus, setThumbStatus] = useState<"loading" | "loaded" | "missing">("loading");
   const [thumbUrl, setThumbUrl] = useState<string | null>(null);
@@ -122,7 +134,7 @@ export default function ProjectCard({
         <MoreHorizontal size={16} />
       </button>
       {menuOpen && (
-        <div className="absolute right-0 top-full mt-1 z-30 w-44 rounded-[8px] border border-[var(--border)] bg-[var(--panel)] shadow-lg py-1">
+        <div className="absolute right-0 top-full mt-1 z-30 w-44 rounded-xl border border-[var(--border-strong)] bg-[var(--panel)] p-1 shadow-[var(--shadow-lg)]">
           <MenuItem icon={<FolderOpen size={14} />} label="Open" onClick={() => { setMenuOpen(false); open(); }} />
           <MenuItem icon={<Pencil size={14} />} label="Rename" onClick={() => { setMenuOpen(false); onRename?.(project); }} />
           <MenuItem icon={<Pencil size={14} />} label="Edit description" onClick={() => { setMenuOpen(false); onEditDescription?.(project); }} />
@@ -140,10 +152,10 @@ export default function ProjectCard({
       <div
         data-testid="project-card"
         data-project-name={project.name}
-        className="flex items-center gap-3 px-4 py-3 rounded-[10px] border border-[var(--border)] bg-[var(--panel)] hover:bg-[var(--hover)] cursor-pointer"
+        className="flex items-center gap-3 card px-4 py-3 cursor-pointer"
         onClick={open}
       >
-        <div className="text-[var(--text-secondary)]">{typeIconMap[type] || <Folder size={18} />}</div>
+        <div className={`chip-icon tone-${tone} h-10 w-10 rounded-xl`}>{typeIconMap[type] || <Folder size={18} />}</div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
             <span className="font-medium text-[var(--text)] truncate">{project.name}</span>
@@ -158,179 +170,44 @@ export default function ProjectCard({
     );
   }
 
-  // Research card: text-based
-  if (type === "Research") {
-    return (
-      <div
-        data-testid="project-card"
-        data-project-name={project.name}
-        className="flex flex-col gap-3 p-4 rounded-[10px] border border-[var(--border)] bg-[var(--panel)] hover:bg-[var(--hover)] cursor-pointer"
-        onClick={open}
-      >
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex items-center gap-2 text-[var(--text-secondary)]">
-            <BookOpen size={18} />
-            <span className="font-medium text-[var(--text)] truncate">{project.name}</span>
-          </div>
-          {menu}
-        </div>
-        {project.description && (
-          <p className="text-sm text-[var(--muted)] line-clamp-2">{project.description}</p>
-        )}
-        {excerpt && (
-          <p className="text-xs text-[var(--text-secondary)] line-clamp-2 italic">“{excerpt}”</p>
-        )}
-        <div className="flex items-center justify-between mt-auto">
-          <ProjectTypeChip type={type} />
-          <span className="text-xs text-[var(--muted)]">{relativeTime(project.updated_at || project.created_at)}</span>
-        </div>
-      </div>
-    );
-  }
-
-  // Writing card
-  if (type === "Writing") {
-    return (
-      <div
-        data-testid="project-card"
-        data-project-name={project.name}
-        className="flex flex-col gap-3 p-4 rounded-[10px] border border-[var(--border)] bg-[var(--panel)] hover:bg-[var(--hover)] cursor-pointer"
-        onClick={open}
-      >
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Pen size={18} className="text-[var(--text-secondary)]" />
-            <span className="font-medium text-[var(--text)] truncate">{project.name}</span>
-          </div>
-          {menu}
-        </div>
-        {excerpt && <p className="text-sm text-[var(--muted)] line-clamp-3">{excerpt}</p>}
-        {!excerpt && project.description && (
-          <p className="text-sm text-[var(--muted)] line-clamp-2">{project.description}</p>
-        )}
-        <div className="flex items-center justify-between mt-auto">
-          <ProjectTypeChip type={type} />
-          <span className="text-xs text-[var(--muted)]">{relativeTime(project.updated_at || project.created_at)}</span>
-        </div>
-      </div>
-    );
-  }
-
-  // Coding card
-  if (type === "Coding") {
-    return (
-      <div
-        data-testid="project-card"
-        data-project-name={project.name}
-        className="flex flex-col gap-3 p-4 rounded-[10px] border border-[var(--border)] bg-[var(--panel)] hover:bg-[var(--hover)] cursor-pointer"
-        onClick={open}
-      >
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Code size={18} className="text-[var(--text-secondary)]" />
-            <span className="font-medium text-[var(--text)] truncate">{project.name}</span>
-          </div>
-          {menu}
-        </div>
-        {project.description && (
-          <p className="text-sm text-[var(--muted)] line-clamp-2">{project.description}</p>
-        )}
-        <div className="flex items-center justify-between mt-auto">
-          <ProjectTypeChip type={type} />
-          <span className="text-xs text-[var(--muted)]">{relativeTime(project.updated_at || project.created_at)}</span>
-        </div>
-      </div>
-    );
-  }
-
-  // Data / Design: text card (no fake thumbnails)
-  if (type === "Data analysis" || type === "Design") {
-    return (
-      <div
-        data-testid="project-card"
-        data-project-name={project.name}
-        className="flex flex-col gap-3 p-4 rounded-[10px] border border-[var(--border)] bg-[var(--panel)] hover:bg-[var(--hover)] cursor-pointer"
-        onClick={open}
-      >
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex items-center gap-2">
-            {type === "Data analysis" ? <Database size={18} /> : <Palette size={18} />}
-            <span className="font-medium text-[var(--text)] truncate">{project.name}</span>
-          </div>
-          {menu}
-        </div>
-        {project.description && (
-          <p className="text-sm text-[var(--muted)] line-clamp-2">{project.description}</p>
-        )}
-        <div className="flex items-center justify-between mt-auto">
-          <ProjectTypeChip type={type} />
-          <span className="text-xs text-[var(--muted)]">{relativeTime(project.updated_at || project.created_at)}</span>
-        </div>
-      </div>
-    );
-  }
-
-  // General
-  if (type === "General") {
-    return (
-      <div
-        data-testid="project-card"
-        data-project-name={project.name}
-        className="flex flex-col gap-3 p-4 rounded-[10px] border border-[var(--border)] bg-[var(--panel)] hover:bg-[var(--hover)] cursor-pointer"
-        onClick={open}
-      >
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Folder size={18} className="text-[var(--text-secondary)]" />
-            <span className="font-medium text-[var(--text)] truncate">{project.name}</span>
-          </div>
-          {menu}
-        </div>
-        {project.description && (
-          <p className="text-sm text-[var(--muted)] line-clamp-2">{project.description}</p>
-        )}
-        <div className="flex items-center justify-between mt-auto">
-          <ProjectTypeChip type={type} />
-          <span className="text-xs text-[var(--muted)]">{relativeTime(project.updated_at || project.created_at)}</span>
-        </div>
-      </div>
-    );
-  }
-
-  // Website / Application card with thumbnail
   return (
     <div
       data-testid="project-card"
       data-project-name={project.name}
-      className="flex flex-col rounded-[10px] border border-[var(--border)] bg-[var(--panel)] overflow-hidden hover:bg-[var(--hover)] cursor-pointer"
+      className={`card tile-press tone-${tone} flex cursor-pointer flex-col`}
       onClick={open}
     >
-      <div className="relative w-full aspect-[16/9] bg-[var(--bg)] border-b border-[var(--border)]">
-        {thumbStatus === "loading" && (
-          <div className="absolute inset-0 animate-pulse bg-[var(--hover)]" />
-        )}
-        {thumbStatus === "loaded" && thumbUrl && (
+      <div className="cover relative aspect-[16/8] w-full rounded-t-[17px]">
+        {isWeb && thumbStatus === "loading" && <div className="absolute inset-0 animate-pulse bg-[rgba(255,255,255,0.06)]" />}
+        {isWeb && thumbStatus === "loaded" && thumbUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={thumbUrl} alt={project.name} className="absolute inset-0 w-full h-full object-cover" />
+          <img src={thumbUrl} alt={project.name} className="absolute inset-0 h-full w-full object-cover" />
+        ) : (
+          <span className="absolute bottom-4 left-4 text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.35)] [&_svg]:h-8 [&_svg]:w-8" aria-hidden="true">
+            {typeIconMap[type] || <Folder />}
+          </span>
         )}
-        {thumbStatus === "missing" && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-[var(--muted)]">
-            <Globe size={28} />
-            <span className="text-xs">No preview yet</span>
-          </div>
-        )}
+        {fav && <Star size={16} className="absolute right-4 top-4 fill-white text-white" aria-label="Favorite" />}
       </div>
-      <div className="p-4 flex flex-col gap-2">
+      <div className="flex flex-1 flex-col gap-1.5 p-4">
         <div className="flex items-start justify-between gap-2">
-          <span className="font-medium text-[var(--text)] truncate">{project.name}</span>
+          <Link
+            href={`/projects/${project.id}`}
+            onClick={(e) => e.stopPropagation()}
+            className="min-w-0 truncate pt-0.5 text-[15px] font-semibold text-[var(--text)]"
+          >
+            {project.name}
+          </Link>
           {menu}
         </div>
-        {project.description && (
-          <p className="text-sm text-[var(--muted)] line-clamp-2">{project.description}</p>
-        )}
-        <div className="flex items-center justify-between mt-1">
-          <ProjectTypeChip type={type} />
-          <span className="text-xs text-[var(--muted)]">{relativeTime(project.updated_at || project.created_at)}</span>
+        {type === "Writing" && excerpt ? (
+          <p className="line-clamp-2 text-[13.5px] leading-snug text-[var(--text-secondary)]">{excerpt}</p>
+        ) : project.description ? (
+          <p className="line-clamp-2 text-[13.5px] leading-snug text-[var(--text-secondary)]">{project.description}</p>
+        ) : null}
+        <div className="mt-auto flex items-center justify-between pt-3 text-[12.5px] text-[var(--muted)]">
+          <span>{archived ? `${type}, archived` : type}</span>
+          <span>{relativeTime(project.updated_at || project.created_at)}</span>
         </div>
       </div>
     </div>
@@ -355,7 +232,7 @@ function MenuItem({
         e.stopPropagation();
         onClick();
       }}
-      className={`w-full flex items-center gap-2 px-3 py-1.5 text-sm text-left hover:bg-[var(--hover)] ${
+      className={`w-full flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm text-left hover:bg-[var(--hover)] ${
         danger ? "text-red-400" : "text-[var(--text)]"
       }`}
     >

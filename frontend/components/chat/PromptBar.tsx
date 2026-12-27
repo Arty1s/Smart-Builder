@@ -69,7 +69,7 @@ export default function PromptBar({
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${Math.min(Math.max(el.scrollHeight, 120), 240)}px`;
+    el.style.height = `${Math.min(Math.max(el.scrollHeight, 84), 240)}px`;
   };
 
   useEffect(() => {
@@ -167,7 +167,7 @@ export default function PromptBar({
           ))}
         </div>
       )}
-      <div className="group/composer rounded-2xl border border-[var(--border-strong)] bg-[var(--composer)] p-3 shadow-[var(--shadow-md)] transition-[border-color,box-shadow] focus-within:border-[var(--accent)] focus-within:shadow-[0_0_0_4px_var(--accent-subtle),var(--shadow-md)]">
+      <div className="composer rounded-2xl border border-[var(--border-strong)] bg-[var(--composer)] p-3">
         <label htmlFor="skept-composer" className="sr-only">Message</label>
         <textarea
           id="skept-composer"
@@ -223,10 +223,10 @@ export default function PromptBar({
                 disabled={!canSend}
                 aria-label="Send"
                 title="Send (Enter)"
-                className={`inline-flex h-10 w-12 items-center justify-center rounded-xl text-white transition-all ${
+                className={`inline-flex h-10 w-12 items-center justify-center rounded-xl ${
                   canSend
-                    ? "bg-[var(--accent)] shadow-[0_8px_20px_-8px_var(--accent-ring)] hover:bg-[var(--accent-hover)]"
-                    : "cursor-not-allowed bg-[var(--accent)] opacity-40"
+                    ? "btn-primary text-white"
+                    : "cursor-not-allowed bg-[rgba(148,170,230,0.16)] text-[var(--muted)]"
                 }`}
               >
                 {disabled ? <Loader2 size={18} className="animate-spin" /> : <SendHorizontal size={18} />}
@@ -235,7 +235,7 @@ export default function PromptBar({
           </div>
         </div>
       </div>
-      <p className="px-1 text-center text-[11.5px] text-[var(--muted)]">
+      <p className="hidden px-1 text-center text-[11.5px] text-[var(--muted)] sm:block">
         <span className="kbd">Enter</span> to send · <span className="kbd">Shift</span> + <span className="kbd">Enter</span> for a new line · <span className="kbd">/</span> to focus
       </p>
     </div>
