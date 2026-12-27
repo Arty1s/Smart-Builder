@@ -13,4 +13,5 @@ if BACKEND not in sys.path:
 import uvicorn  # noqa: E402
 
 if __name__ == "__main__":
-    uvicorn.run("app.social.server:app", host=os.getenv("SOCIAL_HOST", "0.0.0.0"), port=8100, access_log=False)
+    uvicorn.run("app.social.server:app", host=os.getenv("SOCIAL_HOST", "0.0.0.0"), port=8100, access_log=False,
+                timeout_graceful_shutdown=5)

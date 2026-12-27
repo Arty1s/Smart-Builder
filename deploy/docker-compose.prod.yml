@@ -13,6 +13,7 @@ x-backend: &backend
     REDIS_URL: redis://redis:6379/0
     STORAGE_PATH: /data/storage
     CORS_ORIGINS: https://${DOMAIN:?set DOMAIN}
+    SOCIAL_BROWSER_URL: http://social:8100
   volumes:
     - storage_data:/data
   depends_on:
@@ -59,6 +60,34 @@ services:
   worker:
     <<: *backend
     command: python scripts/run_worker.py
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # Social hub browser (Chromium). Not published: only the api container talks to
+  # it. The limits keep a heavy page from starving the rest of the server.
+  social:
+    <<: *backend
+    build:
+      context: ../backend
+      dockerfile: Dockerfile.social
+    image: smart-builder-social:latest
+    init: true
+    shm_size: 512m
+    mem_limit: 1600m
+    memswap_limit: 1600m
+    cpus: 1.5
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 30s
+    volumes:
+      - storage_data:/data:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8100/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     depends_on:
       api:
         condition: service_healthy

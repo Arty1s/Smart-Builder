@@ -219,6 +219,7 @@ class Engine:
                 else "Everything is filled in. Check it, then press the post button here."
             )
         except LoginNeeded:
+            await self._forget_login(session)
             session.note = "This account is logged out. Log in here, then close."
         except StepFailed as exc:
             session.note = f"{exc}. " + ("Posting to this account will not work yet." if test else "Finish the post here by hand.")
@@ -269,6 +270,14 @@ class Engine:
                 if cookie["value"] and (not value or cookie["value"] == value):
                     return True
         return False
+
+    @staticmethod
+    async def _forget_login(session: LiveSession) -> None:
+        """Drop a login cookie the site rejected, so it can't pass for a login."""
+        try:
+            await session.context.clear_cookies(name=session.platform.auth_cookie.partition("=")[0])
+        except PlaywrightError:
+            pass
 
     async def _save_login(self, session: LiveSession) -> None:
         """Keep the browser's cookies, encrypted. They also renew on each use."""
@@ -525,11 +534,9 @@ class Engine:
             return
         except LoginNeeded:
             detail = f"{session.account_name} is logged out. Log in, then retry."
-            with self.db() as db:
-                account = db.get(SocialAccount, account_id)
-                if account:
-                    account.status = "needs_login"
-                    db.commit()
+            # The site no longer accepts this cookie; without it the account
+            # is saved as needing a login.
+            await self._forget_login(session)
         except StepFailed as exc:
             detail = f"{exc}. Nothing was posted."
         except Exception as exc:

@@ -7,17 +7,20 @@ ENV PLAYWRIGHT_BROWSERS_PATH=/opt/browsers
 COPY requirements.txt requirements-social.txt /srv/backend/
 RUN pip install --no-cache-dir -r requirements-social.txt \
     && apt-get update \
-    && apt-get install -y --no-install-recommends xvfb xauth fonts-noto-color-emoji fonts-liberation \
+    && apt-get install -y --no-install-recommends xvfb fonts-noto-color-emoji fonts-liberation \
     && playwright install --with-deps --no-shell chromium \
     && rm -rf /var/lib/apt/lists/* \
-    && useradd --create-home --uid 10001 social
+    && useradd --create-home --uid 10001 social \
+    && mkdir -m 1777 -p /tmp/.X11-unix
 
 COPY . /srv/backend
 
 ENV PYTHONPATH=/srv/backend:/srv \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    DISPLAY=:99
 
 # Web pages run in here, so not as root.
 USER social
 EXPOSE 8100
-CMD ["xvfb-run", "-a", "-s", "-screen 0 1360x900x24 -nolisten tcp", "python", "scripts/run_social.py"]
+# exec, so a stop signal reaches the app and it can save logins on the way out.
+CMD ["sh", "-c", "rm -f /tmp/.X99-lock; Xvfb :99 -screen 0 1360x900x24 -nolisten tcp & exec python scripts/run_social.py"]

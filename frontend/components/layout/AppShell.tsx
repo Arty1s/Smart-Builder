@@ -45,6 +45,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     return <div className="w-full min-w-0">{children}</div>;
   }
 
+  if (pathname.startsWith("/admin/social")) {
+    // The social hub is its own dashboard with its own navigation.
+    return <div className="w-full min-w-0">{children}</div>;
+  }
+
   return (
     <div className="flex h-screen w-full overflow-hidden bg-[var(--bg)]">
       <div className="hidden h-full shrink-0 md:flex">
