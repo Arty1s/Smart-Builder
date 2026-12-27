@@ -46,7 +46,7 @@ const typeIconMap: Record<string, React.ReactNode> = {
 
 /** Each project type owns a hue, shared with the project page header. */
 export const PROJECT_TONE: Record<string, string> = {
-  General: "violet",
+  General: "slate",
   Website: "blue",
   Application: "blue",
   Coding: "cyan",
@@ -152,7 +152,7 @@ export default function ProjectCard({
       <div
         data-testid="project-card"
         data-project-name={project.name}
-        className="flex items-center gap-3 card px-4 py-3 cursor-pointer"
+        className={`card flex cursor-pointer items-center gap-3 px-4 py-3 ${menuOpen ? "z-20" : ""}`}
         onClick={open}
       >
         <div className={`chip-icon tone-${tone} h-10 w-10 rounded-xl`}>{typeIconMap[type] || <Folder size={18} />}</div>
@@ -174,10 +174,10 @@ export default function ProjectCard({
     <div
       data-testid="project-card"
       data-project-name={project.name}
-      className={`card tile-press tone-${tone} flex cursor-pointer flex-col`}
+      className={`card tile-press tone-${tone} flex cursor-pointer flex-col ${menuOpen ? "z-20" : ""}`}
       onClick={open}
     >
-      <div className="cover relative aspect-[16/8] w-full rounded-t-[17px]">
+      <div className="cover relative aspect-[16/7] w-full rounded-t-[17px]">
         {isWeb && thumbStatus === "loading" && <div className="absolute inset-0 animate-pulse bg-[rgba(255,255,255,0.06)]" />}
         {isWeb && thumbStatus === "loaded" && thumbUrl ? (
           // eslint-disable-next-line @next/next/no-img-element

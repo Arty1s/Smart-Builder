@@ -333,7 +333,7 @@ export default function Sidebar() {
               }}
               className="w-full rounded-xl border border-[var(--hairline)] bg-[rgba(148,170,230,0.07)] py-2 pl-9 pr-16 text-[13px] text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-none focus:ring-4 focus:ring-[var(--accent-subtle)]"
             />
-            <span className="kbd pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" aria-hidden="true">
+            <span className="kbd pointer-events-none absolute hidden md:inline-flex right-2.5 top-1/2 -translate-y-1/2" aria-hidden="true">
               {isMac ? "⌘" : "Ctrl"} K
             </span>
           </div>

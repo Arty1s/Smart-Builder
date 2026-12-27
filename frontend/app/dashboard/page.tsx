@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { api } from "@/lib/api";
@@ -20,6 +20,8 @@ type OrgUsage = {
   spend?: { total_cost_usd?: number; input_tokens?: number; output_tokens?: number; cached_tokens?: number; record_count?: number };
   usage_by_model?: Array<{ model_id: number; input_tokens?: number; output_tokens?: number; cost_usd?: number; records?: number }>;
 };
+
+const HISTORY_PREVIEW = 8;
 
 function modeLabel(mode?: string | null): string {
   switch (mode) {
@@ -60,6 +62,7 @@ export default function DashboardPage() {
   const [loadingData, setLoadingData] = useState(false);
   const [models, setModels] = useState<Model[]>([]);
 
+  const [showAllRuns, setShowAllRuns] = useState(false);
   const [latencyAvg, setLatencyAvg] = useState<number | null>(null);
   const [verificationCount, setVerificationCount] = useState(0);
   const [escalationCount, setEscalationCount] = useState(0);
@@ -317,7 +320,7 @@ export default function DashboardPage() {
           )}
         </Card>
 
-        <Card>
+        <Card className="flex flex-col">
           <SectionTitle title="Savings" subtitle="Against the reference model" />
           {hasSavings ? (
             <div className="space-y-2 text-sm">
@@ -355,7 +358,7 @@ export default function DashboardPage() {
               No reference model is set yet, so there is nothing to compare against.
             </p>
           )}
-          <Link href="/reports/monthly" className="mt-4 inline-flex items-center gap-1 text-[13px] font-medium text-[var(--accent-text)] hover:underline">
+          <Link href="/reports/monthly" className="mt-auto inline-flex items-center gap-1 pt-5 text-[13px] font-medium text-[var(--accent-text)] hover:underline">
             Monthly report <ArrowUpRight size={14} />
           </Link>
         </Card>
@@ -363,7 +366,7 @@ export default function DashboardPage() {
 
       <Card className="!p-0 overflow-hidden">
         <div className="px-5 pt-5">
-          <SectionTitle title="Task history" subtitle="Most recent 30 runs" />
+          <SectionTitle title="Task history" subtitle={executions.length > HISTORY_PREVIEW ? `Latest ${showAllRuns ? Math.min(30, executions.length) : HISTORY_PREVIEW} of ${executions.length} runs` : undefined} />
         </div>
         {executions.length === 0 ? (
           <EmptyState title="No tasks yet" description="Start a chat and your runs will be listed here." mascot />
@@ -381,7 +384,7 @@ export default function DashboardPage() {
                 </tr>
               </thead>
               <tbody>
-                {executions.slice(0, 30).map((e) => (
+                {executions.slice(0, showAllRuns ? 30 : HISTORY_PREVIEW).map((e) => (
                   <tr key={e.id} className="border-b border-[var(--hairline)] last:border-0 hover:bg-[rgba(148,170,230,0.06)]">
                     <td className="max-w-[320px] px-5 py-3">
                       <Link href={`/executions/${e.id}`} className="block truncate font-medium text-[var(--text)] hover:text-[var(--accent-text)]">
@@ -398,6 +401,13 @@ export default function DashboardPage() {
                 ))}
               </tbody>
             </table>
+            {executions.length > HISTORY_PREVIEW ? (
+              <div className="border-t border-[var(--hairline)] p-2 text-center">
+                <Button variant="ghost" size="sm" onClick={() => setShowAllRuns((v) => !v)}>
+                  {showAllRuns ? "Show fewer" : "Show more runs"}
+                </Button>
+              </div>
+            ) : null}
           </div>
         )}
       </Card>
@@ -493,15 +503,25 @@ function StatusBadge({ status }: { status: string }) {
 
 function SpendChart({ series, max }: { series: Array<{ day: string; value: number }>; max: number }) {
   const [hover, setHover] = useState<number | null>(null);
-  const W = 720, H = 220, padL = 44, padB = 24, padT = 12;
+  // Drawn at the container's real width so labels stay readable on phones.
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  const [W, setW] = useState(720);
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([entry]) => setW(Math.max(260, Math.round(entry.contentRect.width))));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const H = W < 520 ? 200 : 280, padL = 44, padB = 24, padT = 12;
   const plotW = W - padL - 8, plotH = H - padB - padT;
   const step = plotW / Math.max(series.length, 1);
-  const barW = Math.max(4, Math.min(18, step - 2));
+  const barW = Math.max(3, Math.min(18, step - 2));
   const ticks = [0, 0.5, 1].map((f) => f * max);
   const h = hover !== null ? series[hover] : null;
   return (
-    <div className="relative">
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-[220px] w-full" role="img" aria-label="Daily spend bar chart" onMouseLeave={() => setHover(null)}>
+    <div className="relative" ref={boxRef}>
+      <svg height={H} viewBox={`0 0 ${W} ${H}`} className="block w-full" role="img" aria-label="Daily spend bar chart" onMouseLeave={() => setHover(null)}>
         <defs>
           {/* userSpace, so a tall bar reaches the bright end and a short one stays blue. */}
           <linearGradient id="spend-bar" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={padT + plotH} y2={padT}>
@@ -514,7 +534,7 @@ function SpendChart({ series, max }: { series: Array<{ day: string; value: numbe
           return (
             <g key={i}>
               <line x1={padL} x2={W - 8} y1={y} y2={y} stroke="var(--hairline)" strokeDasharray={i === 0 ? undefined : "3 4"} />
-              <text x={padL - 8} y={y + 4} textAnchor="end" fontSize="10" fill="var(--muted)">{formatUsd(t)}</text>
+              <text x={padL - 8} y={y + 4} textAnchor="end" fontSize="11" fill="var(--muted)">{formatUsd(t)}</text>
             </g>
           );
         })}
@@ -532,7 +552,7 @@ function SpendChart({ series, max }: { series: Array<{ day: string; value: numbe
                 />
               )}
               {(i === 0 || (i + 1) % 5 === 0) && (
-                <text x={padL + i * step + step / 2} y={H - 6} textAnchor="middle" fontSize="10" fill="var(--muted)">{Number(s.day.slice(8))}</text>
+                <text x={padL + i * step + step / 2} y={H - 6} textAnchor="middle" fontSize="11" fill="var(--muted)">{Number(s.day.slice(8))}</text>
               )}
             </g>
           );

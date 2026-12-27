@@ -27,6 +27,7 @@ function providerBrand(provider?: Provider | null) {
 
 function formatContext(ctx?: number | null) {
   if (!ctx) return "Not published";
+  if (ctx >= 1_000_000) return `${+(ctx / 1_000_000).toFixed(1)}M tokens`;
   if (ctx >= 1000) return `${Math.round(ctx / 1000)}k tokens`;
   return `${ctx} tokens`;
 }
@@ -50,6 +51,7 @@ function pricingOf(model: Model) {
 function formatPricing(model: Model) {
   const p = pricingOf(model);
   if (!p) return "Not published";
+  if (Number(p.input) === 0 && Number(p.output) === 0) return "Free";
   const inStr = p.input != null ? `$${Number(p.input).toFixed(2)}` : "n/a";
   const outStr = p.output != null ? `$${Number(p.output).toFixed(2)}` : "n/a";
   return `${inStr} / ${outStr} per 1M`;
@@ -63,6 +65,10 @@ function capabilityDescriptions(model: Model) {
   if (model.context_window && model.context_window >= 100000) caps.push("Handles long documents");
   if (caps.length === 0) caps.push("Generates text");
   return caps;
+}
+
+function sentence(items: string[]) {
+  return items.map((s, i) => (i === 0 ? s : s.charAt(0).toLowerCase() + s.slice(1))).join(", ") + ".";
 }
 
 function modalities(model: Model) {
@@ -170,7 +176,7 @@ export default function ModelsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Explore models"
-        description="Every model Skept can route to, with capabilities, context size and pricing. Compare up to three side by side."
+        description="Every model Skept can route to. Compare up to three side by side."
         icon={<Layers size={20} />}
         tone="cyan"
       />
@@ -269,7 +275,7 @@ export default function ModelsPage() {
                     {available ? "Available" : "Unavailable"}
                   </span>
                 </div>
-                <p className="mt-4 text-[13.5px] leading-relaxed text-[var(--text-secondary)]">{capabilityDescriptions(m).join(", ")}.</p>
+                <p className="mt-4 text-[13.5px] leading-relaxed text-[var(--text-secondary)]">{sentence(capabilityDescriptions(m))}</p>
                 <dl className="mt-4 space-y-1.5 text-[13px]">
                   <div className="flex justify-between gap-3">
                     <dt className="text-[var(--muted)]">Context</dt>

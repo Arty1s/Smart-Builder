@@ -562,12 +562,14 @@ export default function SettingsPage() {
               {conversations.length === 0 ? (
                 <EmptyState title="No conversations" />
               ) : (
-                conversations.map((c) => (
-                  <div key={c.id} className="flex items-center justify-between border-b border-[var(--hairline)] py-2 text-sm">
+                <div className="max-h-[300px] overflow-y-auto pr-2">
+                {conversations.map((c) => (
+                  <div key={c.id} className="flex items-center justify-between gap-3 border-b border-[var(--hairline)] py-2 text-sm">
                     <div>{c.title || `Conversation #${c.id}`}</div>
                     <Button variant="danger" size="sm" onClick={() => setConfirmConvId(c.id)}>Delete</Button>
                   </div>
-                ))
+                ))}
+                </div>
               )}
             </div>
           </Card>
@@ -626,7 +628,7 @@ export default function SettingsPage() {
         {section === "Billing" && (
           <div className="space-y-4">
             {subscription?.test_mode === true && (
-              <div role="status" className="text-sm rounded-md border border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400 px-3 py-2">
+              <div role="status" className="text-sm rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400 px-3 py-2">
                 Test mode — no real charges. Subscriptions and invoices here are records only.
               </div>
             )}
