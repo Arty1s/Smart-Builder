@@ -197,7 +197,6 @@ export default function MonthlyReportView({ data, loading, error, month }: Props
     return (
       <EmptyState
         title={month ? `No data for ${month}.` : "No monthly report data available."}
-        mascot
       />
     );
   }

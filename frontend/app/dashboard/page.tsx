@@ -369,7 +369,7 @@ export default function DashboardPage() {
           <SectionTitle title="Task history" subtitle={executions.length > HISTORY_PREVIEW ? `Latest ${showAllRuns ? Math.min(30, executions.length) : HISTORY_PREVIEW} of ${executions.length} runs` : undefined} />
         </div>
         {executions.length === 0 ? (
-          <EmptyState title="No tasks yet" description="Start a chat and your runs will be listed here." mascot />
+          <EmptyState title="No tasks yet" description="Start a chat and your runs will be listed here." />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-[13px]">
