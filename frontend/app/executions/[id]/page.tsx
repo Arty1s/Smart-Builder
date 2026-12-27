@@ -346,7 +346,7 @@ export default function ExecutionDetailPage() {
           </div>
         )}
 
-        {!execution && !error && <EmptyState title="No execution" mascot />}
+        {!execution && !error && <EmptyState title="No execution" />}
 
         {execution && (
           <>

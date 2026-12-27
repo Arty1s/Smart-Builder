@@ -32,13 +32,14 @@
 - Right details panel (executions): 320px, collapsible, hidden by default on <lg.
 
 ## Components (frontend/components/ui)
-- Button (primary/ghost/danger, sizes sm/md), Input, Select, Card (flat, 1px border, no shadow), Badge (evidence + status only), EmptyState (mascot snake-case optional), Spinner, ErrorBanner, Tabs, Dialog (confirm for deletes).
+- Button (primary/ghost/danger, sizes sm/md), Input, Select, Card (flat, 1px border, no shadow), Badge (evidence + status only), EmptyState, Spinner, ErrorBanner, Tabs, Dialog (confirm for deletes).
 - EvidenceBadge already exists — keep + light-mode safe.
 
 ## Mascot
 - Owner-supplied owl turnaround sheet, cut out to transparent WebP: `public/brand/owl-full.webp` (full-body front) and `public/brand/owl-head.webp` (head close-up). Favicon: `app/icon.png`.
 - `<Mascot size variant>` (`components/chat/Mascot.tsx`) and `<Logo>` (`components/brand/Logo.tsx`). Sizes up to 64px use the head and larger sizes use the full body.
-- Use in: logo/wordmark, landing hero, login panel, chat welcome, assistant avatar, empty states and 404/error pages.
+- Signed-in app: the logo only. No mascot on the chat home, replies, empty states or 404/error pages (owner's decision, Dec 2026).
+- Public site: landing, about and the login panel may use the mascot.
 - Do not generate new mascot art with AI image tools; derive from the owner's sheet.
 
 ## Accessibility / motion

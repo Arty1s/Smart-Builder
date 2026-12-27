@@ -11,7 +11,6 @@ import Input from "@/components/ui/Input";
 import Select from "@/components/ui/Select";
 import Card from "@/components/ui/Card";
 import EmptyState from "@/components/ui/EmptyState";
-import Mascot from "@/components/chat/Mascot";
 import Spinner from "@/components/ui/Spinner";
 import ErrorBanner from "@/components/ui/ErrorBanner";
 import Dialog from "@/components/ui/Dialog";
@@ -341,7 +340,6 @@ export default function ProjectsPage() {
       {/* Empty state */}
       {isEmpty ? (
         <div className="flex flex-col items-center justify-center py-20 text-center">
-          <div className="mb-4"><Mascot size={140} alt="" /></div>
           <h2 className="text-lg font-semibold text-[var(--text)]">Your ideas deserve their own space.</h2>
           <p className="text-sm text-[var(--muted)] mt-2 max-w-md">
             Create a project to keep your conversations, files, instructions and work together.
