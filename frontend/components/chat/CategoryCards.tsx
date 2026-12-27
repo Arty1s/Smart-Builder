@@ -5,6 +5,7 @@ import { BarChart3, Code2, PenLine, Search } from "lucide-react";
 
 export type Category = {
   id: string;
+  tone: string;
   title: string;
   description: string;
   icon: React.ReactNode;
@@ -12,10 +13,10 @@ export type Category = {
 };
 
 export const CATEGORIES: Category[] = [
-  { id: "build", title: "Build & code", description: "Create, debug, and improve code", icon: <Code2 size={20} />, placeholder: "Describe the code you want to build or fix..." },
-  { id: "research", title: "Research", description: "Find, analyze, and synthesize information", icon: <Search size={20} />, placeholder: "What would you like to research?" },
-  { id: "write", title: "Write", description: "Draft, edit, and polish any content", icon: <PenLine size={20} />, placeholder: "What would you like to write?" },
-  { id: "analyze", title: "Analyze", description: "Explore data, spot patterns, and get insights", icon: <BarChart3 size={20} />, placeholder: "What data or question should I analyze?" },
+  { id: "build", tone: "blue", title: "Build & code", description: "Create, debug, and improve code", icon: <Code2 size={20} />, placeholder: "Describe the code you want to build or fix..." },
+  { id: "research", tone: "cyan", title: "Research", description: "Find, analyze, and synthesize information", icon: <Search size={20} />, placeholder: "What would you like to research?" },
+  { id: "write", tone: "pink", title: "Write", description: "Draft, edit, and polish any content", icon: <PenLine size={20} />, placeholder: "What would you like to write?" },
+  { id: "analyze", tone: "amber", title: "Analyze", description: "Explore data, spot patterns, and get insights", icon: <BarChart3 size={20} />, placeholder: "What data or question should I analyze?" },
 ];
 
 export default function CategoryCards({
@@ -26,7 +27,7 @@ export default function CategoryCards({
   onSelect: (id: string) => void;
 }) {
   return (
-    <div className="grid w-full grid-cols-2 gap-3 xl:grid-cols-4" role="radiogroup" aria-label="Task type">
+    <div className="grid w-full grid-cols-2 gap-3 lg:grid-cols-4" role="radiogroup" aria-label="Task type">
       {CATEGORIES.map((cat) => {
         const active = selected === cat.id;
         return (
@@ -36,21 +37,13 @@ export default function CategoryCards({
             role="radio"
             aria-checked={active}
             onClick={() => onSelect(cat.id)}
-            className={`group relative flex flex-col items-start justify-start overflow-hidden rounded-2xl border p-4 text-left transition-all hover:-translate-y-0.5 ${
-              active
-                ? "border-[var(--accent)] bg-[var(--accent-subtle)] shadow-[0_0_0_1px_var(--accent),0_12px_30px_-12px_var(--accent-ring)]"
-                : "border-[var(--border)] bg-[var(--panel)] hover:border-[var(--border-strong)] hover:shadow-[var(--shadow-md)]"
-            }`}
+            className={`tile tile-press tone-${cat.tone} flex flex-col items-start p-4 text-left`}
           >
-            <div
-              className={`mb-3 inline-flex h-9 w-9 items-center justify-center rounded-xl ${
-                active ? "bg-[var(--accent)] text-white" : "bg-[var(--panel-2)] text-[var(--accent-text)] group-hover:bg-[var(--accent-subtle)]"
-              }`}
-            >
+            <span className="chip-icon mb-4 h-10 w-10 rounded-xl" aria-hidden="true">
               {cat.icon}
-            </div>
-            <div className="text-[15px] font-semibold text-[var(--text)]">{cat.title}</div>
-            <div className="mt-1 text-[12.5px] leading-snug text-[var(--text-secondary)]">{cat.description}</div>
+            </span>
+            <span className="text-[15px] font-semibold text-[var(--text)]">{cat.title}</span>
+            <span className="mt-1 text-[13px] leading-snug text-[var(--text-secondary)]">{cat.description}</span>
           </button>
         );
       })}

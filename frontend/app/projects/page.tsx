@@ -317,7 +317,7 @@ export default function ProjectsPage() {
     }
   };
 
-  if (loading) return <p className="p-6">Loading...</p>;
+  if (loading) return <div className="flex justify-center py-20"><Spinner /></div>;
   if (!user) return null;
 
   const isEmpty = !loadingData && projects.length === 0;
@@ -328,6 +328,7 @@ export default function ProjectsPage() {
         title="Projects"
         description="Organize your work, keep context, and pick up where you left off."
         icon={<FolderOpen size={20} />}
+        tone="violet"
         actions={
           <Button onClick={() => setCreateOpen(true)}>
             <Plus size={16} /> New project
@@ -360,7 +361,7 @@ export default function ProjectsPage() {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search projects..."
-                className="w-full bg-[var(--panel)] border border-[var(--border)] rounded-md pl-9 pr-3 py-2 text-sm text-[var(--text)] placeholder:text-[var(--muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                className="w-full rounded-xl border border-[var(--border)] bg-[var(--panel)] py-2 pl-9 pr-3 text-sm text-[var(--text)] placeholder:text-[var(--muted)] hover:border-[var(--border-strong)] focus:border-[var(--accent)] focus:outline-none focus:ring-4 focus:ring-[var(--accent-subtle)]"
               />
             </div>
             <Select
@@ -388,7 +389,7 @@ export default function ProjectsPage() {
               value={sort}
               onChange={(e) => setSort(e.target.value)}
             />
-            <div className="flex items-center border border-[var(--border)] rounded-md overflow-hidden">
+            <div className="flex items-center overflow-hidden rounded-xl border border-[var(--border)]">
               <button
                 type="button"
                 onClick={() => setView("grid")}
@@ -418,7 +419,7 @@ export default function ProjectsPage() {
             <div
               className={
                 view === "grid"
-                  ? "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5"
+                  ? "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"
                   : "flex flex-col gap-2"
               }
             >
@@ -440,7 +441,7 @@ export default function ProjectsPage() {
               <button
                 type="button"
                 onClick={() => setCreateOpen(true)}
-                className="flex flex-col items-center justify-center gap-2 p-6 rounded-[10px] border-2 border-dashed border-[var(--border)] text-[var(--muted)] hover:text-[var(--text)] hover:border-[var(--accent)] transition-colors min-h-[140px]"
+                className="flex flex-col items-center justify-center gap-2 min-h-[140px] rounded-[18px] border-2 border-dashed border-[var(--hairline-strong)] p-6 text-[var(--text-secondary)] hover:border-[rgba(124,196,255,0.6)] hover:text-[var(--text)]"
               >
                 <FolderPlus size={24} />
                 <span className="text-sm font-medium">Create a new project</span>
@@ -453,15 +454,15 @@ export default function ProjectsPage() {
       {/* Create modal */}
       {createOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
           onClick={() => setCreateOpen(false)}
         >
           <div
-            className="w-full max-w-lg rounded-[10px] border border-[var(--border)] bg-[var(--panel)] p-5 text-[var(--text)] shadow-lg"
+            className="w-full max-w-lg surface p-6 text-[var(--text)]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-3">
-              <h2 className="text-sm font-semibold">New project</h2>
+              <h2 className="text-base font-semibold">New project</h2>
               <button onClick={() => setCreateOpen(false)} className="text-[var(--muted)] hover:text-[var(--text)]">
                 <X size={16} />
               </button>
@@ -507,7 +508,7 @@ export default function ProjectsPage() {
                   value={cInstr}
                   onChange={(e) => setCInstr(e.target.value)}
                   rows={3}
-                  className="w-full bg-[var(--panel)] border border-[var(--border)] rounded-md px-3 py-2 text-sm text-[var(--text)] placeholder:text-[var(--muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--panel)] px-3 py-2 text-sm text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-none focus:ring-4 focus:ring-[var(--accent-subtle)]"
                 />
               </div>
               <div className="flex justify-end gap-2 pt-2">
@@ -526,14 +527,14 @@ export default function ProjectsPage() {
       {/* Edit modal */}
       {edit && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
           onClick={() => setEdit(null)}
         >
           <div
-            className="w-full max-w-lg rounded-[10px] border border-[var(--border)] bg-[var(--panel)] p-5 text-[var(--text)] shadow-lg"
+            className="w-full max-w-lg surface p-6 text-[var(--text)]"
             onClick={(e) => e.stopPropagation()}
           >
-            <h2 className="text-sm font-semibold mb-3">
+            <h2 className="text-base font-semibold mb-3">
               {edit.mode === "rename" ? "Rename project" : "Edit description"}
             </h2>
             <div className="space-y-3">

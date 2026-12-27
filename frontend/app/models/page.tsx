@@ -9,6 +9,8 @@ import { api } from "@/lib/api";
 import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
+import Select from "@/components/ui/Select";
+import Spinner from "@/components/ui/Spinner";
 import EmptyState from "@/components/ui/EmptyState";
 import Dialog from "@/components/ui/Dialog";
 import EvidenceBadge from "@/components/efficiency/EvidenceBadge";
@@ -25,6 +27,7 @@ function providerBrand(provider?: Provider | null) {
 
 function formatContext(ctx?: number | null) {
   if (!ctx) return "Not published";
+  if (ctx >= 1_000_000) return `${+(ctx / 1_000_000).toFixed(1)}M tokens`;
   if (ctx >= 1000) return `${Math.round(ctx / 1000)}k tokens`;
   return `${ctx} tokens`;
 }
@@ -48,6 +51,7 @@ function pricingOf(model: Model) {
 function formatPricing(model: Model) {
   const p = pricingOf(model);
   if (!p) return "Not published";
+  if (Number(p.input) === 0 && Number(p.output) === 0) return "Free";
   const inStr = p.input != null ? `$${Number(p.input).toFixed(2)}` : "n/a";
   const outStr = p.output != null ? `$${Number(p.output).toFixed(2)}` : "n/a";
   return `${inStr} / ${outStr} per 1M`;
@@ -61,6 +65,10 @@ function capabilityDescriptions(model: Model) {
   if (model.context_window && model.context_window >= 100000) caps.push("Handles long documents");
   if (caps.length === 0) caps.push("Generates text");
   return caps;
+}
+
+function sentence(items: string[]) {
+  return items.map((s, i) => (i === 0 ? s : s.charAt(0).toLowerCase() + s.slice(1))).join(", ") + ".";
 }
 
 function modalities(model: Model) {
@@ -159,7 +167,7 @@ export default function ModelsPage() {
 
   const comparedModels = compare.map((id) => models.find((m) => m.id === id)).filter(Boolean) as Model[];
 
-  if (loading) return <p>Loading...</p>;
+  if (loading) return <div className="flex justify-center py-20"><Spinner /></div>;
   if (!user) return null;
 
   const detailProvider = detailModel ? providerFor(detailModel.provider_id) : null;
@@ -168,142 +176,152 @@ export default function ModelsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Explore models"
-        description="Every model Skept can route to, with capabilities, context size and pricing. Compare up to three side by side."
+        description="Every model Skept can route to. Compare up to three side by side."
         icon={<Layers size={20} />}
+        tone="cyan"
       />
       {error && <div className="text-sm text-red-600 dark:text-red-400">{error}</div>}
 
-      <Card className="space-y-3">
-        <div className="flex flex-wrap gap-2">
-          <Input placeholder="Search models..." value={q} onChange={(e) => setQ(e.target.value)} className="flex-1 min-w-[200px]" />
-          <select
-            className="bg-[var(--hover)] border border-[var(--border)] rounded-md px-3 py-2 text-sm"
-            value={providerFilter}
-            onChange={(e) => setProviderFilter(e.target.value)}
-          >
-            <option value="all">All providers</option>
-            {providers.map((p) => (
-              <option key={p.id} value={String(p.id)}>{p.name}</option>
-            ))}
-          </select>
-          <select
-            className="bg-[var(--hover)] border border-[var(--border)] rounded-md px-3 py-2 text-sm"
-            value={capFilter}
-            onChange={(e) => setCapFilter(e.target.value)}
-          >
-            <option value="all">All capabilities</option>
-            <option value="tools">Tools</option>
-            <option value="vision">Vision</option>
-            <option value="longctx">Long context (≥100k)</option>
-          </select>
-        </div>
-      </Card>
+      <div className="flex flex-wrap items-center gap-2">
+        <Input aria-label="Search models" placeholder="Search models..." value={q} onChange={(e) => setQ(e.target.value)} className="min-w-[200px] flex-1 sm:max-w-md" />
+        <Select
+          aria-label="Provider"
+          value={providerFilter}
+          onChange={(e) => setProviderFilter(e.target.value)}
+          options={[{ value: "all", label: "All providers" }, ...providers.map((p) => ({ value: String(p.id), label: p.name }))]}
+        />
+        <Select
+          aria-label="Capability"
+          value={capFilter}
+          onChange={(e) => setCapFilter(e.target.value)}
+          options={[
+            { value: "all", label: "All capabilities" },
+            { value: "tools", label: "Tools" },
+            { value: "vision", label: "Vision" },
+            { value: "longctx", label: "Long context (≥100k)" },
+          ]}
+        />
+        <span className="ml-auto text-[13px] text-[var(--muted)]">{filtered.length === 1 ? "1 model" : `${filtered.length} models`}</span>
+      </div>
 
-      <div className="flex items-center gap-2">
-        <Button variant="secondary" size="sm" onClick={() => setShowLegend((v) => !v)}>What do these mean?</Button>
+      {comparedModels.length > 0 && (
+        <Card>
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-[15px] font-semibold">Compare ({comparedModels.length}/3)</h2>
+            <Button variant="ghost" size="sm" onClick={() => setCompare([])}>Clear</Button>
+          </div>
+          {comparedModels.length < 2 ? (
+            <p className="mt-1 text-[13.5px] text-[var(--text-secondary)]">
+              {comparedModels[0].display_name || comparedModels[0].name} is selected. Pick one or two more to see them side by side.
+            </p>
+          ) : (
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full min-w-[560px] text-sm">
+                <thead>
+                  <tr className="text-left">
+                    <th className="py-2 pr-4 font-normal text-[var(--muted)]">Attribute</th>
+                    {comparedModels.map((m) => (
+                      <th key={m.id} className="py-2 pr-4 font-semibold">{m.display_name || m.name}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {[
+                    ["Capability", (m: Model) => capabilityDescriptions(m).join(", ")],
+                    ["Context window", (m: Model) => formatContext(m.context_window)],
+                    ["Price (in/out)", (m: Model) => formatPricing(m)],
+                    ["Tools", (m: Model) => (m.supports_tools ? "Supported" : "Not supported")],
+                    ["Availability", (m: Model) => (isAvailable(m, providerFor(m.provider_id)) ? "Available" : "Unavailable")],
+                  ].map(([label, fn]) => (
+                    <tr key={String(label)} className="border-t border-[var(--hairline)] align-top">
+                      <td className="py-2.5 pr-4 text-[var(--muted)]">{String(label)}</td>
+                      {comparedModels.map((m) => (
+                        <td key={m.id} className="py-2.5 pr-4">{(fn as (m: Model) => any)(m)}</td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      )}
+
+      {filtered.length === 0 ? (
+        <EmptyState title="No models match" description="Try a different search or filter." mascot />
+      ) : (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {filtered.map((m) => {
+            const provider = providerFor(m.provider_id);
+            const brand = providerBrand(provider);
+            const available = isAvailable(m, provider);
+            const selected = compare.includes(m.id);
+            return (
+              <Card key={m.id} className="flex flex-col">
+                <div className="flex items-start gap-3">
+                  <div
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-[17px] font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]"
+                    style={{ background: `linear-gradient(140deg, color-mix(in srgb, ${brand.color} 70%, white), ${brand.color} 60%)` }}
+                    aria-hidden="true"
+                  >
+                    {brand.initial}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h2 className="truncate text-[15.5px] font-semibold">{m.display_name || m.name}</h2>
+                    <div className="truncate text-[13px] text-[var(--text-secondary)]">{providerName(m.provider_id)}</div>
+                  </div>
+                  <span className={`flex items-center gap-1.5 pt-1 text-[12px] ${available ? "text-[var(--success)]" : "text-[var(--muted)]"}`}>
+                    <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
+                    {available ? "Available" : "Unavailable"}
+                  </span>
+                </div>
+                <p className="mt-4 text-[13.5px] leading-relaxed text-[var(--text-secondary)]">{sentence(capabilityDescriptions(m))}</p>
+                <dl className="mt-4 space-y-1.5 text-[13px]">
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-[var(--muted)]">Context</dt>
+                    <dd className="tabular-nums">{formatContext(m.context_window)}</dd>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-[var(--muted)]">Price in / out</dt>
+                    <dd className="tabular-nums">{formatPricing(m)}</dd>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-[var(--muted)]">Accepts</dt>
+                    <dd>{modalities(m).join(", ")}</dd>
+                  </div>
+                </dl>
+                <div className="mt-auto flex items-center gap-2 pt-5">
+                  <Button variant="secondary" size="sm" onClick={() => setDetailModel(m)}>Details</Button>
+                  <Button
+                    variant={selected ? "primary" : "ghost"}
+                    size="sm"
+                    aria-pressed={selected}
+                    disabled={!selected && compare.length >= 3}
+                    onClick={() => toggleCompare(m.id)}
+                  >
+                    {selected ? "Comparing" : "Compare"}
+                  </Button>
+                  <span className="ml-auto"><EvidenceBadge evidence={evidenceForModel(m, provider)} /></span>
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      <div>
+        <Button variant="ghost" size="sm" aria-expanded={showLegend} onClick={() => setShowLegend((v) => !v)}>What do the labels mean?</Button>
         {showLegend && (
-          <Card className="text-xs space-y-1 max-w-md">
+          <Card className="mt-2 max-w-md space-y-1 text-[13px] text-[var(--text-secondary)]">
             <div><strong>MEASURED:</strong> Verified with real data.</div>
             <div><strong>DECLARED:</strong> Stated by provider, not verified.</div>
+            <div><strong>UNVERIFIED:</strong> No verification date on record.</div>
             <div><strong>PROVISIONAL:</strong> Temporary estimate.</div>
             <div><strong>SIMULATED:</strong> Mock data, not real spend.</div>
             <div><strong>UNKNOWN:</strong> No evidence available.</div>
           </Card>
         )}
       </div>
-
-      <Card>
-        <h2 className="font-semibold mb-2">Catalog ({filtered.length})</h2>
-        {filtered.length === 0 ? (
-          <EmptyState title="No models match" description="Try different filters or register models in the admin panel." mascot />
-        ) : (
-          <div className="space-y-3">
-            {filtered.map((m) => {
-              const provider = providerFor(m.provider_id);
-              const brand = providerBrand(provider);
-              const available = isAvailable(m, provider);
-              return (
-                <div key={m.id} className="flex items-start justify-between border-b border-[var(--border)] py-3 text-sm gap-3">
-                  <div className="flex items-start gap-3 flex-1">
-                    <div
-                      className="w-10 h-10 rounded-md flex items-center justify-center text-white font-semibold shrink-0"
-                      style={{ backgroundColor: brand.color }}
-                    >
-                      {brand.initial}
-                    </div>
-                    <div className="space-y-1 flex-1">
-                      <div className="font-medium">{m.display_name || m.name}</div>
-                      <div className="text-xs text-[var(--text-secondary)]">{providerName(m.provider_id)}</div>
-                      <div className="text-xs text-[var(--text)]">{capabilityDescriptions(m).join(" · ")}</div>
-                      <div className="text-xs text-[var(--text-secondary)]">Context: {formatContext(m.context_window)}</div>
-                      <div className="text-xs text-[var(--text-secondary)]">Pricing: {formatPricing(m)}</div>
-                      <div className="flex flex-wrap gap-1 mt-1">
-                        {modalities(m).map((chip) => (
-                          <span key={chip} className="text-[10px] px-1.5 py-0.5 rounded border border-[var(--border)] text-[var(--text)]">{chip}</span>
-                        ))}
-                      </div>
-                      <div className="flex gap-1 mt-1">
-                        <EvidenceBadge evidence={evidenceForModel(m, provider)} />
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex flex-col items-end gap-2">
-                    <span className={`text-xs ${available ? "text-emerald-600 dark:text-emerald-400" : "text-[var(--muted)]"}`}>
-                      {available ? "Available" : "Unavailable"}
-                    </span>
-                    <Button variant="secondary" onClick={() => setDetailModel(m)}>Details</Button>
-                    <label className="text-xs text-[var(--text-secondary)]">
-                      <input
-                        type="checkbox"
-                        checked={compare.includes(m.id)}
-                        onChange={() => toggleCompare(m.id)}
-                        className="mr-1"
-                      />
-                      compare
-                    </label>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </Card>
-
-      <Card>
-        <h2 className="font-semibold mb-2">Compare ({comparedModels.length}/3)</h2>
-        {comparedModels.length < 2 ? (
-          <EmptyState title="Select 2-3 models to compare" description="Use the compare checkboxes above." />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-left text-[var(--text-secondary)]">
-                  <th className="py-2">Attribute</th>
-                  {comparedModels.map((m) => (
-                    <th key={m.id}>{m.display_name || m.name}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {[
-                  ["Capability", (m: Model) => capabilityDescriptions(m).join(", ")],
-                  ["Context window", (m: Model) => formatContext(m.context_window)],
-                  ["Price (in/out)", (m: Model) => formatPricing(m)],
-                  ["Tools", (m: Model) => (m.supports_tools ? "Supported" : "Not supported")],
-                  ["Availability", (m: Model) => (isAvailable(m, providerFor(m.provider_id)) ? "Available" : "Unavailable")],
-                ].map(([label, fn]) => (
-                  <tr key={String(label)} className="border-t border-[var(--border)]">
-                    <td className="py-2 font-medium">{String(label)}</td>
-                    {comparedModels.map((m) => (
-                      <td key={m.id}>{(fn as (m: Model) => any)(m)}</td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
 
       <Dialog open={!!detailModel} onClose={() => setDetailModel(null)} title={detailModel ? (detailModel.display_name || detailModel.name) : ""}>
         {detailModel && (

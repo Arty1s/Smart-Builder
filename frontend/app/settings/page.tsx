@@ -1,7 +1,19 @@
 ﻿"use client";
 
 import PageHeader from "@/components/ui/PageHeader";
-import { Settings as SettingsIcon } from "lucide-react";
+import {
+  BrainCircuit,
+  CreditCard,
+  KeyRound,
+  Lock,
+  Palette,
+  Plug,
+  Settings as SettingsIcon,
+  ShieldCheck,
+  UserRound,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
@@ -12,6 +24,7 @@ import Card from "@/components/ui/Card";
 import Input from "@/components/ui/Input";
 import EmptyState from "@/components/ui/EmptyState";
 import Badge from "@/components/ui/Badge";
+import Spinner from "@/components/ui/Spinner";
 import Dialog from "@/components/ui/Dialog";
 import IntegrationsPanel from "@/components/settings/IntegrationsPanel";
 import type {
@@ -39,6 +52,32 @@ const SECTIONS = [
   "Team",
 ] as const;
 type Section = (typeof SECTIONS)[number];
+
+const SECTION_ICONS: Record<Section, LucideIcon> = {
+  General: UserRound,
+  Appearance: Palette,
+  Intelligence: BrainCircuit,
+  Privacy: Lock,
+  Billing: CreditCard,
+  Security: ShieldCheck,
+  "API keys": KeyRound,
+  Integrations: Plug,
+  Team: Users,
+};
+
+// Module scope on purpose: defined inside the page it would remount on every
+// keystroke and the inputs it holds would lose focus.
+function Row({ label, description, control, htmlFor }: { label: string; description?: string; control: React.ReactNode; htmlFor?: string }) {
+  return (
+    <div className="flex flex-col gap-3 border-b border-[var(--hairline)] py-4 first:pt-0 last:border-b-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+      <div className="min-w-0 sm:w-[40%] sm:shrink-0">
+        {htmlFor ? <label htmlFor={htmlFor} className="text-sm font-medium">{label}</label> : <div className="text-sm font-medium">{label}</div>}
+        {description && <div className="mt-0.5 text-[12.5px] text-[var(--muted)]">{description}</div>}
+      </div>
+      <div className="min-w-0 sm:flex sm:flex-1 sm:justify-end">{control}</div>
+    </div>
+  );
+}
 
 function fmtDate(value?: string | null): string {
   if (!value) return "never";
@@ -437,18 +476,8 @@ export default function SettingsPage() {
     }
   };
 
-  if (loading) return <p>Loading...</p>;
+  if (loading) return <div className="flex justify-center py-20"><Spinner /></div>;
   if (!user) return null;
-
-  const Row = ({ label, description, control, htmlFor }: { label: string; description?: string; control: React.ReactNode; htmlFor?: string }) => (
-    <div className="flex flex-col gap-3 py-3.5 border-b border-[var(--border)] last:border-b-0 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
-      <div className="min-w-0 sm:w-[40%] sm:shrink-0">
-        {htmlFor ? <label htmlFor={htmlFor} className="text-sm font-medium">{label}</label> : <div className="text-sm font-medium">{label}</div>}
-        {description && <div className="text-xs text-[var(--muted)] mt-0.5">{description}</div>}
-      </div>
-      <div className="min-w-0 sm:flex sm:flex-1 sm:justify-end">{control}</div>
-    </div>
-  );
 
   const currentTier = (subscription?.tier || "unknown").toUpperCase();
   const isCanceled =
@@ -458,23 +487,25 @@ export default function SettingsPage() {
 
   return (
     <div className="space-y-8">
-      <PageHeader title="Settings" description="Your account, workspace, billing and API access." icon={<SettingsIcon size={20} />} />
+      <PageHeader title="Settings" description="Your account, workspace, billing and API access." icon={<SettingsIcon size={20} />} tone="violet" />
     <div className="flex flex-col gap-6 md:flex-row md:gap-8">
       <nav className="flex shrink-0 gap-1 overflow-x-auto md:w-52 md:flex-col md:space-y-0.5" aria-label="Settings sections">
-        {SECTIONS.map((s) => (
+        {SECTIONS.map((s) => {
+          const Icon = SECTION_ICONS[s];
+          return (
           <button
             key={s}
             onClick={() => setSection(s)}
             aria-current={section === s ? "page" : undefined}
-            className={`block whitespace-nowrap text-left px-3 py-2 rounded-[10px] text-sm md:w-full ${
-              section === s
-                ? "bg-[var(--hover)] text-[var(--text)] font-medium"
-                : "text-[var(--text-secondary)] hover:text-[var(--text)] hover:bg-[var(--hover)]"
+            className={`nav-item flex items-center gap-2.5 whitespace-nowrap rounded-xl px-3 py-2 text-left text-sm font-medium md:w-full ${
+              section === s ? "text-[var(--text)]" : "text-[var(--text-secondary)] hover:text-[var(--text)]"
             }`}
           >
+            <Icon size={16} className={section === s ? "text-[#9dbbff]" : ""} aria-hidden="true" />
             {s}
           </button>
-        ))}
+          );
+        })}
       </nav>
 
       <div className="flex-1 min-w-0">
@@ -493,7 +524,7 @@ export default function SettingsPage() {
               control={
                 <select
                   id="language"
-                  className="bg-[var(--panel)] border border-[var(--border)] rounded-md px-3 py-2 text-sm"
+                  className="bg-[var(--panel)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm"
                   value={language}
                   onChange={(e) => setLanguage(e.target.value)}
                 >
@@ -531,12 +562,14 @@ export default function SettingsPage() {
               {conversations.length === 0 ? (
                 <EmptyState title="No conversations" />
               ) : (
-                conversations.map((c) => (
-                  <div key={c.id} className="flex items-center justify-between border-b border-[var(--border)] py-2 text-sm">
+                <div className="max-h-[300px] overflow-y-auto pr-2">
+                {conversations.map((c) => (
+                  <div key={c.id} className="flex items-center justify-between gap-3 border-b border-[var(--hairline)] py-2 text-sm">
                     <div>{c.title || `Conversation #${c.id}`}</div>
                     <Button variant="danger" size="sm" onClick={() => setConfirmConvId(c.id)}>Delete</Button>
                   </div>
-                ))
+                ))}
+                </div>
               )}
             </div>
           </Card>
@@ -566,7 +599,7 @@ export default function SettingsPage() {
               control={
                 <select
                   id="defaultPolicy"
-                  className="bg-[var(--panel)] border border-[var(--border)] rounded-md px-3 py-2 text-sm"
+                  className="bg-[var(--panel)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm"
                   value={defaultPolicy}
                   onChange={(e) => setDefaultPolicy(e.target.value)}
                 >
@@ -582,12 +615,12 @@ export default function SettingsPage() {
             <Row
               label="Analytics / telemetry"
               description="Stored in this browser"
-              control={<input type="checkbox" checked={privacy} onChange={(e) => setPrivacy(e.target.checked)} />}
+              control={<input type="checkbox" className="switch" aria-label="Analytics / telemetry" checked={privacy} onChange={(e) => setPrivacy(e.target.checked)} />}
             />
             <Row
               label="Notifications"
               description="Stored in this browser"
-              control={<input type="checkbox" checked={notifications} onChange={(e) => setNotifications(e.target.checked)} />}
+              control={<input type="checkbox" className="switch" aria-label="Notifications" checked={notifications} onChange={(e) => setNotifications(e.target.checked)} />}
             />
           </Card>
         )}
@@ -595,13 +628,13 @@ export default function SettingsPage() {
         {section === "Billing" && (
           <div className="space-y-4">
             {subscription?.test_mode === true && (
-              <div role="status" className="text-sm rounded-md border border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400 px-3 py-2">
+              <div role="status" className="text-sm rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400 px-3 py-2">
                 Test mode — no real charges. Subscriptions and invoices here are records only.
               </div>
             )}
 
             <Card>
-              <h2 className="font-semibold mb-2">Current subscription</h2>
+              <h2 className="mb-3 text-[15px] font-semibold">Current subscription</h2>
               {subscription ? (
                 <>
                   <dl className="text-sm space-y-1">
@@ -630,7 +663,7 @@ export default function SettingsPage() {
             </Card>
 
             <Card>
-              <h2 className="font-semibold mb-2">Plans</h2>
+              <h2 className="mb-3 text-[15px] font-semibold">Plans</h2>
               {plans.length === 0 ? (
                 <EmptyState title="No plans available" description="The plans endpoint returned no plans." />
               ) : (
@@ -638,12 +671,12 @@ export default function SettingsPage() {
                   {plans.map((plan) => {
                     const isCurrent = currentTier === String(plan.tier || plan.name).toUpperCase();
                     return (
-                      <div key={plan.plan} className="border border-[var(--border)] rounded-[10px] p-3 text-sm">
+                      <div key={plan.plan} className={isCurrent ? "tile tone-blue p-4 text-sm" : "rounded-[18px] border border-[var(--hairline-strong)] p-4 text-sm"}>
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-semibold">{plan.name}</span>
                           {isCurrent && <Badge variant="accent">Current</Badge>}
                         </div>
-                        <div className="text-lg font-semibold mt-1">€{Number(plan.price_eur).toFixed(2)}<span className="text-xs text-[var(--muted)] font-normal"> / month</span></div>
+                        <div className="mt-2 text-[28px] font-semibold tracking-[-0.03em]">€{Number(plan.price_eur).toFixed(2)}<span className="text-xs text-[var(--muted)] font-normal"> / month</span></div>
                         {(plan.provisional || plansProvisional) && (
                           <div className="mt-1"><Badge variant="warning">Provisional</Badge></div>
                         )}
@@ -653,7 +686,7 @@ export default function SettingsPage() {
                         {!isCurrent && (
                           <Button
                             size="sm"
-                            className="mt-3"
+                            className="mt-4 w-full"
                             onClick={() =>
                               setPendingPlan({
                                 kind: isCanceled || !subscription ? "subscribe" : "change",
@@ -672,20 +705,20 @@ export default function SettingsPage() {
             </Card>
 
             <Card>
-              <h2 className="font-semibold mb-2">Invoices</h2>
+              <h2 className="mb-3 text-[15px] font-semibold">Invoices</h2>
               {invoices.length === 0 ? (
                 <EmptyState title="No invoices" description="Invoices appear after a test subscription change." />
               ) : (
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="text-left text-[var(--muted)] border-b border-[var(--border)]">
+                    <tr className="text-left text-[var(--muted)] border-b border-[var(--hairline)]">
                       <th className="py-2">ID</th><th className="py-2">Period</th>
                       <th className="py-2">Amount</th><th className="py-2">Status</th><th className="py-2">Mode</th>
                     </tr>
                   </thead>
                   <tbody>
                     {invoices.map((inv) => (
-                      <tr key={inv.id} className="border-b border-[var(--border)]">
+                      <tr key={inv.id} className="border-b border-[var(--hairline)]">
                         <td className="py-2">#{inv.id}</td>
                         <td className="py-2">{fmtDate(inv.period_start)} — {fmtDate(inv.period_end)}</td>
                         <td className="py-2">€{Number(inv.amount_eur ?? 0).toFixed(2)}</td>
@@ -699,7 +732,7 @@ export default function SettingsPage() {
             </Card>
 
             <Card>
-              <h2 className="font-semibold mb-2">Usage this period</h2>
+              <h2 className="mb-3 text-[15px] font-semibold">Usage this period</h2>
               {usage ? (
                 <dl className="text-sm space-y-1">
                   <div className="flex gap-2"><dt className="text-[var(--muted)]">Tokens:</dt><dd>{usage.total_tokens ?? usage.tokens ?? 0}</dd></div>
@@ -729,14 +762,14 @@ export default function SettingsPage() {
               ) : (
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="text-left text-[var(--muted)] border-b border-[var(--border)]">
+                    <tr className="text-left text-[var(--muted)] border-b border-[var(--hairline)]">
                       <th className="py-2">Device</th><th className="py-2">IP</th>
                       <th className="py-2">Last seen</th><th className="py-2">Action</th>
                     </tr>
                   </thead>
                   <tbody>
                     {sessions.map((s) => (
-                      <tr key={s.id} className="border-b border-[var(--border)]">
+                      <tr key={s.id} className="border-b border-[var(--hairline)]">
                         <td className="py-2">{deviceLabel(s.user_agent)}</td>
                         <td className="py-2">{s.ip || "unknown"}</td>
                         <td className="py-2">{fmtDate(s.last_seen_at || s.created_at)}</td>
@@ -751,7 +784,7 @@ export default function SettingsPage() {
             </Card>
 
             <Card>
-              <h2 className="font-semibold mb-2">Password</h2>
+              <h2 className="mb-3 text-[15px] font-semibold">Password</h2>
               <form onSubmit={requestReset} className="flex gap-2 flex-wrap items-end">
                 <div className="min-w-[220px] flex-1">
                   <label htmlFor="reset-email" className="text-xs text-[var(--muted)]">Account email</label>
@@ -780,7 +813,7 @@ export default function SettingsPage() {
             </Card>
 
             <Card>
-              <h2 className="font-semibold mb-2">Email verification</h2>
+              <h2 className="mb-3 text-[15px] font-semibold">Email verification</h2>
               <Row
                 label="Status"
                 description="Verification does not block sign-in"
@@ -812,7 +845,7 @@ export default function SettingsPage() {
         {section === "API keys" && (
           <div className="space-y-4">
             <Card>
-              <h2 className="font-semibold mb-2">Create an API key</h2>
+              <h2 className="mb-3 text-[15px] font-semibold">Create an API key</h2>
               <p className="text-xs text-[var(--muted)] mb-3">
                 Keys authenticate external callers on <code>/api/v1</code> only. The secret is shown once.
               </p>
@@ -836,13 +869,13 @@ export default function SettingsPage() {
             </Card>
 
             <Card>
-              <h2 className="font-semibold mb-2">Your keys</h2>
+              <h2 className="mb-3 text-[15px] font-semibold">Your keys</h2>
               {apiKeys.length === 0 ? (
                 <EmptyState title="No API keys" description="Create a key above to call the external API." />
               ) : (
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="text-left text-[var(--muted)] border-b border-[var(--border)]">
+                    <tr className="text-left text-[var(--muted)] border-b border-[var(--hairline)]">
                       <th className="py-2">Name</th><th className="py-2">Prefix</th>
                       <th className="py-2">Scopes</th><th className="py-2">Last used</th>
                       <th className="py-2">Status</th><th className="py-2">Actions</th>
@@ -850,7 +883,7 @@ export default function SettingsPage() {
                   </thead>
                   <tbody>
                     {apiKeys.map((key) => (
-                      <tr key={key.id} className="border-b border-[var(--border)]">
+                      <tr key={key.id} className="border-b border-[var(--hairline)]">
                         <td className="py-2">{key.name}</td>
                         <td className="py-2 font-mono text-xs">{key.key_prefix}</td>
                         <td className="py-2">{key.scopes?.join(", ") || "none"}</td>
@@ -891,7 +924,7 @@ export default function SettingsPage() {
                     <EmptyState title="No users" />
                   ) : (
                     users.map((u) => (
-                      <div key={u.id} className="text-sm border-b border-[var(--border)] py-1">
+                      <div key={u.id} className="text-sm border-b border-[var(--hairline)] py-1">
                         {u.email} — {u.is_admin ? "Admin" : "Member"}
                       </div>
                     ))

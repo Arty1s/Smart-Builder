@@ -38,14 +38,19 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-[var(--bg)]">
+    <div className="app flex h-[100dvh] w-full overflow-hidden">
+      <div className="app-aurora" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </div>
       <div className="hidden h-full shrink-0 md:flex">
-        <Suspense fallback={<aside className="h-full w-[68px] border-r border-[var(--border)] bg-[var(--sidebar)]" />}>
+        <Suspense fallback={<aside className="app-sidebar h-full w-[68px]" />}>
           <Sidebar />
         </Suspense>
       </div>
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex shrink-0 items-center gap-2 border-b border-[var(--border)] bg-[var(--sidebar)]/90 px-3 py-2 backdrop-blur md:hidden">
+        <div className="flex shrink-0 items-center gap-2 px-3 py-2 md:hidden">
           <button
             type="button"
             onClick={() => setMobileOpen(true)}
@@ -61,7 +66,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       {mobileOpen && (
         <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={close} aria-hidden="true" />
-          <div className="absolute inset-y-0 left-0 flex max-w-[85vw] shadow-xl">
+          <div className="app-drawer absolute inset-y-0 left-0 flex max-w-[calc(100vw-8px)]">
             <Suspense fallback={null}>
               <Sidebar />
             </Suspense>
