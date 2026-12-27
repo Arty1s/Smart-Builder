@@ -214,7 +214,8 @@ class ArticleIn(BaseModel):
 
 
 def slugify(text: str) -> str:
-    plain = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower()
+    plain = unicodedata.normalize("NFKD", text.replace("’", "'")).encode("ascii", "ignore").decode().lower()
+    plain = re.sub(r"(?<=[a-z])'(?=[a-z])", "", plain)
     return re.sub(r"[^a-z0-9]+", "-", plain).strip("-")[:100].strip("-") or "post"
 
 

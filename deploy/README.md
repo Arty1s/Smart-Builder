@@ -107,3 +107,13 @@ a post is due it reminds the team, and a person posts it. The `social` container
   logging in again.
 - When a platform changes its post form, fix the steps in `backend/app/social/recipes.py`. Until
   then the person fills it in by hand.
+
+## Blog, patch notes and newsletter
+
+Written in `/admin/social`, public at `/blog` and `/newsletter`.
+
+- Patch notes list the pull requests merged into `UPDATES_REPO` (default `arty1s/smart-builder`), read from
+  GitHub without a login. If the repository becomes private, set `UPDATES_GITHUB_TOKEN` (read-only).
+- Newsletters need `EMAIL_SMTP_HOST` and the other `EMAIL_SMTP_*` settings. Until then people can sign up, but nothing is
+  sent. Afterwards, press "Ask to confirm" once: only confirmed addresses get newsletters.
+- Links in emails use `FRONTEND_URL`, or `https://$DOMAIN`.

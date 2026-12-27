@@ -105,9 +105,9 @@ def test_patch_notes_become_drafts_only(client, admin, db_session, monkeypatch):
     [article] = admin("GET", "/articles").json()
     assert (article["kind"], article["status"], article["body"]) == ("update", "draft", "- Fix login\n- Add a blog")
     [issue] = admin("GET", "/newsletters").json()["newsletters"]
-    assert issue["status"] == "draft" and "https://skept.test/blog/what-s-new" in issue["body"]
+    assert issue["status"] == "draft" and "https://skept.test/blog/whats-new" in issue["body"]
     [post] = admin("GET", "/admin/social/posts").json()
-    assert post["status"] == "draft" and len(post["deliveries"]) == 1 and post["body"].endswith("/blog/what-s-new")
+    assert post["status"] == "draft" and len(post["deliveries"]) == 1 and post["body"].endswith("/blog/whats-new")
     assert client.get("/public/blog").json() == []
     assert all(u["used"] for u in admin("GET", "/updates").json())
     monkeypatch.setattr(updates, "fetch_merged", lambda: (_ for _ in ()).throw(updates.SyncError("down")))
