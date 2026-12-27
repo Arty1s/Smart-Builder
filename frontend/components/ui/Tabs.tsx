@@ -28,7 +28,7 @@ export default function Tabs({
   };
 
   return (
-    <div role="tablist" className={`flex gap-1 border-b border-[var(--border)] ${className}`}>
+    <div role="tablist" className={`flex gap-1 overflow-x-auto ${className}`}>
       {tabs.map((t, idx) => {
         const active = t.id === value;
         return (
@@ -40,10 +40,10 @@ export default function Tabs({
             tabIndex={active ? 0 : -1}
             onClick={() => onChange(t.id)}
             onKeyDown={(e) => handleKey(e, idx)}
-            className={`px-3 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+            className={`nav-item shrink-0 whitespace-nowrap rounded-xl px-3.5 py-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
               active
-                ? "border-[var(--accent)] text-[var(--accent-text)]"
-                : "border-transparent text-[var(--muted)] hover:text-[var(--text)]"
+                ? "text-[var(--text)]"
+                : "text-[var(--muted)] hover:text-[var(--text)]"
             }`}
           >
             {t.label}

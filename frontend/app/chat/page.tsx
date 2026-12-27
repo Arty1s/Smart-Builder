@@ -11,9 +11,10 @@ import MessageList from "@/components/chat/MessageList";
 import PromptBar from "@/components/chat/PromptBar";
 import WelcomeState from "@/components/chat/WelcomeState";
 import TopBar from "@/components/chat/TopBar";
-import SuggestionChips, { ExampleCards } from "@/components/chat/SuggestionChips";
-import { CATEGORIES } from "@/components/chat/CategoryCards";
+import SuggestionChips from "@/components/chat/SuggestionChips";
+import CategoryCards, { CATEGORIES } from "@/components/chat/CategoryCards";
 import Button from "@/components/ui/Button";
+import Spinner from "@/components/ui/Spinner";
 import type { Conversation, Execution, Message } from "@/lib/types";
 
 const STAGE_ORDER = ["Understanding", "Selecting model", "Working", "Collaborating", "Verifying"];
@@ -291,7 +292,7 @@ function ChatPage() {
     setTaskCategoryHint(id);
   };
 
-  if (loading) return <p>Loading...</p>;
+  if (loading) return <div className="flex h-full items-center justify-center"><Spinner size={22} /></div>;
   if (!user) return null;
 
   const isEmpty = messages.length === 0 && !running;
@@ -342,24 +343,14 @@ function ChatPage() {
 
   return (
     <div className="relative flex h-full min-h-0 flex-col">
-      {isEmpty && <div className="pointer-events-none absolute inset-0 hero-glow" aria-hidden="true" />}
-      <TopBar
-        title={!isEmpty ? (conversationTitle || "Conversation") : null}
-        routingPolicy={routingPolicy}
-        manualModel={manualModel}
-        onRoutingPolicy={setRoutingPolicy}
-        onManualModel={setManualModel}
-      />
+      <TopBar title={!isEmpty ? conversationTitle || "Conversation" : null} />
       {isEmpty ? (
         <div className="relative flex-1 overflow-auto">
-          <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-5 px-5 pb-12 pt-4 sm:px-8 lg:pt-8">
+          <div className="mx-auto flex min-h-full w-full max-w-[980px] flex-col justify-center gap-6 px-5 pb-10 pt-8 sm:px-8">
             {errorBanner}
-            <WelcomeState name={firstName} selectedCategory={selectedCategory} onCategorySelect={handleCategory} />
-            {composer}
-            <SuggestionChips onPick={(t) => setPrompt(t)} />
-            <div className="mt-4">
-              <ExampleCards onPick={(t) => setPrompt(t)} />
-            </div>
+            <WelcomeState name={firstName}>{composer}</WelcomeState>
+            <CategoryCards selected={selectedCategory} onSelect={handleCategory} />
+            <SuggestionChips category={selectedCategory} onPick={(t) => setPrompt(t)} />
           </div>
         </div>
       ) : (
@@ -367,7 +358,7 @@ function ChatPage() {
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             <MessageList messages={messages} pending={running ? stage || "Working" : null} />
           </div>
-          <div className="shrink-0 border-t border-[var(--border)] bg-[var(--bg)]/80 backdrop-blur">
+          <div className="shrink-0">
             <div className="mx-auto flex w-full max-w-[880px] flex-col gap-2 px-4 pb-4 pt-3">
               {errorBanner}
               {running && stage ? (
@@ -393,7 +384,7 @@ function StageIndicator({ stage }: { stage: string }) {
       <span className="font-medium text-[var(--text)]">{stage}</span>
       <span className="hidden items-center gap-1 sm:flex">
         {STAGE_ORDER.map((s, i) => (
-          <span key={s} className={`h-1 w-6 rounded-full ${i <= idx ? "bg-[var(--accent)]" : "bg-[var(--border-strong)]"}`} />
+          <span key={s} className={`h-1 w-6 rounded-full ${i <= idx ? "bg-gradient-to-r from-[#3d6cff] to-[#38bdf8]" : "bg-[var(--border-strong)]"}`} />
         ))}
       </span>
     </div>
@@ -401,7 +392,7 @@ function StageIndicator({ stage }: { stage: string }) {
 }
 export default function Page() {
   return (
-    <Suspense fallback={<div>Loading...</div>}>
+    <Suspense fallback={null}>
       <ChatPage />
     </Suspense>
   );

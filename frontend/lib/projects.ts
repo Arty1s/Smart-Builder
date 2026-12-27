@@ -48,6 +48,7 @@ export function projectType(p: Project): string {
     research: "Research",
     writing: "Writing",
     data: "Data analysis",
+    "data analysis": "Data analysis",
     design: "Design",
   };
   return labels[raw] || "General";
