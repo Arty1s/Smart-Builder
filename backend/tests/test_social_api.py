@@ -50,8 +50,8 @@ def hub(client, admin_token, db_session):
 
 def test_only_platform_admins(client, user_token, admin_token, monkeypatch):
     for method, path in [("GET", ""), ("GET", "/posts"), ("POST", "/accounts"), ("POST", "/session"),
-                         ("POST", "/live-ticket"), ("POST", "/media"), ("PUT", "/settings"),
-                         ("GET", "/deliveries/1/screenshot"), ("GET", f"/media/{'a' * 32}.png")]:
+                         ("POST", "/live-ticket"), ("POST", "/media"), ("GET", "/due"),
+                         ("POST", "/deliveries/1/resolve"), ("GET", f"/media/{'a' * 32}.png")]:
         assert client.request(method, API + path, headers=_h(user_token)).status_code == 403, path
         # 403 when the CSRF check answers before the login check does.
         assert client.request(method, API + path).status_code in (401, 403), path
@@ -96,18 +96,22 @@ def test_draft_schedule_edit_and_unschedule(hub):
         "body": "Hello 2", "targets": [{"account_id": a}], "action": "schedule", "scheduled_at": when.isoformat()})
     assert r.status_code == 200, r.text
     assert r.json()["status"] == "scheduled" and len(r.json()["deliveries"]) == 1
-    assert hub.call("POST", f"/posts/{post['id']}/cancel").json()["status"] == "draft"
+    assert hub.call("POST", f"/posts/{post['id']}/unschedule").json()["status"] == "draft"
     assert hub.call("DELETE", f"/posts/{post['id']}").status_code == 204
     assert hub.call("GET", "/posts").json() == []
 
 
-def test_going_out_checks_every_account(hub):
+def test_planning_checks_every_account_and_needs_no_login(hub):
     x, ig, off = hub.account("x"), hub.account("instagram"), hub.account("facebook", status="logged_out")
     r = hub.call("POST", "/posts", json={
-        "body": "y" * 281, "targets": [{"account_id": i} for i in (x, ig, off)], "action": "publish"})
+        "body": "y" * 281, "targets": [{"account_id": i} for i in (x, ig, off)], "action": "now"})
     assert r.status_code == 422
     detail = r.json()["detail"]
-    assert "1 characters over the 280" in detail and "needs an image or video" in detail and "log in first" in detail
+    assert "1 characters over the 280" in detail and "needs an image or video" in detail and "facebook" not in detail
+    # A logged-out account can still be planned for: posting by hand needs no login here.
+    r = hub.call("POST", "/posts", json={"body": "a", "targets": [{"account_id": off}], "action": "now"})
+    assert r.status_code == 201 and r.json()["status"] == "scheduled"
+    hub.call("DELETE", f"/posts/{r.json()['id']}")
     past = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
     r = hub.call("POST", "/posts", json={"body": "a", "targets": [{"account_id": x}], "action": "schedule", "scheduled_at": past})
     assert r.status_code == 422
@@ -123,40 +127,32 @@ def test_content_rules():
     assert check_content(PLATFORMS["linkedin"], "", None, [vid]) == []
 
 
-def test_started_posts_are_locked(hub):
+def test_due_until_a_person_says_so(hub):
     a, b = hub.account(), hub.account("x")
-    post = hub.call("POST", "/posts", json={
-        "body": "Hello", "targets": [{"account_id": a}, {"account_id": b}], "action": "publish"}).json()
+    targets = [{"account_id": a}, {"account_id": b}]
+    soon = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
+    hub.call("POST", "/posts", json={"body": "Later", "targets": targets, "action": "schedule", "scheduled_at": soon})
+    hub.call("POST", "/posts", json={"body": "Draft", "targets": targets})
+    post = hub.call("POST", "/posts", json={"body": "Hello", "targets": targets, "action": "now"}).json()
+    due = lambda: [p["text"] for p in hub.call("GET", "/due").json()["posts"]]  # noqa: E731
     first, second = (d["id"] for d in post["deliveries"])
-    hub.delivery(first).status = "running"
+    resolve = lambda d, o: hub.call("POST", f"/deliveries/{d}/resolve", json={"outcome": o}).json()  # noqa: E731
+    assert due() == ["Hello"]
+    # A state left over from when the hub posted by itself still counts as open.
+    hub.delivery(second).status = "unconfirmed"
     hub.db.commit()
+    assert resolve(first, "published")["status"] == "scheduled" and due() == ["Hello"]
     assert hub.call("PUT", f"/posts/{post['id']}", json={"body": "new"}).status_code == 409
-    assert hub.call("DELETE", f"/posts/{post['id']}").status_code == 409
-    r = hub.call("POST", f"/posts/{post['id']}/cancel").json()
-    assert [d["status"] for d in r["deliveries"]] == ["running", "failed"] and r["status"] == "scheduled"
-
-
-def test_retry_and_resolve(hub):
-    a = hub.account()
-    post = hub.call("POST", "/posts", json={"body": "Hello", "targets": [{"account_id": a}], "action": "publish"}).json()
-    did = post["deliveries"][0]["id"]
-    assert hub.call("POST", f"/deliveries/{did}/retry").status_code == 409  # still pending
-    d = hub.delivery(did)
-    d.status, d.submitted_at = "unconfirmed", datetime.now(timezone.utc)
-    hub.db.commit()
-    r = hub.call("POST", f"/deliveries/{did}/resolve", json={"outcome": "published"}).json()
-    assert r["status"] == "done" and r["deliveries"][0]["status"] == "published"
-    assert hub.call("POST", f"/deliveries/{did}/retry").status_code == 409  # never repost a published one
-    d = hub.delivery(did)
-    d.status = "failed"
-    hub.db.commit()
-    r = hub.call("POST", f"/deliveries/{did}/retry").json()
-    assert r["status"] == "scheduled" and r["deliveries"][0] ["status"] == "pending" and not r["deliveries"][0]["submitted"]
+    assert hub.call("POST", f"/posts/{post['id']}/unschedule").status_code == 409
+    done = resolve(second, "skipped")
+    assert done["status"] == "done" and [d["status"] for d in done["deliveries"]] == ["published", "skipped"] and due() == []
+    assert resolve(second, "pending")["status"] == "scheduled" and due() == ["Hello"]
+    assert hub.db.get(SocialAccount, a).last_published_at
 
 
 def test_deleting_an_account_keeps_the_post(hub):
     a = hub.account()
-    post = hub.call("POST", "/posts", json={"body": "Hello", "targets": [{"account_id": a}], "action": "publish"}).json()
+    post = hub.call("POST", "/posts", json={"body": "Hello", "targets": [{"account_id": a}], "action": "now"}).json()
     assert hub.call("DELETE", f"/accounts/{a}").status_code == 204
     [left] = hub.call("GET", "/posts").json()
     assert left["id"] == post["id"] and left["deliveries"] == [] and left["status"] == "draft"
@@ -178,6 +174,7 @@ def test_media_lifecycle(hub):
     m = hub.upload().json()
     r = hub.call("GET", f"/media/{m['id']}")
     assert r.content == PNG and r.headers["content-type"] == "image/png" and r.headers["x-content-type-options"] == "nosniff"
+    assert hub.call("GET", f"/media/{m['id']}?download=true").headers["content-disposition"].startswith("attachment")
     for bad in ("..%2f..%2fapp.db", "x.png", "a" * 32 + ".html"):
         assert hub.call("GET", f"/media/{bad}").status_code == 404
     post = hub.call("POST", "/posts", json={"body": "a", "media": [m["id"]]}).json()
@@ -211,8 +208,3 @@ def test_live_ticket(hub, client, user_token, admin_token, monkeypatch):
             with client.websocket_connect(f"{API}/live?ticket={bad}"):
                 pass
         assert exc.value.code == 4401
-
-
-def test_pause_switch(hub):
-    assert hub.call("PUT", "/settings", json={"paused": True}).json() == {"paused": True}
-    assert hub.call("GET").json()["paused"] is True

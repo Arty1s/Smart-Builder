@@ -24,6 +24,8 @@ const cols = [
     title: "Skept",
     links: [
       { href: "/about", label: "About" },
+      { href: "/blog", label: "Blog" },
+      { href: "/newsletter", label: "Newsletter" },
       { href: "/login", label: "Log in" },
       { href: "/login?mode=register", label: "Create an account" },
     ],

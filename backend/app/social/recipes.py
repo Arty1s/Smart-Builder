@@ -1,8 +1,8 @@
 """How to fill in each platform's own "new post" form.
 
-A recipe opens the form, adds the media and text, and hands back the button
-that publishes it. It never presses that button: the engine does, after it has
-recorded that it is about to, or a person does in the live view.
+A recipe opens the form, adds the media and text, and waits until the site is
+ready to publish. It never presses the button that publishes: a person does that
+in the live view.
 
 Every element is looked up through a few alternatives, because these sites
 change their markup often. When none matches, ``StepFailed`` names the step in
@@ -22,7 +22,6 @@ from playwright.async_api import Locator, Page
 
 STEP_TIMEOUT = 25.0
 UPLOAD_TIMEOUT = 300.0
-CONFIRM_TIMEOUT = 90.0
 
 
 class StepFailed(Exception):
@@ -39,16 +38,6 @@ class Content:
     title: str = ""
     link: str = ""
     files: list[Path] = field(default_factory=list)
-    has_video: bool = False
-
-
-@dataclass
-class Ready:
-    """The form is filled in. ``confirm`` returns the post's link ("" if the
-    platform doesn't show one), or None if it never said the post went out."""
-
-    submit: Locator
-    confirm: Callable[[], Awaitable[str | None]]
 
 
 def rx(pattern: str) -> re.Pattern[str]:
@@ -108,7 +97,7 @@ async def wait_enabled(button: Locator, what: str, timeout: float) -> None:
         except PlaywrightError:
             pass
         await asyncio.sleep(0.5)
-    raise StepFailed(f"{what} never became available. The upload may have been rejected.")
+    raise StepFailed(f"{what} never became available, so the upload may have been rejected")
 
 
 async def attach(page: Page, files: list[Path], inputs: Locator, triggers: Sequence[Locator] = ()) -> None:
@@ -162,38 +151,6 @@ async def write(page: Page, editor: Locator, text: str, *, clear: bool = False) 
         raise StepFailed("The text in the form does not match the post")
 
 
-async def wait_any(checks: Sequence[Callable[[], Awaitable[str | None]]], timeout: float) -> str | None:
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        for check in checks:
-            try:
-                result = await check()
-            except PlaywrightError:
-                result = None
-            if result is not None:
-                return result
-        await asyncio.sleep(0.4)
-    return None
-
-
-def saw(locator: Locator) -> Callable[[], Awaitable[str | None]]:
-    async def check() -> str | None:
-        return "" if await _visible(locator) else None
-
-    return check
-
-
-def saw_link(locator: Locator, origin: str) -> Callable[[], Awaitable[str | None]]:
-    async def check() -> str | None:
-        hit = await _visible(locator)
-        if hit is None:
-            return None
-        href = await hit.get_attribute("href") or ""
-        return origin + href if href.startswith("/") else href
-
-    return check
-
-
 async def open_page(page: Page, url: str) -> None:
     try:
         await page.goto(url, wait_until="domcontentloaded", timeout=60_000)
@@ -207,7 +164,7 @@ async def open_page(page: Page, url: str) -> None:
 # ---------------------------------------------------------------------------
 # Platforms
 # ---------------------------------------------------------------------------
-async def linkedin(page: Page, page_url: str | None, content: Content) -> Ready:
+async def linkedin(page: Page, page_url: str | None, content: Content) -> None:
     if page_url:
         base = re.sub(r"(/company/[^/?]+).*", r"\1", page_url)
         await open_page(page, f"{base}/admin/page-posts/published/?share=true")
@@ -245,19 +202,8 @@ async def linkedin(page: Page, page_url: str | None, content: Content) -> Ready:
     )
     await wait_enabled(submit, "Post", UPLOAD_TIMEOUT)
 
-    async def confirm() -> str | None:
-        return await wait_any(
-            [
-                saw_link(page.get_by_role("link", name=rx("^view post")), "https://www.linkedin.com"),
-                saw(page.get_by_text(rx("post successful|successfully posted|your post (is|was) "))),
-            ],
-            CONFIRM_TIMEOUT,
-        )
 
-    return Ready(submit, confirm)
-
-
-async def facebook(page: Page, page_url: str | None, content: Content) -> Ready:
+async def facebook(page: Page, page_url: str | None, content: Content) -> None:
     await open_page(page, page_url or "https://www.facebook.com/me")
     await click(
         [
@@ -290,25 +236,8 @@ async def facebook(page: Page, page_url: str | None, content: Content) -> Ready:
     submit = await find(posts, "the Post button")
     await wait_enabled(submit, "Post", UPLOAD_TIMEOUT)
 
-    async def confirm() -> str | None:
-        async def closed() -> str | None:
-            # Facebook just closes the form. A form that is still open, or that
-            # was replaced by a warning, is not a confirmation.
-            if await _visible(page.locator("[role=dialog]")) is None and await page.locator("body").count():
-                await asyncio.sleep(1.5)
-                if await _visible(page.locator("[role=dialog]")) is None:
-                    return ""
-            return None
 
-        return await wait_any(
-            [saw(page.get_by_text(rx("your (post|reel) (is|was|has been) (now )?(published|shared|live)"))), closed],
-            CONFIRM_TIMEOUT if not content.has_video else UPLOAD_TIMEOUT,
-        )
-
-    return Ready(submit, confirm)
-
-
-async def instagram(page: Page, page_url: str | None, content: Content) -> Ready:
+async def instagram(page: Page, page_url: str | None, content: Content) -> None:
     await open_page(page, "https://www.instagram.com/")
     await click_if_there([page.get_by_role("button", name=rx("^not now$"))])
     await click(
@@ -348,16 +277,8 @@ async def instagram(page: Page, page_url: str | None, content: Content) -> Ready
     submit = await find([dialog.get_by_role("button", name=rx("^share$"))], "the Share button")
     await wait_enabled(submit, "Share", UPLOAD_TIMEOUT)
 
-    async def confirm() -> str | None:
-        return await wait_any(
-            [saw(page.get_by_text(rx("your (post|reel) has been shared|(post|reel) shared")))],
-            UPLOAD_TIMEOUT if content.has_video else CONFIRM_TIMEOUT,
-        )
 
-    return Ready(submit, confirm)
-
-
-async def x(page: Page, page_url: str | None, content: Content) -> Ready:
+async def x(page: Page, page_url: str | None, content: Content) -> None:
     await open_page(page, "https://x.com/compose/post")
     editor = await find([page.locator("[data-testid=tweetTextarea_0]")], "the post box")
     if content.files:
@@ -370,20 +291,8 @@ async def x(page: Page, page_url: str | None, content: Content) -> Ready:
     )
     await wait_enabled(submit, "Post", UPLOAD_TIMEOUT)
 
-    async def confirm() -> str | None:
-        toast = page.locator("[data-testid=toast]")
-        return await wait_any(
-            [
-                saw_link(toast.locator("a[href*='/status/']"), "https://x.com"),
-                saw(toast.filter(has_text=rx("your post was sent"))),
-            ],
-            CONFIRM_TIMEOUT,
-        )
 
-    return Ready(submit, confirm)
-
-
-async def tiktok(page: Page, page_url: str | None, content: Content) -> Ready:
+async def tiktok(page: Page, page_url: str | None, content: Content) -> None:
     await open_page(page, "https://www.tiktok.com/tiktokstudio/upload")
     await attach(page, content.files, page.locator("input[type=file]"))
     editor = await find(
@@ -401,19 +310,8 @@ async def tiktok(page: Page, page_url: str | None, content: Content) -> Ready:
     )
     await wait_enabled(submit, "Post", UPLOAD_TIMEOUT)
 
-    async def confirm() -> str | None:
-        async def moved_on() -> str | None:
-            return "" if "/tiktokstudio/content" in page.url else None
 
-        return await wait_any(
-            [saw(page.get_by_text(rx("your video (has been|was|is being) (uploaded|published|posted)"))), moved_on],
-            CONFIRM_TIMEOUT,
-        )
-
-    return Ready(submit, confirm)
-
-
-async def pinterest(page: Page, page_url: str | None, content: Content) -> Ready:
+async def pinterest(page: Page, page_url: str | None, content: Content) -> None:
     await open_page(page, "https://www.pinterest.com/pin-creation-tool/")
     await attach(page, content.files, page.locator("input[type=file]"))
     title = await find(
@@ -439,19 +337,8 @@ async def pinterest(page: Page, page_url: str | None, content: Content) -> Ready
     )
     await wait_enabled(submit, "Publish", UPLOAD_TIMEOUT)
 
-    async def confirm() -> str | None:
-        return await wait_any(
-            [
-                saw_link(page.locator("[role=dialog] a[href*='/pin/']"), "https://www.pinterest.com"),
-                saw(page.get_by_text(rx("(your pin has been published|you created a pin|pin published)"))),
-            ],
-            CONFIRM_TIMEOUT,
-        )
 
-    return Ready(submit, confirm)
-
-
-RECIPES: dict[str, Callable[[Page, str | None, Content], Awaitable[Ready]]] = {
+RECIPES: dict[str, Callable[[Page, str | None, Content], Awaitable[None]]] = {
     "linkedin": linkedin,
     "facebook": facebook,
     "instagram": instagram,

@@ -511,11 +511,11 @@ def request_password_reset(
         "status": "ok",
         "message": (
             "If the account exists, a reset link has been sent"
-            if email_service.is_configured()
+            if email_service.configured()
             else "If the account exists, the team will email a reset link"
         ),
         # Describes the server, not the account, so it gives nothing away.
-        "email_enabled": email_service.is_configured(),
+        "email_enabled": email_service.configured(),
         "dev_token": dev_token,
     }
 

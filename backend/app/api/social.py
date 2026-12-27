@@ -1,4 +1,7 @@
-"""Social hub admin API: accounts, posts, media and the live browser view.
+"""Social hub admin API: accounts, planned posts, media and the live browser view.
+
+The hub never publishes. A post is due when its time passes, and stays due until
+a person says it was posted or skips it.
 
 Everything here is for platform admins only (``require_platform_admin``). The
 accounts belong to the company, not to a tenant.
@@ -22,14 +25,14 @@ from sqlalchemy.orm import Session, defer, selectinload
 from app.api.platform_analytics import require_platform_admin
 from app.core.deps import csrf_protect, get_db
 from app.db import SessionLocal
-from app.models import SocialAccount, SocialDelivery, SocialPost, User
+from app.models import Newsletter, SiteArticle, SocialAccount, SocialDelivery, SocialPost, User
 from app.services.audit import log_event
 from app.social.platforms import PLATFORMS, check_content, clean_page_url, public_catalog
 from app.social.store import (
+    CLOSED,
     MAX_MEDIA_BYTES,
     MIME,
     delivery_text,
-    get_settings,
     make_ticket,
     media_dir,
     media_path,
@@ -56,7 +59,6 @@ class AccountIn(BaseModel):
     platform: str
     name: str = Field(min_length=1, max_length=255)
     page_url: str | None = Field(default=None, max_length=1024)
-    publish_mode: Literal["auto", "review"] = "auto"
 
     @field_validator("platform")
     @classmethod
@@ -69,7 +71,6 @@ class AccountIn(BaseModel):
 class AccountPatch(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=255)
     page_url: str | None = Field(default=None, max_length=1024)
-    publish_mode: Literal["auto", "review"] | None = None
 
 
 class TargetIn(BaseModel):
@@ -83,7 +84,7 @@ class PostIn(BaseModel):
     link: str | None = Field(default=None, max_length=2048)
     media: list[str] = Field(default_factory=list, max_length=10)
     targets: list[TargetIn] = Field(default_factory=list, max_length=50)
-    action: Literal["draft", "schedule", "publish"] = "draft"
+    action: Literal["draft", "schedule", "now"] = "draft"
     scheduled_at: AwareDatetime | None = None
 
     @field_validator("link")
@@ -95,18 +96,14 @@ class PostIn(BaseModel):
         return v or None
 
 
-class SettingsIn(BaseModel):
-    paused: bool
-
-
 class SessionIn(BaseModel):
     account_id: int | None = None
     delivery_id: int | None = None
-    purpose: Literal["login", "test", "finish"]
+    purpose: Literal["login", "finish"]
 
 
 class ResolveIn(BaseModel):
-    outcome: Literal["published", "not_published"]
+    outcome: Literal["published", "skipped", "pending"]
 
 
 # ---------------------------------------------------------------------------
@@ -124,7 +121,6 @@ def _account(a: SocialAccount) -> dict[str, Any]:
         "name": a.name,
         "page_url": a.page_url,
         "status": a.status,
-        "publish_mode": a.publish_mode,
         "session_saved_at": _iso(a.session_saved_at),
         "last_published_at": _iso(a.last_published_at),
     }
@@ -145,12 +141,8 @@ def _post(p: SocialPost) -> dict[str, Any]:
                 "id": d.id,
                 "account_id": d.account_id,
                 "body_override": d.body_override,
-                "status": d.status,
-                "detail": d.detail,
-                "external_url": d.external_url,
-                "attempts": d.attempts,
+                "status": d.status if d.status in CLOSED else "pending",
                 "finished_at": _iso(d.finished_at),
-                "submitted": d.submitted_at is not None,
             }
             for d in p.deliveries
         ],
@@ -181,19 +173,19 @@ async def _browser(method: str, path: str, json: dict | None = None, timeout: fl
         async with httpx.AsyncClient(trust_env=False, timeout=timeout) as client:
             r = await client.request(method, browser_url() + path, json=json, headers={"X-Social-Token": service_token()})
     except httpx.HTTPError:
-        raise HTTPException(status_code=503, detail="The publishing browser is not running")
+        raise HTTPException(status_code=503, detail="The hub's browser is not running")
     if r.status_code >= 400:
         try:
             detail = r.json().get("detail")
         except ValueError:
             detail = None
         ok = r.status_code in (404, 409) and isinstance(detail, str)
-        raise HTTPException(status_code=r.status_code if ok else 502, detail=detail if ok else "The publishing browser had a problem")
+        raise HTTPException(status_code=r.status_code if ok else 502, detail=detail if ok else "The hub's browser had a problem")
     return r.json()
 
 
 # ---------------------------------------------------------------------------
-# Overview and settings
+# Overview
 # ---------------------------------------------------------------------------
 @router.get("")
 async def hub(user: User = Depends(require_platform_admin), db: Session = Depends(get_db)):
@@ -206,22 +198,37 @@ async def hub(user: User = Depends(require_platform_admin), db: Session = Depend
     accounts = (
         db.query(SocialAccount).options(defer(SocialAccount.encrypted_session)).order_by(SocialAccount.id).all()
     )
-    paused = get_settings(db).paused
-    db.commit()
     return {
         "platforms": public_catalog(),
         "accounts": [_account(a) for a in accounts],
-        "paused": paused,
         "browser": {"online": online, "session": session},
     }
 
 
-@router.put("/settings", dependencies=write)
-def update_settings(body: SettingsIn, user: User = Depends(require_platform_admin), db: Session = Depends(get_db)):
-    get_settings(db).paused = body.paused
-    db.commit()
-    _audit(db, user, "pause" if body.paused else "resume", "social_settings", 1)
-    return {"paused": body.paused}
+def _due(db: Session):
+    return (
+        db.query(SocialDelivery)
+        .join(SocialPost)
+        .filter(
+            SocialPost.status == "scheduled",
+            SocialPost.scheduled_at <= now(),
+            SocialDelivery.status.notin_(CLOSED),
+        )
+    )
+
+
+@router.get("/due")
+def due_posts(user: User = Depends(require_platform_admin), db: Session = Depends(get_db)):
+    """Posts and newsletters waiting for a person. Skept shows this as a badge and a reminder."""
+    posts = {d.post_id: d.post for d in _due(db).options(defer(SocialDelivery.screenshot))}
+    issues = db.query(Newsletter).filter(Newsletter.status == "scheduled", Newsletter.scheduled_at <= now())
+    return {
+        "newsletters": [{"id": n.id, "text": n.subject, "scheduled_at": _iso(n.scheduled_at)} for n in issues],
+        "posts": [
+            {"id": p.id, "text": (p.body or p.title or "")[:120], "scheduled_at": _iso(p.scheduled_at)}
+            for p in sorted(posts.values(), key=lambda p: utc(p.scheduled_at))
+        ]
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -240,7 +247,6 @@ def create_account(body: AccountIn, user: User = Depends(require_platform_admin)
         platform=body.platform,
         name=body.name.strip(),
         page_url=_page_url(body.platform, body.page_url),
-        publish_mode=body.publish_mode,
         status="logged_out",
         created_by=user.id,
     )
@@ -259,8 +265,6 @@ def update_account(
         a.name = body.name.strip()
     if "page_url" in body.model_fields_set:
         a.page_url = _page_url(a.platform, body.page_url)
-    if body.publish_mode is not None:
-        a.publish_mode = body.publish_mode
     db.commit()
     return _account(a)
 
@@ -339,7 +343,7 @@ async def upload_media(request: Request, name: str = "file", user: User = Depend
 
 
 @router.get("/media/{media_id}")
-def get_media(media_id: str, user: User = Depends(require_platform_admin)):
+def get_media(media_id: str, download: bool = False, user: User = Depends(require_platform_admin)):
     try:
         path = media_path(media_id)
     except ValueError:
@@ -349,6 +353,7 @@ def get_media(media_id: str, user: User = Depends(require_platform_admin)):
     return FileResponse(
         path,
         media_type=MIME[media_id.rsplit(".", 1)[1]],
+        filename=f"skept-{media_id[:6]}.{media_id.rsplit('.', 1)[1]}" if download else None,
         headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=86400"},
     )
 
@@ -367,12 +372,16 @@ def _media_items(ids: list[str], known: list[dict] | None) -> list[dict[str, Any
     return items
 
 
-def _drop_unused_media(db: Session, items: list[dict]) -> None:
+def drop_unused_media(db: Session, items: list[dict]) -> None:
     ids = {m["id"] for m in items}
     if not ids:
         return
     for (media,) in db.query(SocialPost.media).filter(SocialPost.media.isnot(None)):
         ids -= {m["id"] for m in media or []}
+    for (media,) in db.query(SiteArticle.media).filter(SiteArticle.media.isnot(None)):
+        ids -= set(media or [])
+    for (body,) in db.query(Newsletter.body):
+        ids = {i for i in ids if i not in body}
     for media_id in ids:
         media_path(media_id).unlink(missing_ok=True)
 
@@ -412,7 +421,7 @@ def _apply(db: Session, p: SocialPost, body: PostIn) -> None:
     for account_id, text in wanted.items():
         d = current.get(account_id)
         if d is None:
-            d = SocialDelivery(account_id=account_id, status="pending", attempts=0)
+            d = SocialDelivery(account_id=account_id, status="pending")
             p.deliveries.append(d)
         d.body_override = text.replace("\r\n", "\n") if text is not None else None
 
@@ -426,8 +435,6 @@ def _apply(db: Session, p: SocialPost, body: PostIn) -> None:
         a = accounts[d.account_id]
         for problem in check_content(PLATFORMS[a.platform], delivery_text(p, d.body_override), p.title, p.media):
             problems.append(f"{a.name}: {problem}")
-        if a.status != "connected":
-            problems.append(f"{a.name}: log in first")
     if problems:
         raise HTTPException(status_code=422, detail=". ".join(problems))
     if body.action == "schedule":
@@ -451,12 +458,11 @@ def create_post(body: PostIn, user: User = Depends(require_platform_admin), db: 
     return _post(p)
 
 
-def _editable(db: Session, post_id: int) -> SocialPost:
-    """The post, with its deliveries locked so the publisher can't start mid-edit."""
+def _untouched(db: Session, post_id: int) -> SocialPost:
+    """The post, if nobody has marked any of it posted or skipped yet."""
     p = _get(db, SocialPost, post_id, "Post")
-    rows = db.query(SocialDelivery).filter(SocialDelivery.post_id == p.id).with_for_update().populate_existing().all()
-    if p.status not in EDITABLE or any(d.status != "pending" for d in rows):
-        raise HTTPException(status_code=409, detail="This post has already started going out")
+    if p.status not in EDITABLE or any(d.status in CLOSED for d in p.deliveries):
+        raise HTTPException(status_code=409, detail="Part of this post is already posted or skipped")
     return p
 
 
@@ -464,34 +470,22 @@ def _editable(db: Session, post_id: int) -> SocialPost:
 def update_post(
     post_id: int, body: PostIn, user: User = Depends(require_platform_admin), db: Session = Depends(get_db)
 ):
-    p = _editable(db, post_id)
+    p = _untouched(db, post_id)
     before = list(p.media or [])
     _apply(db, p, body)
     db.commit()
     kept = {m["id"] for m in p.media or []}
-    _drop_unused_media(db, [m for m in before if m["id"] not in kept])
+    drop_unused_media(db, [m for m in before if m["id"] not in kept])
     _audit(db, user, f"post.{body.action}", "social_post", p.id)
     return _post(p)
 
 
-@router.post("/posts/{post_id}/cancel", dependencies=write)
-def cancel_post(post_id: int, user: User = Depends(require_platform_admin), db: Session = Depends(get_db)):
-    """Stop whatever has not gone out. An untouched post becomes a draft again."""
-    p = _get(db, SocialPost, post_id, "Post")
-    rows = db.query(SocialDelivery).filter(SocialDelivery.post_id == p.id).with_for_update().populate_existing().all()
-    if p.status != "scheduled":
-        raise HTTPException(status_code=409, detail="Only scheduled posts can be stopped")
-    if all(d.status == "pending" for d in rows):
-        p.status = "draft"
-        for d in rows:
-            d.attempts, d.detail = 0, None
-    else:
-        for d in rows:
-            if d.status in ("pending", "waiting"):
-                d.status, d.detail, d.finished_at = "failed", "Stopped before posting.", now()
-        refresh_post(p)
+@router.post("/posts/{post_id}/unschedule", dependencies=write)
+def unschedule_post(post_id: int, user: User = Depends(require_platform_admin), db: Session = Depends(get_db)):
+    p = _untouched(db, post_id)
+    p.status = "draft"
     db.commit()
-    _audit(db, user, "post.cancel", "social_post", p.id)
+    _audit(db, user, "post.unschedule", "social_post", p.id)
     return _post(p)
 
 
@@ -499,13 +493,10 @@ def cancel_post(post_id: int, user: User = Depends(require_platform_admin), db: 
 def delete_post(post_id: int, user: User = Depends(require_platform_admin), db: Session = Depends(get_db)):
     """Remove it from the hub. Nothing already published is taken down."""
     p = _get(db, SocialPost, post_id, "Post")
-    rows = db.query(SocialDelivery).filter(SocialDelivery.post_id == p.id).with_for_update().populate_existing().all()
-    if any(d.status == "running" for d in rows):
-        raise HTTPException(status_code=409, detail="This post is going out right now")
     media = list(p.media or [])
     db.delete(p)
     db.commit()
-    _drop_unused_media(db, media)
+    drop_unused_media(db, media)
     _audit(db, user, "post.delete", "social_post", post_id)
     return Response(status_code=204)
 
@@ -513,46 +504,22 @@ def delete_post(post_id: int, user: User = Depends(require_platform_admin), db: 
 # ---------------------------------------------------------------------------
 # Deliveries
 # ---------------------------------------------------------------------------
-@router.post("/deliveries/{delivery_id}/retry", dependencies=write)
-def retry_delivery(delivery_id: int, user: User = Depends(require_platform_admin), db: Session = Depends(get_db)):
-    d = _get(db, SocialDelivery, delivery_id, "Post")
-    if d.status not in ("failed", "unconfirmed"):
-        raise HTTPException(status_code=409, detail="Only failed posts can be retried")
-    if d.account.status != "connected":
-        raise HTTPException(status_code=409, detail=f"Log in to {d.account.name} first")
-    d.status, d.attempts, d.detail, d.finished_at, d.submitted_at = "pending", 0, None, None, None
-    d.post.status, d.post.scheduled_at = "scheduled", now()
-    db.commit()
-    _audit(db, user, "delivery.retry", "social_delivery", d.id)
-    return _post(d.post)
-
-
 @router.post("/deliveries/{delivery_id}/resolve", dependencies=write)
 def resolve_delivery(
     delivery_id: int, body: ResolveIn, user: User = Depends(require_platform_admin), db: Session = Depends(get_db)
 ):
-    """A person says whether it went out, after posting by hand or checking."""
+    """A person says it was posted or skipped, or takes that back."""
     d = _get(db, SocialDelivery, delivery_id, "Post")
-    if d.status not in ("waiting", "failed", "unconfirmed"):
-        raise HTTPException(status_code=409, detail="This post does not need an answer")
-    d.finished_at = now()
+    if d.post.status == "draft":
+        raise HTTPException(status_code=409, detail="This post is still a draft")
+    d.status = body.outcome
+    d.finished_at = None if body.outcome == "pending" else now()
     if body.outcome == "published":
-        d.status, d.detail = "published", None
         d.account.last_published_at = now()
-    else:
-        d.status, d.detail = "failed", "Marked as not posted."
     refresh_post(d.post)
     db.commit()
     _audit(db, user, "delivery.resolve", "social_delivery", d.id, outcome=body.outcome)
     return _post(d.post)
-
-
-@router.get("/deliveries/{delivery_id}/screenshot")
-def delivery_screenshot(delivery_id: int, user: User = Depends(require_platform_admin), db: Session = Depends(get_db)):
-    d = _get(db, SocialDelivery, delivery_id, "Post")
-    if not d.screenshot:
-        raise HTTPException(status_code=404, detail="No screenshot")
-    return Response(d.screenshot, media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
 
 
 # ---------------------------------------------------------------------------
@@ -563,8 +530,8 @@ async def open_session(body: SessionIn, user: User = Depends(require_platform_ad
     account_id = body.account_id
     if body.purpose == "finish":
         d = _get(db, SocialDelivery, body.delivery_id or 0, "Post")
-        if d.status not in ("waiting", "failed", "unconfirmed"):
-            raise HTTPException(status_code=409, detail="This post can't be finished by hand right now")
+        if d.status in CLOSED or d.post.status == "draft":
+            raise HTTPException(status_code=409, detail="This post is not waiting to be posted")
         account_id = d.account_id
     a = _get(db, SocialAccount, account_id or 0, "Account")
     payload = {"account_id": a.id, "purpose": body.purpose, "delivery_id": body.delivery_id}

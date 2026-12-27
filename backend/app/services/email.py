@@ -11,7 +11,7 @@ import logging
 import os
 import smtplib
 from email.message import EmailMessage
-from typing import Any, Dict
+from typing import Any, Dict, Mapping
 
 from app.core.config import settings
 
@@ -26,13 +26,14 @@ def _dev_tokens_enabled() -> bool:
     return _env("EMAIL_DEV_TOKENS_IN_RESPONSE").lower() in {"1", "true", "yes", "on"}
 
 
-def is_configured() -> bool:
-    """True when this server can send email at all."""
+def configured() -> bool:
     return bool(_env("EMAIL_SMTP_HOST"))
 
 
-def send(to: str, subject: str, body: str) -> Dict[str, Any]:
-    """Send one email. Returns a small status dict."""
+def send(
+    to: str, subject: str, body: str, *, html: str | None = None, headers: Mapping[str, str] | None = None
+) -> Dict[str, Any]:
+    """Send one email, with an optional HTML version. Returns a small status dict."""
     host = _env("EMAIL_SMTP_HOST")
     if not host:
         # Unconfigured: never pretend. In dev, optionally log the message/link.
@@ -54,7 +55,11 @@ def send(to: str, subject: str, body: str) -> Dict[str, Any]:
     msg["From"] = sender
     msg["To"] = to
     msg["Subject"] = subject
+    for name, value in (headers or {}).items():
+        msg[name] = value
     msg.set_content(body)
+    if html:
+        msg.add_alternative(html, subtype="html")
 
     try:
         with smtplib.SMTP(host, port, timeout=15) as server:
@@ -69,4 +74,4 @@ def send(to: str, subject: str, body: str) -> Dict[str, Any]:
         return {"sent": False, "reason": "email send failed"}
 
 
-__all__ = ["is_configured", "send"]
+__all__ = ["configured", "send"]

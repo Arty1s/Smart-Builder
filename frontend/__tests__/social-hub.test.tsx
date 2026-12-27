@@ -1,11 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
+import { afterEach, describe, expect, it, vi,  } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import Composer from "@/components/social/Composer";
 import PostList from "@/components/social/PostList";
 import { keyMessage } from "@/components/social/LiveBrowser";
 import { monthGrid } from "@/components/social/CalendarView";
-import { contentProblems, social, type SocialHubData, type SocialPlatform, type SocialPost } from "@/lib/social";
+import { contentProblems, isDue, postingUrl, social, type SocialHubData, type SocialPlatform, type SocialPost } from "@/lib/social";
 
 const plat = (key: string, over: Partial<SocialPlatform> = {}): SocialPlatform => ({
   key, label: key, max_chars: 3000, max_images: 9, media_required: false, allow_images: true, allow_video: true,
@@ -14,38 +14,35 @@ const plat = (key: string, over: Partial<SocialPlatform> = {}): SocialPlatform =
 const hub: SocialHubData = {
   platforms: [plat("linkedin"), plat("x", { label: "X", max_chars: 10 }), plat("tiktok", { media_required: true, allow_images: false, max_images: 0 })],
   accounts: [
-    { id: 1, platform: "linkedin", name: "LI", page_url: null, status: "connected", publish_mode: "auto", session_saved_at: null, last_published_at: null },
-    { id: 2, platform: "x", name: "EX", page_url: null, status: "connected", publish_mode: "auto", session_saved_at: null, last_published_at: null },
+    { id: 1, platform: "linkedin", name: "LI", page_url: null, status: "connected", session_saved_at: null, last_published_at: null },
+    { id: 2, platform: "x", name: "EX", page_url: null, status: "connected", session_saved_at: null, last_published_at: null },
   ],
-  paused: false,
   browser: { online: true, session: null },
 };
 const post = (status: SocialPost["deliveries"][0]["status"]): SocialPost => ({
-  id: 5, title: null, body: "Hello", link: null, media: [], status: "done", scheduled_at: "2026-12-01T10:00:00Z", created_at: null,
-  deliveries: [{ id: 9, account_id: 1, body_override: null, status, detail: "why", external_url: null, attempts: 1, finished_at: null, submitted: true }],
+  id: 5, title: null, body: "Hello", link: null, media: [], status: "scheduled", scheduled_at: "2026-12-01T10:00:00Z", created_at: null,
+  deliveries: [{ id: 9, account_id: 1, body_override: null, status, finished_at: null }],
 });
 
 afterEach(() => vi.restoreAllMocks());
 
 describe("composer", () => {
-  it("blocks posting until each account's text fits, then sends the override", async () => {
+  it("blocks scheduling until each account's text fits, then sends the override", async () => {
     const save = vi.spyOn(social, "savePost").mockResolvedValue(post("pending"));
     const onSaved = vi.fn();
     render(<Composer hub={hub} post={null} onSaved={onSaved} onOpenAccounts={() => {}} />);
     await userEvent.type(screen.getByLabelText("Post text"), "A longer hello");
-    expect(screen.getByRole("button", { name: "Post now" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Get it ready now" })).toBeDisabled();
     expect(screen.getByText(/4 characters over/)).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("tab", { name: "EX" }));
     const box = screen.getByLabelText("Text for EX");
     await userEvent.clear(box);
     await userEvent.type(box, "Hi");
-    await userEvent.click(screen.getByRole("button", { name: "Post now" }));
-    expect(save).not.toHaveBeenCalled(); // asks first
-    await userEvent.click(screen.getAllByRole("button", { name: "Post now" }).pop()!);
+    await userEvent.click(screen.getByRole("button", { name: "Get it ready now" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
     expect(save.mock.calls[0][1]).toMatchObject({
-      body: "A longer hello", action: "publish",
+      body: "A longer hello", action: "now",
       targets: [{ account_id: 1, body: null }, { account_id: 2, body: "Hi" }],
     });
   });
@@ -57,26 +54,29 @@ describe("composer", () => {
   });
 });
 
-describe("posts", () => {
-  const props = { hub, focus: null, onEdit: vi.fn(), onCompose: vi.fn(), onFinish: vi.fn(), onWatch: vi.fn() };
-  let retry: MockInstance<typeof social.retry>;
-  beforeEach(() => {
-    retry = vi.spyOn(social, "retry").mockResolvedValue(post("pending"));
+describe("due posts", () => {
+  it("copies the text, opens the site, and waits for the person to say it is posted", async () => {
+    const user = userEvent.setup();
+    const resolve = vi.spyOn(social, "resolve").mockResolvedValue(post("published"));
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    const act = async (fn: () => Promise<unknown>) => void (await fn());
+    render(<PostList hub={hub} focus={null} onEdit={vi.fn()} onCompose={vi.fn()} onFinish={vi.fn()} act={act} posts={[post("pending")]} />);
+    await user.click(screen.getByRole("button", { name: "Copy text and open" }));
+    expect(open.mock.calls[0][0]).toBe("https://www.linkedin.com/feed/?shareActive=true");
+    expect(await navigator.clipboard.readText()).toBe("Hello");
+    expect(resolve).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "I posted it" }));
+    expect(resolve).toHaveBeenCalledWith(9, "published");
   });
-  const act = async (fn: () => Promise<unknown>) => void (await fn());
 
-  it("warns before retrying a post that may already be up", async () => {
-    render(<PostList {...props} act={act} posts={[post("unconfirmed")]} />);
-    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
-    expect(retry).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole("button", { name: /post again/ }));
-    expect(retry).toHaveBeenCalledWith(9);
-  });
-
-  it("retries a failed post directly", async () => {
-    render(<PostList {...props} act={act} posts={[post("failed")]} />);
-    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
-    expect(retry).toHaveBeenCalledWith(9);
+  it("knows what is due and where to post it", () => {
+    expect(isDue(post("pending"))).toBe(true);
+    expect(isDue(post("skipped"))).toBe(false);
+    expect(isDue({ ...post("pending"), scheduled_at: new Date(Date.now() + 6e4).toISOString() })).toBe(false);
+    expect(isDue({ ...post("pending"), status: "draft" })).toBe(false);
+    const li = { ...hub.accounts[0], page_url: "https://www.linkedin.com/company/123" };
+    expect(postingUrl(li, "")).toBe("https://www.linkedin.com/company/123/admin/page-posts/published/?share=true");
+    expect(postingUrl(hub.accounts[1], "a & b")).toBe("https://x.com/intent/post?text=a%20%26%20b");
   });
 });
 

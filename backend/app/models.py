@@ -970,9 +970,9 @@ class OperatingCost(Base, TimestampMixin):
 # Social hub (the team's own accounts; platform-wide, not tenant-scoped)
 # ---------------------------------------------------------------------------
 class SocialAccount(Base, TimestampMixin):
-    """A company social account the hub publishes to through a signed-in browser.
+    """A company social account the hub plans posts for.
 
-    ``encrypted_session`` is the browser's cookies and site storage (Fernet,
+    Logging in is optional. ``encrypted_session`` is the browser's cookies and site storage (Fernet,
     ``CREDENTIALS_KEY``). It gives full access to the account, so no API ever
     returns it. Passwords are typed into the live browser and never stored.
     """
@@ -985,7 +985,7 @@ class SocialAccount(Base, TimestampMixin):
     page_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     # logged_out | connected | needs_login
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="logged_out")
-    # auto: the hub presses Post. review: it fills the post in and a person presses Post.
+    # Unused since the hub became a scheduler that never publishes by itself.
     publish_mode: Mapped[str] = mapped_column(String(16), nullable=False, default="auto")
     encrypted_session: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     session_saved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -1018,8 +1018,8 @@ class SocialPost(Base, TimestampMixin):
 class SocialDelivery(Base, TimestampMixin):
     """A post going to one account.
 
-    ``submitted_at`` is committed just before the hub presses Post. From then on
-    the post may be live, so nothing retries it without a person saying so.
+    Open until a person marks it ``published`` or ``skipped``. Any other status
+    counts as open; it is due once the post's ``scheduled_at`` has passed.
     """
 
     __tablename__ = "social_deliveries"
@@ -1032,8 +1032,10 @@ class SocialDelivery(Base, TimestampMixin):
         ForeignKey("social_accounts.id", ondelete="CASCADE"), nullable=False, index=True
     )
     body_override: Mapped[str | None] = mapped_column(Text, nullable=True)
-    # pending | running | waiting | published | unconfirmed | failed
+    # pending | published | skipped
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="pending", index=True)
+    # Unused since the hub became a scheduler: attempts, detail, external_url,
+    # screenshot, submitted_at.
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     detail: Mapped[str | None] = mapped_column(Text, nullable=True)
     external_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
@@ -1048,7 +1050,7 @@ class SocialDelivery(Base, TimestampMixin):
 
 
 class SocialSettings(Base, TimestampMixin):
-    """Single row (id=1) of hub-wide switches."""
+    """Unused since the hub became a scheduler (it held the pause switch)."""
 
     __tablename__ = "social_settings"
 
@@ -1115,3 +1117,81 @@ class ContactMessage(Base, TimestampMixin):
     topic: Mapped[str] = mapped_column(String(32), nullable=False, default="question")
     message: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="new", index=True)
+
+
+class SiteArticle(Base, TimestampMixin):
+    """A page on the website's blog: a post, or a patch note (``kind="update"``).
+
+    Public once ``status`` is published and ``published_at`` has passed.
+    """
+
+    __tablename__ = "site_articles"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False, default="post")
+    slug: Mapped[str] = mapped_column(String(120), nullable=False, unique=True)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    summary: Mapped[str] = mapped_column(String(400), nullable=False, default="")
+    body: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    cover: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Every social media file id the cover and body use; only these are served publicly.
+    media: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="draft")
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+
+
+class ShippedUpdate(Base, TimestampMixin):
+    """A change that went live, synced from GitHub's merged pull requests."""
+
+    __tablename__ = "shipped_updates"
+
+    number: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    details: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    shipped_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # Set once a draft was made from it.
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class Newsletter(Base, TimestampMixin):
+    """Planned like a social post: ``scheduled_at`` reminds the team, a person sends it."""
+
+    __tablename__ = "newsletters"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    subject: Mapped[str] = mapped_column(String(200), nullable=False)
+    preview: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    body: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    # draft | scheduled | sending | stopped | sent
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="draft")
+    scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+
+
+class NewsletterSubscriber(Base, TimestampMixin):
+    """Gets newsletters only while ``subscribed``: after confirming the address."""
+
+    __tablename__ = "newsletter_subscribers"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    email: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
+    # pending | subscribed | unsubscribed
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending", index=True)
+    token: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    asked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    unsubscribed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class NewsletterSend(Base):
+    """One row per recipient, written before the email goes out, so nobody gets it twice."""
+
+    __tablename__ = "newsletter_sends"
+
+    newsletter_id: Mapped[int] = mapped_column(ForeignKey("newsletters.id", ondelete="CASCADE"), primary_key=True)
+    subscriber_id: Mapped[int] = mapped_column(
+        ForeignKey("newsletter_subscribers.id", ondelete="CASCADE"), primary_key=True
+    )
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

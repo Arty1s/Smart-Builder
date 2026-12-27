@@ -12,6 +12,8 @@ const PUBLIC_PREFIXES = [
   "/about",
   "/contact",
   "/guide",
+  "/blog",
+  "/newsletter",
   "/legal",
   "/terms",
   "/privacy",

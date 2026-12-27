@@ -20,10 +20,7 @@ engine = Engine(SessionLocal)
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     await engine.start()
-    publisher = asyncio.create_task(engine.run_publisher())
     yield
-    publisher.cancel()
-    await asyncio.gather(publisher, return_exceptions=True)
     await engine.stop()
 
 
@@ -41,7 +38,7 @@ def require_service(x_social_token: str | None = Header(default=None)) -> None:
 
 class OpenSession(BaseModel):
     account_id: int
-    purpose: Literal["login", "test", "finish"]
+    purpose: Literal["login", "finish"]
     delivery_id: int | None = None
 
 
@@ -68,8 +65,6 @@ async def open_session(body: OpenSession):
 
 @app.delete("/session", dependencies=[Depends(require_service)])
 async def close_session():
-    if engine.session and engine.session.purpose == "publish":
-        raise HTTPException(status_code=409, detail="A post is going out right now. It closes by itself.")
     await engine.close_session()
     return {"session": None}
 

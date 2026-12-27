@@ -29,6 +29,7 @@ For anything about your data, use the [contact page](/contact?topic=privacy)${em
 | Feedback | Ratings and comments on answers | You, if you choose to |
 | Connections | Settings and secrets for a Telegram bot, API or MCP server, and messages sent to a linked bot | You, if you connect one |
 | Security data | IP address, browser type, sign-in times, a log of account actions | Your browser and our server |
+| Newsletter | Your email address, and when you signed up, confirmed or left | You, if you sign up for it |
 | Messages to us | Your email, name if you give one, and what you write | You, through the contact form or Report a problem |
 
 If you try the box on the home page without an account, we process your prompt to answer it and use your IP address to limit the number of trials. We don't store trial prompts in our database.
@@ -43,6 +44,7 @@ Please don't put sensitive personal data in prompts, such as health details, ID 
 | Manage your account, plan and limits | Our contract with you |
 | Keep Skept secure, prevent abuse and fix problems | Our legitimate interest in a safe, working service |
 | Improve which models get picked, using ratings and run results | Our legitimate interest in better routing |
+| Send you the newsletter | Your consent, which you can take back in every email |
 | Reply to your messages | Our legitimate interest, or steps you ask us to take |
 | Meet legal duties | Legal obligation |
 
@@ -78,6 +80,7 @@ AI providers and hosting companies may process data outside your country, includ
 | Run records, including the prompt and result | Until you ask us to remove them or close your account |
 | Connections and their secrets | Until you remove the connection |
 | Security data | As long as we need it to protect accounts and investigate problems |
+| Newsletter address | Until you ask us to delete it. If you unsubscribe, we keep the address marked as unsubscribed so we don't email you by mistake |
 | Contact messages and problem reports | Until your question is settled and we no longer need the record |
 
 Deleting a conversation or project removes it from your workspace. It doesn't delete the records of the runs you made in it. If you want those gone too, [ask us](/contact?topic=privacy).

@@ -96,17 +96,27 @@ New schema changes therefore need an Alembic revision in `backend/alembic/versio
 
 ## Social hub browser
 
-`/admin/social` publishes to the company's social accounts through a real browser, with no
-platform APIs. The `social` container (Chromium, `backend/Dockerfile.social`) runs it.
+`/admin/social` plans posts for the company's social accounts. It never publishes by itself: when
+a post is due it reminds the team, and a person posts it. The `social` container (Chromium,
+`backend/Dockerfile.social`) is an optional helper that opens a site and fills the post in.
 
 - Only the `api` container talks to it, on the compose network. No port is published.
 - It is limited to 1.6 GB of memory and 1.5 CPUs, opens at most one browser, and none when idle.
 - Saved logins are encrypted with `CREDENTIALS_KEY` in the database. Anyone with that key and a
   database copy can use the accounts, so keep backups and `deploy/.env` apart. A new key means
   logging in again.
-- When a platform changes its post form, fix the steps in `backend/app/social/recipes.py`. The
-  dashboard shows a screenshot of where it stopped.
-- `EMAIL_SMTP_*`, if set, is used to email the author when a post fails or needs a person.
+- When a platform changes its post form, fix the steps in `backend/app/social/recipes.py`. Until
+  then the person fills it in by hand.
+
+## Blog, patch notes and newsletter
+
+Written in `/admin/social`, public at `/blog` and `/newsletter`.
+
+- Patch notes list the pull requests merged into `UPDATES_REPO` (default `arty1s/smart-builder`), read from
+  GitHub without a login. If the repository becomes private, set `UPDATES_GITHUB_TOKEN` (read-only).
+- Newsletters need `EMAIL_SMTP_HOST` and the other `EMAIL_SMTP_*` settings. Until then people can sign up, but nothing is
+  sent. Afterwards, press "Ask to confirm" once: only confirmed addresses get newsletters.
+- Links in emails use `FRONTEND_URL`, or `https://$DOMAIN`.
 
 ## Email
 
