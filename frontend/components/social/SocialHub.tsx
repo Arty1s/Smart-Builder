@@ -78,6 +78,7 @@ export default function SocialHub() {
   const act = useCallback(
     async (fn: () => Promise<unknown>) => {
       setError(null);
+      setNotice(null);
       try {
         await fn();
       } catch (e) {
