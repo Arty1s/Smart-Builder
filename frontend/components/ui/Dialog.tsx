@@ -71,17 +71,17 @@ export default function Dialog({
       aria-modal="true"
       aria-labelledby={title ? titleId : undefined}
       aria-label={!title ? ariaLabel : undefined}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
       onClick={onClose}
     >
       <div
         ref={dialogRef}
         tabIndex={-1}
-        className="w-full max-w-md rounded-[10px] border border-[var(--border)] bg-[var(--panel)] p-5 text-[var(--text)] shadow-lg outline-none"
+        className="w-full max-w-md surface p-6 text-[var(--text)] outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         {title && (
-          <div id={titleId} className="text-sm font-semibold mb-3">
+          <div id={titleId} className="text-base font-semibold mb-3">
             {title}
           </div>
         )}

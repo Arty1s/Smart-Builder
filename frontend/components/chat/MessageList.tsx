@@ -26,7 +26,7 @@ export default function MessageList({ messages, pending }: { messages: ChatMessa
             className={m.role === "user" ? "flex justify-end" : "flex justify-start"}
           >
             {m.role === "user" ? (
-              <div className="max-w-[80%] rounded-2xl rounded-br-md bg-[var(--accent)] px-4 py-2.5 text-[15px] text-white shadow-[0_8px_20px_-12px_var(--accent-ring)] whitespace-pre-wrap">
+              <div className="max-w-[80%] rounded-2xl bubble-user rounded-br-md bg-[var(--accent)] px-4 py-2.5 text-[15px] text-white whitespace-pre-wrap">
                 {m.content}
               </div>
             ) : (

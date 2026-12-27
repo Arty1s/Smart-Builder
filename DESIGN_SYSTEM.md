@@ -3,7 +3,7 @@
 ## Brand
 - Name: **Skept**. Tagline: "We challenge your blind loyalty towards AIs."
 - Accent: electric blue `#2f6bff` dark / `#1f5bff` light (hover `#4b80ff` / `#1749d6`), used for primary buttons, active nav, links and focus rings.
-- Glow is allowed only behind the mascot and in hero/landing sections (`.hero-glow`, radial accent at low opacity). No purple tints, no emoji nav, no cards-in-cards.
+- Gradients: the signed-in app sits on one aurora (blue, violet, cyan) and colours tiles by tone, see "Signed-in app skin". No emoji nav, no cards-in-cards.
 - Radius: 10px controls, 14px cards, 16px (rounded-2xl) for large interactive tiles and the composer.
 
 ## Theme
@@ -14,13 +14,21 @@
 - Charts use `--chart-1..5` in fixed order (validated categorical palette with separate dark and light steps), with a legend and labels, never color alone.
 - Tailwind: keep utility classes but reference vars via arbitrary values (e.g. `bg-[var(--panel)]`); define `--panel` etc. in globals.css. Do not rewrite every file — new/edited UI uses vars; legacy gray-800 panels acceptable until touched.
 
+## Signed-in app skin
+- Lives in `frontend/app/app.css`, scoped under `.app` (set by `AppShell` on authed routes only). The public site never sees it.
+- `.app-aurora` is the single background. Pages and the sidebar stay transparent over it; do not add page-level backgrounds or glows.
+- `Card` / `.surface` is neutral glass. Use it by default.
+- `.tile` + `.tone-*` (blue, cyan, violet, pink, amber, green, slate) is a tinted card for headline numbers and choices. A tone means something: task type, project type or metric. Do not tone everything on a page.
+- `.chip-icon` (gradient icon square), `.cover` (project covers), `.meter` (progress) and `.text-aurora` (one phrase or number per page) read the same tones.
+- Data charts keep `--chart-1..5` for categories; gradients are only for single-series bars.
+
 ## Typography
 - Inter Variable (self-hosted via `@fontsource-variable/inter`), falling back to the system stack. Base 14px app, 15-16px reading. Headings tight tracking, font-semibold max (no black weights in body).
 - Mono for code/ids: `ui-monospace, SFMono-Regular, Menlo, monospace`.
 
 ## App shell
-- Left sidebar 264px, collapsible to 64px icons; sections: New task, Search, Recent (pins first), Projects, Model explorer, Usage, Settings; bottom: org switcher + account. Admin link visible only when `me.is_admin`.
-- Main column max-width 780px for chat/reading; dashboards full width.
+- Left sidebar 264px, collapsible to 64px icons; sections: New chat, Projects, Explore models, Usage, chat search (Ctrl K), Recent (pins first), Settings; bottom: org switcher + account. Admin link visible only when `me.is_admin`.
+- Main column max-width 840px for chat/reading; dashboards full width.
 - Right details panel (executions): 320px, collapsible, hidden by default on <lg.
 
 ## Components (frontend/components/ui)

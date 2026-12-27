@@ -9,7 +9,7 @@ export default function Card({
 }) {
   return (
     <div
-      className={`bg-[var(--panel)] border border-[var(--border)] rounded-[14px] p-5 text-[var(--text)] shadow-[var(--shadow-sm)] ${className}`}
+      className={`card bg-[var(--panel)] border border-[var(--border)] rounded-[14px] p-5 text-[var(--text)] shadow-[var(--shadow-sm)] ${className}`}
     >
       {children}
     </div>
