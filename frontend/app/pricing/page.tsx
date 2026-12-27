@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Check, Minus } from "lucide-react";
-import { useAuth } from "@/lib/auth";
 import { listBillingPlans } from "@/lib/api";
 import { PLANS } from "@/lib/plans";
 import SitePage, { SiteHero } from "@/components/site/SitePage";
@@ -44,16 +43,17 @@ const BILLING = [
 const LOOK: Record<string, string> = { basic: "is-plain", pro: "sx-paper", ultra: "sx-blue" };
 
 export default function PricingPage() {
-  const { user } = useAuth();
+  const [signedIn, setSignedIn] = useState(false);
   const [live, setLive] = useState<Record<string, number>>({});
 
-  // Prices can be overridden on the server; that endpoint needs a session.
+  // The plans endpoint needs a session, so an answer also means "signed in".
+  // It carries the server's prices, which can differ from the defaults here.
   useEffect(() => {
-    if (!user) return;
     let on = true;
     listBillingPlans()
       .then((res) => {
         if (!on) return;
+        setSignedIn(true);
         const prices: Record<string, number> = {};
         for (const p of res?.plans ?? []) {
           const price = Number(p.price_eur);
@@ -65,7 +65,7 @@ export default function PricingPage() {
     return () => {
       on = false;
     };
-  }, [user]);
+  }, []);
 
   return (
     <SitePage>
@@ -90,8 +90,8 @@ export default function PricingPage() {
                 </li>
               ))}
             </ul>
-            <Link href={user ? "/settings?section=Billing" : "/login?mode=register"} className="sx-cta">
-              {user ? "Choose in Settings" : "Start for free"}
+            <Link href={signedIn ? "/settings?section=Billing" : "/login?mode=register"} className="sx-cta">
+              {signedIn ? "Choose in Settings" : "Start for free"}
             </Link>
           </section>
         ))}

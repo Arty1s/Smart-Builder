@@ -5,7 +5,7 @@ import "./site.css";
 
 export default function NotFound() {
   return (
-    <div className="lx sx-full">
+    <div className="lx sx-full" data-public-page>
       <div>
         <Mascot size={220} alt="" priority />
         <h1 className="lx-h2 mt-8">We doubt this page exists.</h1>

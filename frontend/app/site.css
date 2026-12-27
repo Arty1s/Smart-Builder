@@ -268,6 +268,15 @@
   display: grid;
   gap: 48px;
 }
+@media (max-width: 959px) {
+  .sx-contact > div {
+    display: contents;
+  }
+  .sx-contact .sx-rows {
+    order: 1;
+    margin-top: 0;
+  }
+}
 @media (min-width: 960px) {
   .sx-contact {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -523,9 +532,34 @@
 .sx-prose td:first-child {
   color: var(--text);
 }
+/* On phones each row becomes a small block under its first cell. */
 @media (max-width: 600px) {
-  .sx-prose table {
-    min-width: 460px;
+  .sx-prose table,
+  .sx-prose tbody,
+  .sx-prose tr,
+  .sx-prose td {
+    display: block;
+  }
+  .sx-prose thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .sx-prose tr {
+    padding: 14px 0;
+    border-top: 1px solid var(--border-strong);
+  }
+  .sx-prose tr:last-child {
+    border-bottom: 1px solid var(--border-strong);
+  }
+  .sx-prose td {
+    padding: 2px 0;
+    border: 0;
+  }
+  .sx-prose td:first-child {
+    font-weight: 600;
   }
 }
 
@@ -616,7 +650,7 @@
 }
 
 /* 404 and error: cover the app shell, which wraps unknown addresses */
-.sx-full {
+.lx.sx-full {
   position: fixed;
   inset: 0;
   z-index: 60;
