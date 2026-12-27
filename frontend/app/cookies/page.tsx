@@ -38,7 +38,6 @@ These use your browser's local storage. They stay on your device until you clear
 | \`skept:pinned_conversations\` | Conversations you pinned |
 | \`skept:projects:view\` | Grid or list view for projects |
 | \`skept:project:fav:…\` and \`skept:project:arch:…\` | Projects you marked as favourite or archived |
-| \`skept:firstRunHintDismissed\` | That you closed the welcome hint |
 | \`language\`, \`defaultPolicy\`, \`privacy\`, \`notifications\`, \`prefs\` | Choices you saved in Settings |
 
 These two use session storage and disappear when you close the tab:
