@@ -13,11 +13,13 @@ import Tabs from "@/components/ui/Tabs";
 import Spinner from "@/components/ui/Spinner";
 import ErrorBanner from "@/components/ui/ErrorBanner";
 import ProjectTypeChip from "@/components/projects/ProjectTypeChip";
+import { PROJECT_TONE } from "@/components/projects/ProjectCard";
+import { TypeIcon } from "@/components/projects/ProjectIcon";
 import ProjectChat from "@/components/projects/ProjectChat";
 import type { Conversation, MemoryDocument, Project, Workspace } from "@/lib/types";
 import MemoryTab from "@/components/projects/MemoryTab";
 import ProjectFiles from "@/components/projects/ProjectFiles";
-import { fetchProjectThumbnail, fetchArtifactBlob, isFavorite, isArchived, setLocalFlag, relativeTime, isImageContentType } from "@/lib/projects";
+import { projectType, fetchProjectThumbnail, fetchArtifactBlob, isFavorite, isArchived, setLocalFlag, relativeTime, isImageContentType } from "@/lib/projects";
 import {
   Star,
   Settings,
@@ -203,7 +205,7 @@ export default function ProjectWorkspacePage() {
   // thumbnail for header
   useEffect(() => {
     if (!project) return;
-    const type = (project.type || "General").toString();
+    const type = projectType(project);
     if (type !== "Website" && type !== "Application") return;
     let cancelled = false;
     let createdUrl: string | null = null;
@@ -222,7 +224,7 @@ export default function ProjectWorkspacePage() {
   }, [project]);
 
   const isWeb = useMemo(() => {
-    const t = (project?.type || "General").toString();
+    const t = project ? projectType(project) : "General";
     return t === "Website" || t === "Application";
   }, [project]);
 
@@ -345,7 +347,7 @@ export default function ProjectWorkspacePage() {
 
   const viewportWidth = viewport === "desktop" ? "100%" : viewport === "tablet" ? "768px" : "375px";
 
-  if (loading || loadingProject) return <p className="p-6">Loading...</p>;
+  if (loading || loadingProject) return <div className="flex justify-center py-20"><Spinner /></div>;
   if (!user) return null;
   if (!project) {
     return (
@@ -356,16 +358,20 @@ export default function ProjectWorkspacePage() {
     );
   }
 
-  const type = (project.type || "General").toString();
+  const type = projectType(project);
 
   return (
     <div className="flex flex-col h-full min-h-0">
       {/* Header */}
-      <div className="px-6 py-4 border-b border-[var(--border)] bg-[var(--bg)]">
-        <div className="flex items-start justify-between gap-4">
+      <div className="px-5 pt-6 sm:px-8">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex min-w-0 items-start gap-4">
+          <span className={`chip-icon tone-${PROJECT_TONE[type]} h-12 w-12 rounded-2xl [&_svg]:h-6 [&_svg]:w-6`} aria-hidden="true">
+            <TypeIcon type={type} />
+          </span>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h1 className="text-xl font-semibold text-[var(--text)] truncate">{project.name}</h1>
+              <h1 className="truncate text-[26px] font-semibold leading-tight tracking-[-0.03em] text-[var(--text)]">{project.name}</h1>
               <ProjectTypeChip type={type} />
             </div>
             {project.description && (
@@ -375,12 +381,13 @@ export default function ProjectWorkspacePage() {
               Updated {relativeTime(project.updated_at || project.created_at)}
             </p>
           </div>
+          </div>
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={handleToggleFavorite}
               aria-label="Favorite"
-              className={`p-2 rounded-md border border-[var(--border)] ${isFavorite(project) ? "text-[var(--accent)]" : "text-[var(--muted)]"}`}
+              className={`btn-secondary rounded-xl border p-2 ${isFavorite(project) ? "text-[var(--accent)]" : "text-[var(--muted)]"}`}
             >
               <Star size={16} className={isFavorite(project) ? "fill-[var(--accent)]" : ""} />
             </button>
@@ -400,16 +407,16 @@ export default function ProjectWorkspacePage() {
         </div>
       )}
 
-      <div className="px-6 pt-3">
+      <div className="px-5 pt-5 sm:px-8">
         <Tabs tabs={tabs} value={tab} onChange={setTab} />
       </div>
 
-      <div className="flex-1 overflow-auto px-6 py-4">
+      <div className="flex-1 overflow-auto px-5 py-5 sm:px-8">
         {tab === "overview" && (
           <div className="space-y-4 max-w-3xl">
             <Card>
               <h3 className="font-semibold mb-2">About</h3>
-              <p className="text-sm text-[var(--muted)]">{project.description || "No description."}</p>
+              <p className="text-sm text-[var(--text-secondary)]">{project.description || "No description."}</p>
               <p className="text-xs text-[var(--muted)] mt-3">
                 Project context attached: instructions + description.
                 {isWeb && !previewArtifactId && previewChecked && (
@@ -421,12 +428,19 @@ export default function ProjectWorkspacePage() {
             </Card>
             <Card>
               <h3 className="font-semibold mb-2">Summary</h3>
-              <ul className="text-sm text-[var(--muted)] space-y-1">
-                <li>Conversations: {conversations.length}</li>
-                <li>Workspaces: {workspaces.length}</li>
-                <li>Memory documents: {memoryDocs.length}</li>
-                <li>Artifacts: {artifacts.length}</li>
-              </ul>
+              <dl className="grid grid-cols-2 gap-4 pt-1 sm:grid-cols-4">
+                {[
+                  ["Conversations", conversations.length],
+                  ["Workspaces", workspaces.length],
+                  ["Memory documents", memoryDocs.length],
+                  ["Artifacts", artifacts.length],
+                ].map(([label, n]) => (
+                  <div key={label}>
+                    <dt className="text-[12.5px] text-[var(--muted)]">{label}</dt>
+                    <dd className="mt-0.5 text-[24px] font-semibold tabular-nums">{n}</dd>
+                  </div>
+                ))}
+              </dl>
             </Card>
           </div>
         )}
@@ -434,7 +448,7 @@ export default function ProjectWorkspacePage() {
         {tab === "preview" && isWeb && (
           <div className="flex gap-4 h-full min-h-0">
             {/* conversation left */}
-            <div className="flex-1 min-w-0 flex flex-col border border-[var(--border)] rounded-[10px] overflow-hidden">
+            <div className="flex-1 min-w-0 flex flex-col border border-[var(--border)] rounded-[18px] overflow-hidden">
               <div className="px-3 py-2 border-b border-[var(--border)] text-xs text-[var(--muted)] flex items-center justify-between">
                 <span>Conversation</span>
                 <Button size="sm" variant="secondary" onClick={handleCreateConvForPreview}>
@@ -463,7 +477,7 @@ export default function ProjectWorkspacePage() {
               )}
             </div>
             {/* preview right */}
-            <div className="flex-1 min-w-0 flex flex-col border border-[var(--border)] rounded-[10px] overflow-hidden">
+            <div className="flex-1 min-w-0 flex flex-col border border-[var(--border)] rounded-[18px] overflow-hidden">
               <div className="px-3 py-2 border-b border-[var(--border)] flex items-center justify-between gap-2">
                 <span className="text-xs text-[var(--muted)]">Preview</span>
                 <div className="flex items-center gap-1">
