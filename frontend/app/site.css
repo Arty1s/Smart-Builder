@@ -1,0 +1,707 @@
+/* ==================================================================
+   Public pages other than the homepage. Used inside .lx (landing.css)
+   and built from the same parts: large plain headlines, one paper-white
+   slab, one solid blue slab, hairlines, no decoration.
+   ================================================================== */
+.sx-main {
+  padding-top: 72px;
+  padding-bottom: 96px;
+}
+.sx-hero {
+  max-width: 900px;
+}
+.sx-hero .lx-h2-xl {
+  font-size: clamp(38px, 5.6vw, 68px);
+}
+.sx-hero .lx-sub {
+  max-width: 620px;
+  font-size: 18px;
+}
+.sx-sec {
+  margin-top: 96px;
+}
+.sx-h3 {
+  font-size: clamp(26px, 3vw, 36px);
+  line-height: 1.1;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+}
+.sx-link {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sx-link:hover {
+  color: var(--text);
+}
+.sx-note {
+  margin-top: 18px;
+  max-width: 720px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+/* Slabs */
+.sx-paper {
+  background: #eef1f8;
+  color: #0b1220;
+  border-radius: 6px;
+}
+.sx-blue {
+  background: var(--lx-blue);
+  color: #fff;
+  border-radius: 6px;
+}
+
+/* ------------------------------ Pricing ------------------------------ */
+.sx-plans {
+  margin-top: 56px;
+  display: grid;
+  gap: 16px;
+}
+@media (min-width: 900px) {
+  .sx-plans {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.sx-plan {
+  display: flex;
+  flex-direction: column;
+  padding: 28px;
+  border-radius: 6px;
+}
+.sx-plan.is-plain {
+  border: 1px solid var(--border-strong);
+  background: rgba(10, 15, 28, 0.6);
+}
+.sx-plan h2 {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+.sx-plan-price {
+  margin-top: 20px;
+  font-size: 52px;
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: -0.05em;
+  font-variant-numeric: tabular-nums;
+}
+.sx-plan-price small {
+  margin-left: 6px;
+  font-size: 15px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.sx-plan > p {
+  margin-top: 16px;
+  min-height: 72px;
+  font-size: 15.5px;
+  line-height: 1.55;
+}
+.sx-plan ul {
+  margin: 20px 0 28px;
+  display: grid;
+  gap: 10px;
+  font-size: 15px;
+}
+.sx-plan li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.sx-plan li svg {
+  flex: none;
+  margin-top: 3px;
+}
+.sx-cta {
+  margin-top: auto;
+  display: flex;
+  height: 48px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 500;
+  border: 1px solid var(--border-strong);
+}
+.sx-cta:hover {
+  background: var(--hover);
+}
+.sx-paper .sx-cta {
+  border: 0;
+  background: #0b1220;
+  color: #fff;
+}
+.sx-paper .sx-cta:hover {
+  background: #1c2742;
+}
+.sx-blue .sx-cta {
+  border: 0;
+  background: #fff;
+  color: #0b1220;
+}
+.sx-blue .sx-cta:hover {
+  background: #dfe8ff;
+}
+
+/* Two columns: a heading that stays put, content that scrolls */
+.sx-split {
+  margin-top: 96px;
+  display: grid;
+  gap: 28px;
+}
+@media (min-width: 900px) {
+  .sx-split {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr);
+    gap: 64px;
+  }
+  .sx-split > :first-child {
+    position: sticky;
+    top: 96px;
+    align-self: start;
+  }
+}
+.sx-rows > div {
+  padding: 20px 0;
+  border-top: 1px solid var(--border-strong);
+}
+.sx-rows > div:last-child {
+  border-bottom: 1px solid var(--border-strong);
+}
+.sx-rows dt {
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+.sx-rows dd {
+  margin-top: 6px;
+  max-width: 620px;
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+/* ------------------------------ FAQ ------------------------------ */
+.sx-faq details {
+  border-top: 1px solid var(--border-strong);
+}
+.sx-faq details:last-child {
+  border-bottom: 1px solid var(--border-strong);
+}
+.sx-faq summary {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 20px 0;
+  cursor: pointer;
+  list-style: none;
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+.sx-faq summary::-webkit-details-marker {
+  display: none;
+}
+.sx-faq summary svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--accent-text);
+  transition: transform 0.2s ease;
+}
+.sx-faq details[open] summary svg {
+  transform: rotate(45deg);
+}
+.sx-faq details p {
+  max-width: 640px;
+  padding: 0 40px 22px 0;
+  font-size: 16px;
+  line-height: 1.65;
+  color: var(--text-secondary);
+}
+
+/* ------------------------------ About ------------------------------ */
+.sx-about-top {
+  display: grid;
+  gap: 24px;
+  align-items: end;
+}
+.sx-about-owl {
+  display: none;
+}
+@media (min-width: 900px) {
+  .sx-about-top {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .sx-about-owl {
+    display: block;
+  }
+}
+.sx-why {
+  margin-top: 72px;
+  padding: clamp(28px, 5vw, 64px);
+}
+.sx-why p {
+  max-width: 880px;
+  font-size: clamp(22px, 2.7vw, 34px);
+  line-height: 1.28;
+  letter-spacing: -0.03em;
+  font-weight: 500;
+}
+.sx-why p + p {
+  margin-top: 0.8em;
+}
+.sx-end {
+  margin-top: 96px;
+}
+.sx-end-row {
+  margin-top: 28px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+/* ------------------------------ Contact ------------------------------ */
+.sx-contact {
+  display: grid;
+  gap: 48px;
+}
+@media (max-width: 959px) {
+  .sx-contact > div {
+    display: contents;
+  }
+  .sx-contact .sx-rows {
+    order: 1;
+    margin-top: 0;
+  }
+}
+@media (min-width: 960px) {
+  .sx-contact {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 72px;
+  }
+}
+.sx-form {
+  padding: clamp(22px, 3.4vw, 40px);
+}
+.sx-form label,
+.sx-form legend {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.sx-form .sx-field {
+  margin-top: 20px;
+}
+.sx-form input[type="text"],
+.sx-form input[type="email"],
+.sx-form textarea {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid #b9c3d9;
+  border-radius: 6px;
+  background: #fff;
+  color: #0b1220;
+  font-size: 16px;
+}
+.sx-form textarea {
+  min-height: 150px;
+  resize: vertical;
+}
+.sx-form input:focus-visible,
+.sx-form textarea:focus-visible {
+  outline: 2px solid var(--lx-blue);
+  outline-offset: 1px;
+}
+.sx-topics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sx-form .sx-topics label {
+  position: relative;
+  margin: 0;
+  cursor: pointer;
+}
+.sx-topics input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.sx-topics span {
+  display: flex;
+  min-height: 40px;
+  align-items: center;
+  padding: 0 14px;
+  border: 1px solid #b9c3d9;
+  border-radius: 6px;
+  font-size: 14px;
+}
+.sx-topics input:checked + span {
+  border-color: #0b1220;
+  background: #0b1220;
+  color: #fff;
+}
+.sx-topics input:focus-visible + span {
+  outline: 2px solid var(--lx-blue);
+  outline-offset: 2px;
+}
+.sx-hp {
+  position: absolute;
+  left: -9999px;
+}
+.sx-form button {
+  margin-top: 24px;
+  width: 100%;
+  height: 50px;
+  border-radius: 999px;
+  background: #1f5bff;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 500;
+}
+.sx-form button:hover {
+  background: #1749d6;
+}
+.sx-form button:disabled {
+  opacity: 0.65;
+}
+.sx-form-err {
+  margin-top: 16px;
+  font-size: 14.5px;
+  color: #b91c1c;
+}
+.sx-form-fine {
+  margin-top: 14px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #44506a;
+}
+.sx-form-fine a {
+  text-decoration: underline;
+}
+.sx-sent {
+  display: flex;
+  min-height: 360px;
+  flex-direction: column;
+  justify-content: center;
+}
+
+/* ------------------------------ Guide and legal text ------------------------------ */
+.sx-doc {
+  margin-top: 64px;
+  display: grid;
+  gap: 40px;
+}
+.sx-toc {
+  font-size: 14.5px;
+}
+.sx-toc ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+.sx-toc a {
+  display: block;
+  padding: 5px 0;
+  color: var(--text-secondary);
+}
+.sx-toc a:hover {
+  color: var(--text);
+}
+@media (min-width: 1000px) {
+  .sx-doc {
+    grid-template-columns: 240px minmax(0, 720px);
+    gap: 80px;
+  }
+  .sx-toc {
+    position: sticky;
+    top: 96px;
+    align-self: start;
+    max-height: calc(100vh - 120px);
+    overflow-y: auto;
+  }
+  .sx-toc ul {
+    display: block;
+  }
+}
+.sx-prose {
+  min-width: 0;
+  overflow-wrap: break-word;
+  font-size: 16.5px;
+  line-height: 1.7;
+  color: #c3cbde;
+}
+.sx-prose section + section {
+  margin-top: 56px;
+}
+.sx-prose section {
+  scroll-margin-top: 88px;
+}
+.sx-prose h2 {
+  margin-bottom: 14px;
+  font-size: 28px;
+  line-height: 1.15;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  color: var(--text);
+}
+.sx-prose p + *,
+.sx-prose ul + *,
+.sx-prose ol + *,
+.sx-prose .sx-scroll + *,
+.sx-prose pre + * {
+  margin-top: 14px;
+}
+.sx-prose ul,
+.sx-prose ol {
+  padding-left: 22px;
+}
+.sx-prose ul {
+  list-style: disc;
+}
+.sx-prose ol {
+  list-style: decimal;
+}
+.sx-prose li + li {
+  margin-top: 7px;
+}
+.sx-prose li::marker {
+  color: var(--accent-text);
+}
+.sx-prose strong {
+  font-weight: 600;
+  color: var(--text);
+}
+.sx-prose a {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sx-prose a:hover {
+  color: var(--text);
+}
+.sx-prose code {
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: rgba(124, 160, 255, 0.12);
+  font-size: 0.88em;
+  color: var(--text);
+}
+.sx-prose pre {
+  overflow-x: auto;
+  padding: 18px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: #05080f;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+.sx-prose pre code {
+  padding: 0;
+  background: none;
+  font-size: inherit;
+}
+.sx-scroll {
+  overflow-x: auto;
+}
+.sx-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.sx-prose th,
+.sx-prose td {
+  padding: 11px 16px 11px 0;
+  border-bottom: 1px solid var(--border-strong);
+  text-align: left;
+  vertical-align: top;
+}
+.sx-prose td {
+  overflow-wrap: normal;
+}
+.sx-prose th {
+  font-weight: 500;
+  color: var(--text);
+}
+.sx-prose td:first-child {
+  color: var(--text);
+}
+/* On phones each row becomes a small block under its first cell. */
+@media (max-width: 600px) {
+  .sx-prose table,
+  .sx-prose tbody,
+  .sx-prose tr,
+  .sx-prose td {
+    display: block;
+  }
+  .sx-prose thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .sx-prose tr {
+    padding: 14px 0;
+    border-top: 1px solid var(--border-strong);
+  }
+  .sx-prose tr:last-child {
+    border-bottom: 1px solid var(--border-strong);
+  }
+  .sx-prose td {
+    padding: 2px 0;
+    border: 0;
+  }
+  .sx-prose td:first-child {
+    font-weight: 600;
+  }
+}
+
+/* "Give this to your AI" */
+.sx-ai {
+  margin-top: 48px;
+  padding: clamp(24px, 4vw, 44px);
+  display: grid;
+  gap: 24px;
+}
+@media (min-width: 900px) {
+  .sx-ai {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+}
+.sx-ai p {
+  margin-top: 10px;
+  max-width: 520px;
+  font-size: 16.5px;
+  line-height: 1.55;
+}
+.sx-ai-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.sx-ai-row > * {
+  display: inline-flex;
+  height: 46px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 18px;
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 500;
+}
+.sx-ai-row > *:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+.sx-ai-row > button {
+  border-color: #fff;
+  background: #fff;
+  color: #0b1220;
+}
+.sx-ai-row > button:hover {
+  background: #dfe8ff;
+}
+
+/* Legal hub */
+.sx-docs {
+  margin-top: 64px;
+}
+.sx-docs a {
+  display: grid;
+  gap: 8px;
+  padding: 28px 0;
+  border-top: 1px solid var(--border-strong);
+}
+.sx-docs li:last-child a {
+  border-bottom: 1px solid var(--border-strong);
+}
+.sx-docs h2 {
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+}
+.sx-docs a:hover h2 {
+  color: var(--accent-text);
+}
+.sx-docs p {
+  max-width: 560px;
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+.sx-docs small {
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+@media (min-width: 900px) {
+  .sx-docs a {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr) auto;
+    gap: 32px;
+    align-items: baseline;
+  }
+}
+
+/* 404 and error: cover the app shell, which wraps unknown addresses. The shell's
+   fade-in leaves a transform behind, and that would trap the fixed cover. */
+.animate-fade-up:has(> .sx-full) {
+  animation: none;
+}
+.lx.sx-full {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  overflow: auto;
+  display: grid;
+  place-items: center;
+  padding: 32px 20px;
+}
+.sx-full > div {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+}
+.sx-full .lx-sub {
+  margin-inline: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sx-faq summary svg {
+    transition: none;
+  }
+}
+
+/* Plan comparison */
+.sx-compare {
+  width: 100%;
+  min-width: 520px;
+  border-collapse: collapse;
+  font-size: 16px;
+}
+.sx-compare th,
+.sx-compare td {
+  padding: 15px 12px;
+  border-bottom: 1px solid var(--border-strong);
+  text-align: center;
+}
+.sx-compare thead th {
+  font-weight: 600;
+}
+.sx-compare th:first-child {
+  padding-left: 0;
+  text-align: left;
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+.sx-compare td svg {
+  margin-inline: auto;
+}
+.sx-compare .is-off {
+  color: var(--muted);
+}

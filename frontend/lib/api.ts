@@ -1,3 +1,4 @@
+import { isPublicRoute } from "./publicRoutes";
 import type {
   ApiKeyCreated,
   ApiKeyPublic,
@@ -84,13 +85,10 @@ export async function apiFetch<T = unknown>(
 
   if (res.status === 401) {
     if (typeof window !== "undefined") {
-      const p = window.location.pathname || "/";
+      // The 404 page can sit at any address, so it marks itself as public.
       const isPublic =
-        p === "/" ||
-        p.startsWith("/pricing") ||
-        p.startsWith("/faq") ||
-        p.startsWith("/login");
-      if (!isPublic && !p.startsWith("/login")) {
+        isPublicRoute(window.location.pathname) || document.querySelector("[data-public-page]") !== null;
+      if (!isPublic) {
         try {
           window.location.replace("/login");
         } catch {

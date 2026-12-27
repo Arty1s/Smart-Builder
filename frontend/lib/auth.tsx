@@ -4,6 +4,7 @@ import React, { createContext, useContext, useEffect, useRef, useState } from "r
 import { usePathname } from "next/navigation";
 import { api } from "./api";
 import type { User } from "./types";
+import { isPublicRoute } from "./publicRoutes";
 
 type AuthContextType = {
   user: User | null;
@@ -22,13 +23,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const lastCheckRef = useRef(0);
 
-  const isPublic =
-    pathname === "/" ||
-    pathname.startsWith("/pricing") ||
-    pathname.startsWith("/faq") ||
-    pathname.startsWith("/login") ||
-    pathname.startsWith("/terms") ||
-    pathname.startsWith("/privacy");
+  const isPublic = isPublicRoute(pathname);
 
   const refresh = async (force = false): Promise<User | null> => {
     if (isPublic) {

@@ -18,6 +18,8 @@ logger = logging.getLogger("app.main")
 # Routers
 from app.api.admin import router as admin_router
 from app.api.platform_analytics import router as platform_analytics_router
+from app.api.platform_monitor import router as platform_monitor_router
+from app.api.my_usage import router as my_usage_router
 from app.api.cost_intelligence import router as cost_intelligence_router
 from app.api.auth import router as auth_router
 from app.api.conversations import router as conversations_router
@@ -59,7 +61,16 @@ async def lifespan(app: FastAPI):
             break
         except Exception as exc:
             logger.debug("Worker recovery hook unavailable (%s): %s", modname, exc)
+    stop_monitor = None
+    try:
+        from app.services.opencode_monitor import start_background_monitor
+
+        stop_monitor = start_background_monitor(poll=True)
+    except Exception as exc:  # monitoring must never break boot
+        logger.warning("OpenCode monitor unavailable: %s", exc)
     yield
+    if stop_monitor is not None:
+        stop_monitor()
 
 
 app = FastAPI(
@@ -89,6 +100,8 @@ app.include_router(models_router)
 app.include_router(executions_router)
 app.include_router(admin_router)
 app.include_router(platform_analytics_router)
+app.include_router(platform_monitor_router)
+app.include_router(my_usage_router)
 app.include_router(cost_intelligence_router)
 try:
     from app.api.benchmarks import router as benchmarks_router
@@ -118,6 +131,7 @@ for _mod, _name in (
     ("app.api.feedback", "feedback_router"),
     ("app.api.integrations", "integrations_router"),
     ("app.api.public", "public_router"),
+    ("app.api.contact", "contact_router"),
 ):
     try:
         _module = __import__(_mod, fromlist=["router"])

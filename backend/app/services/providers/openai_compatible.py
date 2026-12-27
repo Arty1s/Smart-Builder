@@ -36,6 +36,7 @@ from .base import (
     ProviderTimeoutError,
     redact,
 )
+from ..provider_signals import note_paid_success, note_response
 
 __all__ = ["OpenAICompatibleAdapter", "validate_base_url"]
 
@@ -215,6 +216,7 @@ class OpenAICompatibleAdapter(ProviderAdapter):
         status = response.status_code
         if status < 400:
             return
+        note_response(response)
         if status == 429:
             retry_after: float | None = None
             header = response.headers.get("retry-after")
@@ -378,13 +380,15 @@ class OpenAICompatibleAdapter(ProviderAdapter):
                 raise ProviderConnectionError("Provider stream connection failed") from exc
             input_tokens, output_tokens, cached_tokens = self._parse_usage(usage)
             calls = [tool_calls[key] for key in sorted(tool_calls)] or None
+            cost_usd = self._parse_cost(usage)
+            note_paid_success(self.base_url, cost_usd)
             return ChatResponse(
                 content="".join(content_parts),
                 input_tokens=input_tokens,
                 output_tokens=output_tokens,
                 cached_tokens=cached_tokens,
                 latency_ms=(time.perf_counter() - started) * 1000.0,
-                cost_usd=self._parse_cost(usage),
+                cost_usd=cost_usd,
                 raw={"stream": True, "usage": usage},
                 tool_calls=calls,
             )
@@ -404,13 +408,15 @@ class OpenAICompatibleAdapter(ProviderAdapter):
             if isinstance(candidate, Mapping):
                 message = candidate
         input_tokens, output_tokens, cached_tokens = self._parse_usage(data.get("usage"))
+        cost_usd = self._parse_cost(data.get("usage"))
+        note_paid_success(self.base_url, cost_usd)
         return ChatResponse(
             content=message.get("content") or "",
             input_tokens=input_tokens,
             output_tokens=output_tokens,
             cached_tokens=cached_tokens,
             latency_ms=(time.perf_counter() - started) * 1000.0,
-            cost_usd=self._parse_cost(data.get("usage")),
+            cost_usd=cost_usd,
             raw=data,
             tool_calls=message.get("tool_calls") or None,
         )

@@ -1,84 +1,127 @@
 import type { Metadata } from "next";
-import LegalPage from "@/components/site/legal/LegalPage";
+import LegalDoc from "@/components/site/LegalDoc";
 import { LEGAL } from "@/lib/legal";
 
-export const metadata: Metadata = { title: "Privacy policy" };
+export const metadata: Metadata = {
+  title: "Privacy policy",
+  description: "What Skept collects, why, which AI providers see your prompts, and how to get your data removed.",
+};
 
-const contact = LEGAL.email ? `by email at ${LEGAL.email}` : "through your account settings or our support channel";
+const who = LEGAL.entity
+  ? `Skept is operated by ${LEGAL.entity}, which is responsible for your personal data.`
+  : "Skept is run by a small independent team, and that team is responsible for your personal data. It isn't a registered company yet. When that changes, we'll put the company's name and address here.";
+const email = LEGAL.email ? ` or email [${LEGAL.email}](mailto:${LEGAL.email})` : "";
+
+const TEXT = `
+## Who we are
+
+${who}
+
+For anything about your data, use the [contact page](/contact?topic=privacy)${email}.
+
+## What we collect
+
+| Data | Examples | Where it comes from |
+| --- | --- | --- |
+| Account | Email address, name if you give one, a hashed password, your plan | You, when you register |
+| Your content | Prompts, project files, instructions, memory documents, and the results models return | You, when you use Skept |
+| Run records | Models used, tokens, cost, timing, checks, errors | Created by Skept for each run |
+| Feedback | Ratings and comments on answers | You, if you choose to |
+| Connections | Settings and secrets for a Telegram bot, API or MCP server, and messages sent to a linked bot | You, if you connect one |
+| Security data | IP address, browser type, sign-in times, a log of account actions | Your browser and our server |
+| Messages to us | Your email, name if you give one, and what you write | You, through the contact form or Report a problem |
+
+If you try the box on the home page without an account, we process your prompt to answer it and use your IP address to limit the number of trials. We don't store trial prompts in our database.
+
+Please don't put sensitive personal data in prompts, such as health details, ID numbers or passwords. If you include other people's data, make sure you're allowed to.
+
+## Why we use it
+
+| Purpose | Legal basis (where GDPR or similar law applies) |
+| --- | --- |
+| Run your tasks, keep your projects and show your receipts | Our contract with you |
+| Manage your account, plan and limits | Our contract with you |
+| Keep Skept secure, prevent abuse and fix problems | Our legitimate interest in a safe, working service |
+| Improve which models get picked, using ratings and run results | Our legitimate interest in better routing |
+| Reply to your messages | Our legitimate interest, or steps you ask us to take |
+| Meet legal duties | Legal obligation |
+
+We don't use your data for advertising, and we don't train AI models on your content.
+
+Skept picks AI models automatically. It doesn't make automated decisions about you that have legal or similarly serious effects.
+
+## Who receives it
+
+**AI providers.** To run a task, Skept sends your prompt to the provider or gateway that offers the chosen model. It handles the prompt under its own terms and privacy policy. The run's page shows which model was used.
+
+**The home page trial.** Trial prompts go to a free model through OpenCode. The model's provider may use them to improve its models, so don't put anything private in a trial.
+
+**Services you connect.** If you connect Telegram, an API or an MCP server, Skept exchanges data with it to do what you set up.
+
+**Hosting.** Skept runs on a server rented from a hosting provider, which stores the data on our behalf.
+
+**Our team.** The people who run Skept can see account and usage information, and can access stored content when they need to fix a problem, stop abuse or answer your request.
+
+**Authorities.** We share data if the law requires it.
+
+We don't sell personal data. If Skept becomes a company or changes hands, your data would move to the new operator under this policy, and we'd tell you.
+
+## Data in other countries
+
+AI providers and hosting companies may process data outside your country, including in the United States. Where the law requires safeguards for those transfers, we rely on the ones the provider offers, such as standard contractual clauses.
+
+## How long we keep it
+
+| Data | Kept for |
+| --- | --- |
+| Account and content | Until you delete it or ask us to close your account |
+| Run records, including the prompt and result | Until you ask us to remove them or close your account |
+| Connections and their secrets | Until you remove the connection |
+| Security data | As long as we need it to protect accounts and investigate problems |
+| Contact messages and problem reports | Until your question is settled and we no longer need the record |
+
+Deleting a conversation or project removes it from your workspace. It doesn't delete the records of the runs you made in it. If you want those gone too, [ask us](/contact?topic=privacy).
+
+Copies in backups can last a little longer than the original.
+
+## Your rights
+
+Depending on where you live, you can ask us to:
+
+- give you a copy of your personal data
+- correct it
+- delete it
+- limit how we use it, or object to a use
+- move it to another service
+
+There's no self-service button for these yet. Use the [contact page](/contact?topic=privacy) and write from the email address on your account, so we can confirm it's you. We don't charge for this. We aim to answer within one month.
+
+You can also complain to the data protection authority where you live.
+
+## How we protect it
+
+- Passwords are hashed, so we can't read them.
+- Secrets for connected services are encrypted before they're stored.
+- Your data is separated from other customers' data by organisation.
+- Connections to the site use HTTPS.
+
+No service is perfectly secure. If a breach puts you at risk, we'll tell you and the authorities as the law requires.
+
+## Children
+
+Skept isn't meant for anyone under 16. If you think a child has given us personal data, tell us and we'll delete it.
+
+## Changes to this policy
+
+When we change this policy, we update the version and date at the top. If a change affects you in a significant way, we'll tell you in the app or by email before it applies.
+`;
 
 export default function PrivacyPage() {
   return (
-    <LegalPage
-      title="Privacy policy"
-      intro="Skept routes your tasks to third-party AI models. This page explains what we collect, why, who we share it with and the choices you have."
-      sections={[
-        {
-          h: "What we collect",
-          p: [
-            [
-              "Account details: your name, email address and a hashed password, or the profile your Google or GitHub sign-in shares with us.",
-              "Your content: the prompts, files and project data you send, and the answers models return.",
-              "Usage and receipts: which models ran, tokens used, cost, timing and validation results for each run.",
-              "Feedback you choose to give, such as ratings on answers.",
-              "Technical data: IP address, browser type and logs needed to keep the service secure and working.",
-            ],
-          ],
-        },
-        {
-          h: "How we use it",
-          p: [
-            [
-              "To run your tasks: analyse them, pick models, execute them and show you a receipt.",
-              "To improve routing: your ratings and run outcomes tune which models Skept picks. We do not train AI models on your content.",
-              "To bill you, enforce plan limits and prevent abuse.",
-              "To keep the service secure, fix problems and answer support requests.",
-            ],
-          ],
-        },
-        {
-          h: "AI providers we share data with",
-          p: [
-            "To answer a task, Skept sends the relevant prompt and context to the AI provider whose model was picked for that step. Each provider processes it under its own terms and privacy policy. Your receipt shows which models were used.",
-            "The free trial on our homepage uses a free model. That model's provider may use trial prompts to improve its models, so don't put private information in a trial run.",
-          ],
-        },
-        {
-          h: "Other service providers",
-          p: [
-            "We use hosting, database, email and payment providers to run Skept. They only process data on our behalf to provide their service. We do not sell your personal data.",
-          ],
-        },
-        {
-          h: "Cookies and local storage",
-          p: [
-            "We use essential cookies to keep you signed in and to protect forms against cross-site request forgery. Your browser also stores a few preferences locally. We don't use advertising cookies.",
-          ],
-        },
-        {
-          h: "Security",
-          p: [
-            "Passwords are hashed, provider API keys are encrypted at rest, and every query is scoped to your organisation so other customers can't see your data. No system is perfectly secure, but we work to protect yours and will tell you about a breach that affects you as the law requires.",
-          ],
-        },
-        {
-          h: "How long we keep data",
-          p: [
-            "We keep your account and content while your account is open. When you delete content or close your account, we delete it from our active systems within a reasonable period, except where we must keep records for legal, tax or security reasons.",
-          ],
-        },
-        {
-          h: "Your rights",
-          p: [
-            `Depending on where you live, you can ask to access, correct, export or delete your personal data, or object to some uses of it. Contact us ${contact}. You can also complain to your local data-protection authority.`,
-          ],
-        },
-        {
-          h: "Changes",
-          p: [
-            "If we change this policy in a meaningful way, we'll update the date at the top and, where appropriate, tell you in the app or by email.",
-          ],
-        },
-      ]}
+    <LegalDoc
+      doc="privacy"
+      intro="Skept sends your tasks to AI models made by other companies. This page explains what we collect, who sees it and what you can ask us to do."
+      markdown={TEXT}
     />
   );
 }

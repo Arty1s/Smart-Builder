@@ -137,8 +137,19 @@ export default function LoginPage() {
               {mode === "login" ? "Create an account" : "Sign in"}
             </button>
           </p>
-          <p className="mt-8 text-center text-xs text-[var(--muted)]">
-            Your session stays signed in on this device until you sign out.
+          <p className="mt-8 text-center text-[13px] leading-relaxed text-[var(--muted)]">
+            {mode === "register" ? (
+              <>
+                By creating an account you accept the{" "}
+                <Link href="/terms" className="underline hover:text-[var(--text)]">terms</Link> and confirm you&apos;ve read the{" "}
+                <Link href="/privacy" className="underline hover:text-[var(--text)]">privacy policy</Link>.
+              </>
+            ) : (
+              <>
+                Forgot your password or locked out?{" "}
+                <Link href="/contact?topic=account" className="underline hover:text-[var(--text)]">Contact us</Link>.
+              </>
+            )}
           </p>
         </div>
       </main>
