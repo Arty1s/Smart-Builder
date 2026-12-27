@@ -7,6 +7,8 @@ const PUBLIC_PREFIXES = [
   "/pricing",
   "/faq",
   "/login",
+  "/forgot-password",
+  "/reset-password",
   "/about",
   "/contact",
   "/guide",

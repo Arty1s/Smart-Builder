@@ -5,7 +5,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { takePendingPrompt } from "@/lib/pendingPrompt";
 import { api } from "@/lib/api";
-import { streamSSE, isDuplicateSSE, markSeenSSE, sseEventKey } from "@/lib/sse";
+import { addText, chatText, loadChat, STAGE_ORDER, stageForEvent } from "@/lib/chatRun";
+import { streamSSE, isDuplicateSSE, markSeenSSE } from "@/lib/sse";
 import type { ChatMessage } from "@/components/chat/MessageList";
 import MessageList from "@/components/chat/MessageList";
 import PromptBar from "@/components/chat/PromptBar";
@@ -15,9 +16,7 @@ import SuggestionChips from "@/components/chat/SuggestionChips";
 import CategoryCards, { CATEGORIES } from "@/components/chat/CategoryCards";
 import Button from "@/components/ui/Button";
 import Spinner from "@/components/ui/Spinner";
-import type { Conversation, Execution, Message } from "@/lib/types";
-
-const STAGE_ORDER = ["Understanding", "Selecting model", "Working", "Collaborating", "Verifying"];
+import type { Conversation, Execution } from "@/lib/types";
 
 function stageRank(stage: string | null): number {
   if (!stage) return -1;
@@ -48,6 +47,10 @@ function ChatPage() {
   const [taskCategoryHint, setTaskCategoryHint] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
+  /** Goes up whenever another chat is opened, so a slow answer never lands in the wrong one. */
+  const viewRef = useRef(0);
+  /** The chat started on this page. Its address changes once it's saved, without reloading it. */
+  const startedChatRef = useRef<number | null>(null);
   const lastUserPromptRef = useRef<string>("");
   const lastFailureAtRef = useRef<number>(0);
   const lastInputAtRef = useRef<number>(Date.now());
@@ -68,16 +71,20 @@ function ChatPage() {
   const cidParam = searchParams?.get("conversationId") ?? null;
   useEffect(() => {
     if (!user) return;
-    if (!cidParam) {
-      // "New chat" lands on bare /chat: start fresh unless a run is in flight.
-      if (!abortRef.current) {
-        setConversationId(null);
-        setConversationTitle(null);
-        setMessages([]);
-        setExecution(null);
-      }
-      return;
-    }
+    if (cidParam && Number(cidParam) === startedChatRef.current) return;
+    // Leaving a chat stops watching its run. The run goes on and its answer is saved there.
+    abortRef.current?.abort();
+    abortRef.current = null;
+    startedChatRef.current = null;
+    viewRef.current += 1;
+    setRunning(false);
+    setStage(null);
+    setError(null);
+    setMessages([]);
+    setExecution(null);
+    setConversationId(null);
+    setConversationTitle(null);
+    if (!cidParam) return;
     const cid = Number(cidParam);
     if (!Number.isFinite(cid)) return;
     setConversationId(cid);
@@ -90,28 +97,21 @@ function ChatPage() {
   }, [user?.id, cidParam]);
 
   const loadMessages = async (id: number) => {
+    const view = viewRef.current;
+    const isCurrent = () => viewRef.current === view;
     try {
-      const msgs = await api.get<Message[]>(`/conversations/${id}/messages`);
-      setMessages(
-        msgs.map((m) => ({
-          id: String(m.id),
-          role: (m.role as ChatMessage["role"]) || "assistant",
-          content: m.content || "",
-        }))
-      );
+      const { messages: saved, openRun } = await loadChat(id);
+      if (!isCurrent()) return;
+      setMessages(saved);
+      if (openRun === null) return;
+      // Still running when the chat was left: pick it up again.
+      const ex = await api.get<Execution>(`/executions/${openRun}`);
+      if (!isCurrent()) return;
+      setExecution(ex);
+      await streamExecution(openRun);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load messages");
+      if (isCurrent()) setError(e instanceof Error ? e.message : "Failed to load messages");
     }
-  };
-
-  const stageForEvent = (eventType: string): string | null => {
-    const t = (eventType || "").toUpperCase();
-    if (t === "ANALYZING" || t === "ANALYSIS") return "Understanding";
-    if (t === "ROUTING" || t === "ROUTE_DECISION" || t.includes("ROUTE")) return "Selecting model";
-    if (t === "RUNNING" || t === "QUEUED" || t === "PLANNING" || t === "PLAN" || t === "ANALYZED") return "Working";
-    if (t.startsWith("AGENT:")) return "Collaborating";
-    if (t === "VALIDATING" || t.includes("VALID") || t.includes("VERIF")) return "Verifying";
-    return null;
   };
 
   const advanceStage = (next: string | null, agentCount: { n: number }) => {
@@ -136,6 +136,7 @@ function ChatPage() {
     while (!done && attempt < 5 && !controller.signal.aborted) {
       try {
         for await (const msg of streamSSE(`/executions/${id}/events`, controller.signal)) {
+          if (controller.signal.aborted) break;
           if (msg.event === "connected") continue;
           if (msg.event === "done") {
             try {
@@ -153,20 +154,6 @@ function ChatPage() {
 
           const payload = msg.data?.payload ?? msg.data;
 
-          const plainForEvent = (ev: string): string => {
-            const t = (ev || "").toUpperCase();
-            if (t.includes("ANALYZ")) return "Understanding your request…";
-            if (t.includes("ROUTE")) return "Choosing the best model…";
-            if (t.includes("PLAN")) return "Planning the work…";
-            if (t.includes("QUEUED")) return "Queued…";
-            if (t.includes("RUNNING") || t.includes("START")) return "Working on it…";
-            if (t.startsWith("AGENT:") || t.includes("AGENT")) return "Collaborating with specialists…";
-            if (t.includes("VALID") || t.includes("VERIF")) return "Verifying the result…";
-            if (t.includes("COMPLETE") || t.includes("DONE")) return "Done.";
-            if (t.includes("FAIL") || t.includes("ERROR")) return "Something went wrong.";
-            return "Working…";
-          };
-
           if (msg.event.toUpperCase().startsWith("AGENT:")) {
             const p: any = payload || {};
             const role = p.role || p.agent || msg.event;
@@ -179,28 +166,10 @@ function ChatPage() {
           const nextStage = stageForEvent(msg.event);
           advanceStage(nextStage, agentCount);
 
-          let content: string | null = null;
-          if (payload && typeof payload === "object") {
-            if (typeof payload.output === "string") content = payload.output;
-            else if (typeof payload.content === "string") content = payload.content;
-            else if (typeof payload.result === "string") content = payload.result;
-          }
-          // Progress-only events drive the stage indicator instead of
-          // filling the transcript with "Working…" lines.
-          if (content === null) {
-            const t = (msg.event || "").toUpperCase();
-            if (!(t.includes("FAIL") || t.includes("ERROR"))) continue;
-            content = plainForEvent(msg.event);
-          }
-          const text = content;
-          setMessages((prev) => [
-            ...prev,
-            {
-              id: `${id}-${seq ?? Date.now()}-${Math.random()}`,
-              role: "assistant",
-              content: text,
-            },
-          ]);
+          // Progress-only events drive the stage indicator, not the transcript.
+          const text = chatText(msg);
+          if (text === null) continue;
+          setMessages((prev) => addText(prev, `${id}-${seq ?? Date.now()}`, text));
         }
         if (done) break;
         attempt++;
@@ -216,6 +185,7 @@ function ChatPage() {
         await new Promise((r) => setTimeout(r, 1500));
       }
     }
+    if (abortRef.current !== controller) return; // another chat took over
     setRunning(false);
     abortRef.current = null;
     setStage(null);
@@ -229,14 +199,19 @@ function ChatPage() {
     setError(null);
     setStage(null);
 
+    const view = viewRef.current;
     let convId = conversationId;
     if (!convId) {
       try {
         const conv = await api.post<Conversation>("/conversations", { title: text.slice(0, 40) });
         convId = conv.id;
+        if (viewRef.current !== view) return;
         setConversationId(conv.id);
         setConversationTitle(conv.title || text.slice(0, 40));
+        startedChatRef.current = conv.id;
+        window.history.replaceState(null, "", `/chat?conversationId=${conv.id}`);
       } catch (e) {
+        if (viewRef.current !== view) return;
         setError(e instanceof Error ? e.message : "Failed to create conversation");
         lastFailureAtRef.current = Date.now();
         return;
@@ -254,11 +229,13 @@ function ChatPage() {
         conversation_id: convId,
         metadata: { research: researchEnabled, tools: toolsEnabled, category: taskCategoryHint },
       });
+      if (viewRef.current !== view) return;
       setExecution(exec);
       // clear draft only after execution accepted
       setPrompt((prev) => (prev.trim() === text ? "" : prev));
       await streamExecution(exec.id);
     } catch (e) {
+      if (viewRef.current !== view) return;
       lastFailureAtRef.current = Date.now();
       setError(e instanceof Error ? e.message : "Failed to start execution");
       setRunning(false);

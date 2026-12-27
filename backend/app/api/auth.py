@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session
 from app.services import mailer as mailer_module
 from app.services import oauth as oauth_service
 
+from app.api.public import visitor_ip
 from app.core import refresh_store
 from app.core.audit_hook import (
     ACTION_LOGIN,
@@ -42,7 +43,6 @@ from app.core.deps import (
     check_login_attempts,
     check_rate_limit,
     clear_login_failures,
-    client_ip,
     csrf_protect,
     get_current_user,
     get_db,
@@ -73,6 +73,7 @@ from app.schemas.auth import (
 )
 from app.services import api_keys as key_service
 from app.services import email as email_service
+from app.services import password_reset
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 logger = logging.getLogger("app.api.auth")
@@ -487,7 +488,7 @@ def request_password_reset(
     db: Session = Depends(get_db),
 ):
     """Always return the same 200 response - never enumerate accounts."""
-    check_rate_limit(f"reset_request:{client_ip(request)}")
+    check_rate_limit(f"reset_request:{visitor_ip(request)}")
     user = db.query(User).filter(User.email == payload.email).first()
     dev_token = None
     if user is not None and user.is_active:
@@ -496,14 +497,7 @@ def request_password_reset(
         # explicit opt-in flag, never the broad ALLOW_DEV_DEFAULTS umbrella.
         if os.environ.get("DEV_EXPOSE_TOKENS", "").strip().lower() in ("1", "true", "yes"):
             dev_token = raw
-        try:
-            email_service.send(
-                to=user.email,
-                subject="Password reset",
-                body=f"Your reset token: {raw}",
-            )
-        except Exception:
-            pass
+        password_reset.send_or_queue(db, user, raw)
         audit_event(
             db,
             "auth.password_reset_requested",
@@ -515,7 +509,13 @@ def request_password_reset(
     logger.warning("password reset requested")
     return {
         "status": "ok",
-        "message": "If the account exists, a reset link has been sent",
+        "message": (
+            "If the account exists, a reset link has been sent"
+            if email_service.configured()
+            else "If the account exists, the team will email a reset link"
+        ),
+        # Describes the server, not the account, so it gives nothing away.
+        "email_enabled": email_service.configured(),
         "dev_token": dev_token,
     }
 
@@ -724,15 +724,15 @@ def password_reset_request_new(
     request: Request,
     db: Session = Depends(get_db),
 ):
-    check_rate_limit(f"reset_request:{client_ip(request)}")
+    check_rate_limit(f"reset_request:{visitor_ip(request)}")
     user = db.query(User).filter(User.email == payload.email).first()
     if user is not None and user.is_active:
         raw = key_service.issue_auth_token(db, user.id, key_service.TOKEN_RESET_PASSWORD)
         try:
             _send_mail(
                 to=user.email,
-                subject="Password reset",
-                body=f"Your reset token: {raw}",
+                subject="Reset your Skept password",
+                body=password_reset.email_body(raw),
             )
         except Exception:
             pass

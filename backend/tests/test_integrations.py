@@ -167,6 +167,7 @@ def test_telegram_private_until_linked(client, db_session, user_token, fake_tg, 
 def test_telegram_message_runs_and_reply_is_delivered(client, db_session, user_token, fake_tg, monkeypatch):
     from app.api import executions as exec_api
     from app.models import Execution, ExecutionEvent, ExecutionStatus, IntegrationEvent, Message
+    from app.services.run_context import record_message
 
     conn = _create_tg(client, user_token)
     _hook(client, db_session, conn["id"], _msg(9, f"/link {conn['config']['link_code']}"))
@@ -177,6 +178,8 @@ def test_telegram_message_runs_and_reply_is_delivered(client, db_session, user_t
         ex = Execution(organization_id=user.organization_id, user_id=user.id, prompt=payload.prompt,
                        conversation_id=payload.conversation_id, status=ExecutionStatus.QUEUED)
         db.add(ex)
+        db.flush()
+        record_message(db, ex, "user", payload.prompt)  # as the real one does
         db.commit()
         db.refresh(ex)
         created["id"] = ex.id

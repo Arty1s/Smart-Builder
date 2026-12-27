@@ -138,11 +138,11 @@ user_sessions: Table = _table(
 # ---------------------------------------------------------------------------
 try:
     if not hasattr(User, "is_verified"):
-        from sqlalchemy import Boolean as _Boolean
+        from sqlalchemy import Boolean as _Boolean, false as _false
         from sqlalchemy.orm import mapped_column as _mapped_column
 
         User.is_verified = _mapped_column(
-            _Boolean, default=False, nullable=False, server_default=text("0")
+            _Boolean, default=False, nullable=False, server_default=_false()
         )
     _USER_VERIFIED_MAPPED = True
 except Exception:  # pragma: no cover - defensive only
@@ -418,7 +418,7 @@ def list_public(
 # ---------------------------------------------------------------------------
 # Single-use auth tokens (verify_email / reset_password)
 # ---------------------------------------------------------------------------
-def issue_auth_token(db, user_id: int, kind: str) -> str:
+def issue_auth_token(db, user_id: int, kind: str, *, ttl: timedelta | None = None) -> str:
     """Create a hashed, expiring, single-use token; return the raw value once."""
     if kind not in TOKEN_TTL:
         raise ValueError(f"Unknown token kind: {kind}")
@@ -429,7 +429,7 @@ def issue_auth_token(db, user_id: int, kind: str) -> str:
             user_id=int(user_id),
             token_hash=hash_token(raw),
             kind=str(kind),
-            expires_at=now + TOKEN_TTL[kind],
+            expires_at=now + (ttl or TOKEN_TTL[kind]),
             created_at=now,
         )
     )

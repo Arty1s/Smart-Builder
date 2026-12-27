@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Mail } from "lucide-react";
 import { useAuth } from "@/lib/auth";
-import { deleteContactMessage, listContactMessages, setContactStatus, type ContactMessage } from "@/lib/contactMessages";
+import { createResetLink, deleteContactMessage, listContactMessages, setContactStatus, type ContactMessage } from "@/lib/contactMessages";
 import Badge from "@/components/ui/Badge";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
@@ -21,6 +21,7 @@ const TOPIC: Record<string, string> = {
   bug: "Bug",
   privacy: "Privacy request",
   business: "Business",
+  password_reset: "Password reset",
 };
 
 export default function ContactMessagesPage() {
@@ -30,6 +31,7 @@ export default function ContactMessagesPage() {
   const [messages, setMessages] = useState<ContactMessage[] | null>(null);
   const [newCount, setNewCount] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [links, setLinks] = useState<Record<number, string>>({});
   const [deleting, setDeleting] = useState<ContactMessage | null>(null);
 
   useEffect(() => {
@@ -66,7 +68,7 @@ export default function ContactMessagesPage() {
 
   return (
     <div className="max-w-4xl space-y-6">
-      <PageHeader eyebrow="Internal" title="Messages" description="Sent through the contact form on the website. Email addresses aren't verified." icon={<Mail size={20} />} />
+      <PageHeader eyebrow="Internal" title="Messages" description="Contact form messages and password reset requests. Email addresses on contact messages aren't verified." icon={<Mail size={20} />} />
       <Tabs
         tabs={[
           { id: "new", label: newCount ? `New (${newCount})` : "New" },
@@ -91,13 +93,43 @@ export default function ContactMessagesPage() {
               <span className="ml-auto text-[13px] text-[var(--muted)]">{m.created_at ? new Date(m.created_at).toLocaleString() : ""}</span>
             </div>
             <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed text-[var(--text-secondary)]">{m.message}</p>
+            {links[m.id] && (
+              <div className="space-y-2 rounded-xl border border-[var(--border)] p-3 text-[13px]" role="status">
+                <p className="text-[var(--text-secondary)]">
+                  Send this only to {m.email}. Anyone with the link can set a new password. It works once and expires in 24 hours.
+                </p>
+                <code className="block break-all">{links[m.id]}</code>
+                <a
+                  className="inline-block font-medium text-[var(--accent-text)] hover:underline"
+                  href={`mailto:${encodeURIComponent(m.email)}?subject=${encodeURIComponent("Reset your Skept password")}&body=${encodeURIComponent(`Choose a new password here:\n\n${links[m.id]}\n\nThe link works once and expires in 24 hours. If you didn't ask for this, ignore this email.`)}`}
+                >
+                  Write the email
+                </a>
+              </div>
+            )}
             <div className="flex flex-wrap gap-2">
-              <a
+              {m.topic === "password_reset" && (
+                <Button
+                  size="sm"
+                  onClick={async () => {
+                    setError(null);
+                    try {
+                      const { link } = await createResetLink(m.id);
+                      setLinks((prev) => ({ ...prev, [m.id]: link }));
+                    } catch (e) {
+                      setError(e instanceof Error ? e.message : "Couldn't create the link");
+                    }
+                  }}
+                >
+                  {links[m.id] ? "Create another link" : "Create reset link"}
+                </Button>
+              )}
+              {m.topic !== "password_reset" && <a
                 href={`mailto:${encodeURIComponent(m.email)}?subject=${encodeURIComponent("Your message to Skept")}`}
                 className="inline-flex h-8 items-center rounded-[10px] bg-[var(--accent)] px-3 text-[13px] font-medium text-white hover:bg-[var(--accent-hover)]"
               >
                 Reply by email
-              </a>
+              </a>}
               <Button size="sm" variant="secondary" onClick={() => act(() => setContactStatus(m.id, m.status === "new" ? "done" : "new"))}>
                 {m.status === "new" ? "Mark as done" : "Mark as new"}
               </Button>

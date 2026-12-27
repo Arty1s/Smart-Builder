@@ -13,6 +13,8 @@ x-backend: &backend
     REDIS_URL: redis://redis:6379/0
     STORAGE_PATH: /data/storage
     CORS_ORIGINS: https://${DOMAIN:?set DOMAIN}
+    # Used in links that leave the app, such as password reset links.
+    FRONTEND_URL: https://${DOMAIN}
     SOCIAL_BROWSER_URL: http://social:8100
   volumes:
     - storage_data:/data

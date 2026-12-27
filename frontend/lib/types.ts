@@ -52,6 +52,7 @@ export type Message = {
   conversation_id: number;
   role: string;
   content?: string | null;
+  execution_id?: number | null;
   created_at?: string | null;
 };
 

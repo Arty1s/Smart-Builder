@@ -14,8 +14,10 @@ from sqlalchemy.orm import Session
 
 from app.api.platform_analytics import require_platform_admin
 from app.api.public import visitor_ip
+from app.core.audit_hook import audit_event
 from app.core.deps import csrf_protect, get_db
-from app.models import ContactMessage
+from app.models import ContactMessage, User
+from app.services import password_reset
 from app.services.rate_limit import check_rate_limit
 
 router = APIRouter(tags=["contact"])
@@ -113,6 +115,30 @@ def update_message(
     db.commit()
     db.refresh(row)
     return _read(row)
+
+
+@router.post("/admin/contact-messages/{message_id}/reset-link", dependencies=[Depends(csrf_protect)])
+def create_reset_link(
+    message_id: int,
+    admin=Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """One-time password link for a reset request, for the admin to email."""
+    row = _load(db, message_id)
+    if row.topic != password_reset.RESET_TOPIC:
+        raise HTTPException(status_code=400, detail="This message isn't a password reset request")
+    user = db.query(User).filter(User.email == row.email).first()
+    if user is None or not user.is_active:
+        raise HTTPException(status_code=404, detail="This account no longer exists or is disabled")
+    link = password_reset.admin_link(db, user)
+    audit_event(
+        db,
+        "auth.password_reset_link_created",
+        user_id=admin.id,
+        organization_id=user.organization_id,
+        details={"for_user_id": user.id},
+    )
+    return {"link": link, "email": user.email, "expires_hours": 24}
 
 
 @router.delete(

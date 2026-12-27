@@ -1057,7 +1057,7 @@ class AgentOrchestrator:
                         self._account(task, run, ctx, cost, in_tok, out_tok)
                     else:
                         response = await _maybe_await(
-                            self.chat_fn(task, model_id, list(messages))
+                            self.chat_fn(task, model_id, self._with_run_context(messages, ctx))
                         )
                         text = self._extract_text(response)
                         cost, in_tok, out_tok = self._extract_usage(response)
@@ -1702,6 +1702,15 @@ class AgentOrchestrator:
         if isinstance(task.metadata, dict):
             task.metadata["_handoff_supplement"] = supplement
         return True, None
+
+    @staticmethod
+    def _with_run_context(messages: list[dict], ctx: OrchestrationContext) -> list[dict]:
+        """Add chat history and project material for the model call only.
+
+        ``run.messages`` is stored with the run, so it stays free of them.
+        """
+        run_context = ctx.metadata.get("run_context")
+        return run_context.apply(messages) if run_context is not None else list(messages)
 
     def _build_messages(self, task: AgentTask, ctx: OrchestrationContext) -> list[dict]:
         system = task.system_prompt or (

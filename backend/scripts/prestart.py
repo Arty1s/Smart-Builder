@@ -61,7 +61,9 @@ def main() -> None:
         print("[prestart] alembic upgrade head")
         command.upgrade(cfg, "head")
     else:
-        from backend.app.models import Base
+        # Importing the app registers every table and column, not only app.models.
+        import app.main  # noqa: F401
+        from app.models import Base
 
         print("[prestart] no alembic_version: create_all + stamp head")
         Base.metadata.create_all(engine)

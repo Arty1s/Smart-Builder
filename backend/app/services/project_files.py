@@ -536,6 +536,19 @@ def put_file_versioned(
 
     db.commit()
 
+    # Keep the searchable copy in step with the new contents.
+    old_doc = existing._mapping.get("memory_document_id") if existing is not None else None
+    if old_doc:
+        ingested, doc_id = ingest_into_memory(db, project, user, name, data, ct)
+        if ingested:
+            db.execute(
+                project_files.update()
+                .where(project_files.c.id == fid)
+                .values(memory_ingested=True, memory_document_id=doc_id)
+            )
+            db.commit()
+            delete_memory_document(db, project, old_doc)
+
     row = db.execute(select(project_files).where(project_files.c.id == fid)).first()
     body = row_to_dict(row)
     body["version"] = version

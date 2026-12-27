@@ -146,8 +146,7 @@ export default function LoginPage() {
               </>
             ) : (
               <>
-                Forgot your password or locked out?{" "}
-                <Link href="/contact?topic=account" className="underline hover:text-[var(--text)]">Contact us</Link>.
+                <Link href="/forgot-password" className="underline hover:text-[var(--text)]">Forgot your password?</Link>
               </>
             )}
           </p>

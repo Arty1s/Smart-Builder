@@ -117,3 +117,9 @@ Written in `/admin/social`, public at `/blog` and `/newsletter`.
 - Newsletters need `EMAIL_SMTP_HOST` and the other `EMAIL_SMTP_*` settings. Until then people can sign up, but nothing is
   sent. Afterwards, press "Ask to confirm" once: only confirmed addresses get newsletters.
 - Links in emails use `FRONTEND_URL`, or `https://$DOMAIN`.
+
+## Email
+
+Nothing is emailed until `EMAIL_SMTP_HOST` is set in `deploy/.env` (see `EMAIL_SMTP_*` in
+`backend/.env.example`). Until then a password reset request lands in `/admin/messages`, where an
+admin creates a one-time link and emails it by hand. Once SMTP is set, the link is emailed at once.

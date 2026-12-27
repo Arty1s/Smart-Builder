@@ -225,7 +225,7 @@ export const revokeSession = (sessionId: number) =>
 export const revokeAllSessions = () =>
   api.post<{ status: string; revoked_sessions?: number }>("/auth/sessions/revoke-all");
 export const requestPasswordReset = (email: string) =>
-  api.post<{ status: string; message?: string; dev_token?: string | null }>(
+  api.post<{ status: string; message?: string; email_enabled?: boolean; dev_token?: string | null }>(
     "/auth/request-password-reset",
     { email }
   );
