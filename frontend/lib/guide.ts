@@ -218,9 +218,9 @@ export function guideMarkdown(site: string): string {
 
 export const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
-/** Splits the guide into its "##" sections for the page and its contents list. */
-export function guideSections(site: string): { id: string; title: string; body: string }[] {
-  return guideMarkdown(site)
+/** Splits Markdown into its "##" sections for a page and its contents list. */
+export function splitSections(markdown: string): { id: string; title: string; body: string }[] {
+  return markdown
     .split(/^## /m)
     .slice(1)
     .map((part) => {
@@ -229,6 +229,8 @@ export function guideSections(site: string): { id: string; title: string; body: 
       return { id: slug(title), title, body: part.slice(end + 1).trim() };
     });
 }
+
+export const guideSections = (site: string) => splitSections(guideMarkdown(site));
 
 /** Index file that AI tools look for (llmstxt.org). */
 export function llmsTxt(site: string): string {

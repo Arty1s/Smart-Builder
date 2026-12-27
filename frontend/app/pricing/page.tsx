@@ -2,186 +2,168 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { api } from "@/lib/api";
-import type { BillingPlan } from "@/lib/types";
-import SiteNav from "@/components/site/SiteNav";
-import SiteFooter from "@/components/site/SiteFooter";
+import { Check, Minus } from "lucide-react";
+import { useAuth } from "@/lib/auth";
+import { listBillingPlans } from "@/lib/api";
+import { PLANS } from "@/lib/plans";
+import SitePage, { SiteHero } from "@/components/site/SitePage";
 
-const FALLBACK_TIERS = [
-  {
-    name: "Basic",
-    plan: "basic",
-    price_eur: 9.99,
-    features: ["Single-model answers"],
-    highlight: false,
-  },
-  {
-    name: "Pro",
-    plan: "pro",
-    price_eur: 19.99,
-    features: ["Single-model answers", "Collaborating agents (same model)"],
-    highlight: true,
-  },
-  {
-    name: "Ultra",
-    plan: "ultra",
-    price_eur: 39.99,
-    features: [
-      "Single-model answers",
-      "Collaborating agents (same model)",
-      "Multi-model team",
-      "Automatic mode selection",
-    ],
-    highlight: false,
-  },
+const EVERY_PLAN = [
+  { t: "Smart routing", b: "Skept compares the connected models for quality, cost and speed on each task. You can also pick one yourself." },
+  { t: "A receipt for every run", b: "See which model ran, why it was picked, how long it took and what it cost." },
+  { t: "Projects", b: "Keep conversations, files and outputs together, with version history on files." },
+  { t: "API keys", b: "Start runs from your own code and follow them live." },
+  { t: "Integrations", b: "Run tasks from a Telegram bot, and connect your own API or MCP server." },
 ];
 
-type DisplayPlan = {
-  name: string;
-  plan: string;
-  price_eur: number;
-  features: string[];
-  highlight: boolean;
-};
+const COMPARE: { row: string; plans: [boolean, boolean, boolean] }[] = [
+  { row: "Single model", plans: [true, true, true] },
+  { row: "Same-model agents", plans: [false, true, true] },
+  { row: "Multi-model agents", plans: [false, false, true] },
+  { row: "Automatic mode", plans: [false, false, true] },
+  { row: "Routing by quality, cost or speed", plans: [true, true, true] },
+  { row: "Pick a model yourself", plans: [true, true, true] },
+  { row: "Receipts and usage reports", plans: [true, true, true] },
+  { row: "Projects and file history", plans: [true, true, true] },
+  { row: "API, Telegram, custom API and MCP", plans: [true, true, true] },
+];
 
-function ProvisionalTag() {
-  return (
-    <div className="mt-2 inline-block rounded border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-500">
-      Provisional — subject to change
-    </div>
-  );
-}
+const PICK = [
+  { t: "Mostly quick tasks", b: "Emails, summaries, small fixes and questions need one good model. Basic covers them." },
+  { t: "Work with several steps", b: "Same-model agents plan, do and review a job in turn. That suits code changes and longer documents. Choose Pro." },
+  { t: "Work where a second opinion matters", b: "Multi-model agents have one model check another's work, and each part goes to the model that suits it. Choose Ultra." },
+];
+
+const BILLING = [
+  { t: "What happens when I choose a plan now?", b: "Your account gets that plan's features straight away. You don't enter a card and nothing is charged." },
+  { t: "What happens when billing starts?", b: "We'll tell you first. A test plan won't turn into a paid one unless you agree to pay for it." },
+  { t: "Can I change or cancel?", b: "Yes, in Settings under Billing. If you cancel, you keep the plan until the end of the period shown there." },
+  { t: "Is usage unlimited?", b: "No. Running models costs money, so limits apply on every plan. The exact allowances aren't decided yet." },
+];
+
+const LOOK: Record<string, string> = { basic: "is-plain", pro: "sx-paper", ultra: "sx-blue" };
 
 export default function PricingPage() {
-  const [plans, setPlans] = useState<DisplayPlan[]>(FALLBACK_TIERS);
-  const [authenticated, setAuthenticated] = useState(false);
-  const [testMode, setTestMode] = useState(false);
-  const [usingLivePlans, setUsingLivePlans] = useState(false);
+  const { user } = useAuth();
+  const [live, setLive] = useState<Record<string, number>>({});
 
+  // Prices can be overridden on the server; that endpoint needs a session.
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      // /billing/plans requires a session. Public visitors keep the honest
-      // provisional fallback and are asked to sign in.
-      try {
-        await api.get("/auth/me");
-        if (cancelled) return;
-        setAuthenticated(true);
-      } catch {
-        if (!cancelled) setAuthenticated(false);
-        return;
-      }
-      try {
-        const res = await api.get<{ plans?: BillingPlan[] }>("/billing/plans");
-        if (cancelled) return;
-        const list = Array.isArray(res?.plans) ? res.plans : [];
-        if (list.length === 0) return;
-        setPlans(
-          list.map((p, i) => ({
-            name: p.name || p.tier || p.plan,
-            plan: p.plan,
-            price_eur: Number(p.price_eur ?? 0),
-            features: Array.isArray(p.modes) && p.modes.length ? p.modes : ["See subscription for details"],
-            highlight: i === 1,
-          }))
-        );
-        setUsingLivePlans(true);
-        try {
-          const sub = await api.get<{ test_mode?: boolean }>("/billing/subscription");
-          if (!cancelled && sub?.test_mode) setTestMode(true);
-        } catch {
-          // test mode remains unknown; do not claim it
+    if (!user) return;
+    let on = true;
+    listBillingPlans()
+      .then((res) => {
+        if (!on) return;
+        const prices: Record<string, number> = {};
+        for (const p of res?.plans ?? []) {
+          const price = Number(p.price_eur);
+          if (p.plan && Number.isFinite(price)) prices[p.plan.toLowerCase()] = price;
         }
-      } catch {
-        if (!cancelled) setUsingLivePlans(false);
-      }
-    })();
+        setLive(prices);
+      })
+      .catch(() => {});
     return () => {
-      cancelled = true;
+      on = false;
     };
-  }, []);
+  }, [user]);
 
   return (
-    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
-      <SiteNav />
-      <main className="mx-auto max-w-6xl px-4 py-16">
-        <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">Pricing</h1>
-        <p className="mt-3 max-w-3xl text-[var(--muted)]">
-          All prices are provisional business assumptions and subject to change. Tiers gate which
-          execution modes are available. No unlimited-usage claims are made.
-        </p>
-        <div className="mt-4 inline-block rounded border border-amber-500/40 bg-amber-500/10 px-3 py-1 text-xs font-medium text-amber-500">
-          Provisional — subject to change
-        </div>
-        {testMode && (
-          <div role="status" className="mt-3 rounded border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-600 dark:text-amber-400">
-            Test mode — no real charges.
-          </div>
-        )}
+    <SitePage>
+      <SiteHero title="Three plans. No charges yet.">
+        Skept is in early access and billing is in test mode, so you can use any plan without paying. These are the
+        prices we expect to charge. They may change before billing starts.
+      </SiteHero>
 
-        <div className="mt-10 grid gap-4 md:grid-cols-3">
-          {plans.map((t) => (
-            <div
-              key={t.plan}
-              className={`rounded-lg border p-6 ${
-                t.highlight
-                  ? "border-[var(--accent)] bg-[var(--panel)]"
-                  : "border-[var(--border)] bg-[var(--panel)]"
-              }`}
-            >
-              <h2 className="text-xl font-semibold">{t.name}</h2>
-              <div className="mt-2 text-3xl font-semibold">€{Number(t.price_eur).toFixed(2)}</div>
-              <div className="text-xs text-[var(--muted)]">per month</div>
-              <ProvisionalTag />
-              <ul className="mt-5 space-y-2 text-sm text-[var(--muted)]">
-                {t.features.map((f) => (
-                  <li key={f} className="flex gap-2">
-                    <span className="text-[var(--accent)]">•</span>
-                    <span>{f}</span>
-                  </li>
-                ))}
-              </ul>
-              {/* A checkout path exists only as a test subscription in Settings/Billing. */}
-              {usingLivePlans && authenticated && (
-                <Link
-                  href="/settings?section=Billing"
-                  className="mt-6 block rounded-md bg-[var(--accent)] px-4 py-2 text-center text-sm font-medium text-white hover:bg-[var(--accent-hover)]"
-                >
-                  {testMode ? "Start test subscription" : "Manage subscription"}
-                </Link>
-              )}
-              {!usingLivePlans && (
-                <Link
-                  href={authenticated ? "/settings?section=Billing" : "/login"}
-                  className="mt-6 block rounded-md bg-[var(--accent)] px-4 py-2 text-center text-sm font-medium text-white hover:bg-[var(--accent-hover)]"
-                >
-                  {authenticated ? "Manage subscription" : "Sign in to subscribe"}
-                </Link>
-              )}
+      <div className="sx-plans">
+        {PLANS.map((p) => (
+          <section key={p.plan} className={`sx-plan ${LOOK[p.plan]}`} aria-label={p.name}>
+            <h2>{p.name}</h2>
+            <div className="sx-plan-price">
+              €{(live[p.plan] ?? p.price).toFixed(2)}
+              <small>a month</small>
+            </div>
+            <p>{p.who}</p>
+            <ul>
+              {p.modes.map((m) => (
+                <li key={m}>
+                  <Check size={16} aria-hidden="true" /> {m}
+                </li>
+              ))}
+            </ul>
+            <Link href={user ? "/settings?section=Billing" : "/login?mode=register"} className="sx-cta">
+              {user ? "Choose in Settings" : "Start for free"}
+            </Link>
+          </section>
+        ))}
+      </div>
+      <p className="sx-note">
+        Agent and automatic modes run through the <Link href="/guide#use-the-api" className="sx-link">API</Link> today. The
+        chat uses one model per request on every plan.
+      </p>
+
+      <div className="sx-split">
+        <h2 className="sx-h3">On every plan</h2>
+        <dl className="sx-rows">
+          {EVERY_PLAN.map((x) => (
+            <div key={x.t}>
+              <dt>{x.t}</dt>
+              <dd>{x.b}</dd>
             </div>
           ))}
-        </div>
+        </dl>
+      </div>
 
-        <div className="mt-12 rounded-lg border border-[var(--border)] bg-[var(--panel)] p-6">
-          <h2 className="text-lg font-semibold">What every plan includes</h2>
-          <ul className="mt-3 space-y-2 text-sm text-[var(--muted)]">
-            <li>• Tenant-scoped projects, conversations, and artifacts.</li>
-            <li>• Routing transparency for each execution.</li>
-            <li>• Cost and usage reporting where data exists (no fabricated figures).</li>
-            <li>• Hard caps and quotas enforced before enqueue.</li>
-          </ul>
-          <p className="mt-4 text-xs text-[var(--muted)]">
-            Subscriptions are handled in test mode only; no live payment provider is connected.
-          </p>
+      <section className="sx-sec">
+        <h2 className="sx-h3">Compare plans</h2>
+        <div className="sx-scroll mt-6">
+          <table className="sx-compare">
+            <thead>
+              <tr>
+                <th scope="col"><span className="sr-only">Feature</span></th>
+                {PLANS.map((p) => (
+                  <th key={p.plan} scope="col">{p.name}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {COMPARE.map((c) => (
+                <tr key={c.row}>
+                  <th scope="row">{c.row}</th>
+                  {c.plans.map((v, i) => (
+                    <td key={PLANS[i].plan}>
+                      {v ? <Check size={18} aria-label="Included" /> : <Minus size={18} aria-label="Not included" className="is-off" />}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
+      </section>
 
-        <div className="mt-8">
-          <Link href="/faq" className="text-sm text-[var(--accent)] hover:underline">
-            Read the FAQ
-          </Link>
-        </div>
-      </main>
-      <SiteFooter />
-    </div>
+      <div className="sx-split">
+        <h2 className="sx-h3">Which one do I need?</h2>
+        <dl className="sx-rows">
+          {PICK.map((x) => (
+            <div key={x.t}>
+              <dt>{x.t}</dt>
+              <dd>{x.b}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+
+      <div className="sx-split">
+        <h2 className="sx-h3">Billing questions</h2>
+        <dl className="sx-rows">
+          {BILLING.map((x) => (
+            <div key={x.t}>
+              <dt>{x.t}</dt>
+              <dd>{x.b}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </SitePage>
   );
 }
