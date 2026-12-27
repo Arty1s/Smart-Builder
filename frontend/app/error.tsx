@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useEffect } from "react";
-import Mascot from "@/components/chat/Mascot";
 import "./landing.css";
 import "./site.css";
 
@@ -15,8 +14,7 @@ export default function Error({ error, reset }: { error: Error & { digest?: stri
   return (
     <div className="lx sx-full">
       <div>
-        <Mascot size={180} alt="" />
-        <h1 className="lx-h2 mt-8">This page broke.</h1>
+        <h1 className="lx-h2">This page broke.</h1>
         <p className="lx-sub">
           Try loading it again. If it keeps happening, <Link href="/contact?topic=bug" className="sx-link">tell us</Link> what
           you were doing.

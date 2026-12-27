@@ -248,7 +248,7 @@ export default function ModelsPage() {
       )}
 
       {filtered.length === 0 ? (
-        <EmptyState title="No models match" description="Try a different search or filter." mascot />
+        <EmptyState title="No models match" description="Try a different search or filter." />
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {filtered.map((m) => {

@@ -30,24 +30,14 @@ export default function MessageList({ messages, pending }: { messages: ChatMessa
                 {m.content}
               </div>
             ) : (
-              <div className="flex w-full gap-3">
-                <div className="mt-0.5 h-8 w-8 shrink-0 overflow-hidden rounded-[10px] bg-[#0d1428] ring-1 ring-inset ring-white/10" aria-hidden="true">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src="/brand/owl-head.webp" alt="" className="mt-[3px] h-8 w-8 object-contain" />
-                </div>
-                <div className="min-w-0 flex-1 space-y-3 text-[15px] leading-relaxed text-[var(--text)]">
-                  <MarkdownContent content={m.content} />
-                </div>
+              <div className="w-full min-w-0 space-y-3 text-[15px] leading-relaxed text-[var(--text)]">
+                <MarkdownContent content={m.content} />
               </div>
             )}
           </div>
         ))}
         {pending ? (
-          <div className="flex w-full items-center gap-3" aria-live="polite">
-            <div className="h-8 w-8 shrink-0 overflow-hidden rounded-[10px] bg-[#0d1428] ring-1 ring-inset ring-white/10" aria-hidden="true">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/brand/owl-head.webp" alt="" className="mt-[3px] h-8 w-8 object-contain" />
-            </div>
+          <div className="flex w-full items-center" aria-live="polite">
             <div className="inline-flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--panel)] px-3 py-2 text-[13px] text-[var(--text-secondary)]">
               <span className="flex gap-1" aria-hidden="true">
                 <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[var(--accent)] [animation-delay:-0.3s]" />
