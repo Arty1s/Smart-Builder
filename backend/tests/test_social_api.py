@@ -55,7 +55,9 @@ def test_only_platform_admins(client, user_token, admin_token, monkeypatch):
         assert client.request(method, API + path, headers=_h(user_token)).status_code == 403, path
         # 403 when the CSRF check answers before the login check does.
         assert client.request(method, API + path).status_code in (401, 403), path
-    from app.core.config import settings
+    # Patched where it is read: other tests reload app.core.config, which leaves
+    # app.core.config.settings a different object from the one in use.
+    from app.api.platform_analytics import settings
 
     monkeypatch.setattr(settings, "PLATFORM_ADMIN_EMAILS", "someone-else@test.com")
     assert client.get(API, headers=_h(admin_token)).status_code == 403
