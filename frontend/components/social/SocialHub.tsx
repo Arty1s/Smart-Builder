@@ -3,28 +3,34 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, CalendarDays, Eye, LayoutList, PenLine, Users, type LucideIcon } from "lucide-react";
+import { ArrowLeft, CalendarDays, Eye, LayoutList, Mail, Newspaper, PenLine, Rocket, Users, type LucideIcon } from "lucide-react";
 import Logo from "@/components/brand/Logo";
 import Button from "@/components/ui/Button";
 import EmptyState from "@/components/ui/EmptyState";
 import ErrorBanner from "@/components/ui/ErrorBanner";
 import Spinner from "@/components/ui/Spinner";
 import Accounts from "@/components/social/Accounts";
+import BlogView from "@/components/social/BlogView";
 import CalendarView from "@/components/social/CalendarView";
 import Composer from "@/components/social/Composer";
 import LiveBrowser from "@/components/social/LiveBrowser";
+import NewsletterView from "@/components/social/NewsletterView";
 import PostList from "@/components/social/PostList";
 import ReminderButton from "@/components/social/ReminderButton";
-import { useDuePosts } from "@/components/social/useDuePosts";
+import UpdatesView from "@/components/social/UpdatesView";
+import { useDue } from "@/components/social/useDue";
 import { useAuth } from "@/lib/auth";
 import { errorText, isDue, social, when, type LiveState, type SocialHubData, type SocialPost } from "@/lib/social";
 
-type View = "write" | "posts" | "calendar" | "accounts";
+type View = "write" | "posts" | "calendar" | "blog" | "newsletter" | "updates" | "accounts";
 
 const VIEWS: Array<{ id: View; label: string; icon: LucideIcon }> = [
   { id: "write", label: "Write", icon: PenLine },
   { id: "posts", label: "Posts", icon: LayoutList },
   { id: "calendar", label: "Calendar", icon: CalendarDays },
+  { id: "blog", label: "Blog", icon: Newspaper },
+  { id: "newsletter", label: "Newsletter", icon: Mail },
+  { id: "updates", label: "Patch notes", icon: Rocket },
   { id: "accounts", label: "Accounts", icon: Users },
 ];
 const POLL_MS = 5000;
@@ -44,7 +50,8 @@ export default function SocialHub() {
   const [notice, setNotice] = useState<string | null>(null);
   const [forbidden, setForbidden] = useState(false);
   const loaded = useRef(false);
-  useDuePosts();
+  const [openArticle, setOpenArticle] = useState<number | null>(null);
+  const due = useDue();
 
   useEffect(() => {
     if (!loading && !user) router.replace("/login");
@@ -92,6 +99,7 @@ export default function SocialHub() {
   const go = (v: View) => {
     setView(v);
     setFocus(null);
+    setOpenArticle(null);
     setNotice(null);
     setError(null);
   };
@@ -123,7 +131,7 @@ export default function SocialHub() {
     );
   }
 
-  const attention = posts.filter(isDue).length;
+  const badges: Partial<Record<View, number>> = { posts: posts.filter(isDue).length, newsletter: due.newsletters.length };
   const running = hub.browser.session;
   const title = view === "write" ? (editing ? "Edit post" : "Write a post") : VIEWS.find((v) => v.id === view)!.label;
 
@@ -147,9 +155,9 @@ export default function SocialHub() {
             >
               <v.icon size={17} className={view === v.id ? "text-[var(--accent-text)]" : ""} />
               <span className="md:flex-1 md:text-left">{v.label}</span>
-              {v.id === "posts" && attention ? (
-                <span className="rounded-full bg-amber-500/20 px-2 text-[11.5px] font-semibold tabular-nums text-[var(--warning)]" aria-label={`${attention} due now`}>
-                  {attention}
+              {badges[v.id] ? (
+                <span className="rounded-full bg-amber-500/20 px-2 text-[11.5px] font-semibold tabular-nums text-[var(--warning)]" aria-label={`${badges[v.id]} due now`}>
+                  {badges[v.id]}
                 </span>
               ) : null}
             </button>
@@ -225,6 +233,19 @@ export default function SocialHub() {
               onOpen={(p) => {
                 go("posts");
                 setFocus(p.id);
+              }}
+            />
+          ) : null}
+          {view === "blog" ? <BlogView key={openArticle ?? "list"} openId={openArticle} onNotice={setNotice} /> : null}
+          {view === "newsletter" ? <NewsletterView onNotice={setNotice} /> : null}
+          {view === "updates" ? (
+            <UpdatesView
+              onDrafted={(made) => {
+                go("blog");
+                setOpenArticle(made.article ?? null);
+                const also = [made.newsletter ? "Newsletter" : "", made.social ? "Posts" : ""].filter(Boolean).join(" and ");
+                setNotice(`Here is the blog draft.${also ? ` The other drafts are under ${also}.` : ""} Nothing is published yet.`);
+                void load();
               }}
             />
           ) : null}

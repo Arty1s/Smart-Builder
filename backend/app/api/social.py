@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session, defer, selectinload
 from app.api.platform_analytics import require_platform_admin
 from app.core.deps import csrf_protect, get_db
 from app.db import SessionLocal
-from app.models import SocialAccount, SocialDelivery, SocialPost, User
+from app.models import Newsletter, SiteArticle, SocialAccount, SocialDelivery, SocialPost, User
 from app.services.audit import log_event
 from app.social.platforms import PLATFORMS, check_content, clean_page_url, public_catalog
 from app.social.store import (
@@ -219,9 +219,11 @@ def _due(db: Session):
 
 @router.get("/due")
 def due_posts(user: User = Depends(require_platform_admin), db: Session = Depends(get_db)):
-    """Posts waiting for a person. Skept shows this as a badge and a reminder."""
+    """Posts and newsletters waiting for a person. Skept shows this as a badge and a reminder."""
     posts = {d.post_id: d.post for d in _due(db).options(defer(SocialDelivery.screenshot))}
+    issues = db.query(Newsletter).filter(Newsletter.status == "scheduled", Newsletter.scheduled_at <= now())
     return {
+        "newsletters": [{"id": n.id, "text": n.subject, "scheduled_at": _iso(n.scheduled_at)} for n in issues],
         "posts": [
             {"id": p.id, "text": (p.body or p.title or "")[:120], "scheduled_at": _iso(p.scheduled_at)}
             for p in sorted(posts.values(), key=lambda p: utc(p.scheduled_at))
@@ -370,12 +372,16 @@ def _media_items(ids: list[str], known: list[dict] | None) -> list[dict[str, Any
     return items
 
 
-def _drop_unused_media(db: Session, items: list[dict]) -> None:
+def drop_unused_media(db: Session, items: list[dict]) -> None:
     ids = {m["id"] for m in items}
     if not ids:
         return
     for (media,) in db.query(SocialPost.media).filter(SocialPost.media.isnot(None)):
         ids -= {m["id"] for m in media or []}
+    for (media,) in db.query(SiteArticle.media).filter(SiteArticle.media.isnot(None)):
+        ids -= set(media or [])
+    for (body,) in db.query(Newsletter.body):
+        ids = {i for i in ids if i not in body}
     for media_id in ids:
         media_path(media_id).unlink(missing_ok=True)
 
@@ -469,7 +475,7 @@ def update_post(
     _apply(db, p, body)
     db.commit()
     kept = {m["id"] for m in p.media or []}
-    _drop_unused_media(db, [m for m in before if m["id"] not in kept])
+    drop_unused_media(db, [m for m in before if m["id"] not in kept])
     _audit(db, user, f"post.{body.action}", "social_post", p.id)
     return _post(p)
 
@@ -490,7 +496,7 @@ def delete_post(post_id: int, user: User = Depends(require_platform_admin), db: 
     media = list(p.media or [])
     db.delete(p)
     db.commit()
-    _drop_unused_media(db, media)
+    drop_unused_media(db, media)
     _audit(db, user, "post.delete", "social_post", post_id)
     return Response(status_code=204)
 

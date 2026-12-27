@@ -24,8 +24,8 @@ export const LEGAL_DOCS = {
     href: "/privacy",
     title: "Privacy policy",
     summary: "What we collect, why, which AI providers see your prompts, and how to get your data removed.",
-    version: "0.2",
-    updated: "27 December 2026",
+    version: "0.3",
+    updated: "28 December 2026",
   },
   cookies: {
     href: "/cookies",

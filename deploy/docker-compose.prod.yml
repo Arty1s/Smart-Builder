@@ -99,6 +99,9 @@ services:
         NEXT_PUBLIC_API_URL: /api
     image: smart-builder-frontend:latest
     restart: unless-stopped
+    environment:
+      # The blog is rendered on the server, which reaches the API directly.
+      API_INTERNAL_URL: http://api:8000
     ports:
       - "127.0.0.1:${WEB_PORT:-3300}:3000"
     depends_on:

@@ -77,5 +77,11 @@ export const publicApi = {
   route: (prompt: string) => call<RoutePreview>("/public/route", { method: "POST", body: JSON.stringify({ prompt }) }),
   trial: (prompt: string) => call<TrialAnswer>("/public/try", { method: "POST", body: JSON.stringify({ prompt }) }),
   contact: (input: ContactInput) => call<{ ok: boolean }>("/public/contact", { method: "POST", body: JSON.stringify(input) }),
+  newsletterSignup: (input: { email: string; website: string }) =>
+    call<{ ok: boolean }>("/public/newsletter", { method: "POST", body: JSON.stringify(input) }),
+  newsletterConfirm: (token: string) =>
+    call<{ ok: boolean }>("/public/newsletter/confirm", { method: "POST", body: JSON.stringify({ token }) }),
+  newsletterUnsubscribe: (token: string) =>
+    call<{ ok: boolean }>(`/public/newsletter/unsubscribe?token=${encodeURIComponent(token)}`, { method: "POST" }),
   stats: () => call<PublicStats>("/public/stats"),
 };

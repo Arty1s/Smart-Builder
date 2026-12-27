@@ -69,7 +69,8 @@ export type SocialPost = {
   deliveries: SocialDelivery[];
 };
 
-export type DuePost = { id: number; text: string; scheduled_at: string | null };
+export type DueItem = { id: number; text: string; scheduled_at: string | null };
+export type Due = { posts: DueItem[]; newsletters: DueItem[] };
 
 export type SocialPostInput = {
   title: string | null;
@@ -87,7 +88,7 @@ const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 export const social = {
   hub: () => api.get<SocialHubData>(BASE),
   posts: () => api.get<SocialPost[]>(`${BASE}/posts`),
-  due: () => api.get<{ posts: DuePost[] }>(`${BASE}/due`),
+  due: () => api.get<Due>(`${BASE}/due`),
 
   createAccount: (a: { platform: string; name: string; page_url: string | null }) =>
     api.post<SocialAccount>(`${BASE}/accounts`, a),
