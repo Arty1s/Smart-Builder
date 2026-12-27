@@ -9,23 +9,32 @@ const cols = [
       { href: "/#how-it-works", label: "How it works" },
       { href: "/#savings", label: "Savings calculator" },
       { href: "/pricing", label: "Pricing" },
+    ],
+  },
+  {
+    title: "Help",
+    links: [
+      { href: "/guide", label: "Guide" },
       { href: "/faq", label: "FAQ" },
+      { href: "/guide#use-the-api", label: "API" },
+      { href: "/contact", label: "Contact" },
     ],
   },
   {
-    title: "Trust",
+    title: "Skept",
     links: [
-      { href: "/#trust", label: "Security" },
-      { href: "/privacy", label: "Privacy policy" },
-      { href: "/terms", label: "Terms of service" },
-    ],
-  },
-  {
-    title: "Account",
-    links: [
+      { href: "/about", label: "About" },
       { href: "/login", label: "Log in" },
       { href: "/login?mode=register", label: "Create an account" },
-      { href: "/chat", label: "Open workspace" },
+    ],
+  },
+  {
+    title: "Legal",
+    links: [
+      { href: "/legal", label: "All documents" },
+      { href: "/privacy", label: "Privacy" },
+      { href: "/cookies", label: "Cookies" },
+      { href: "/terms", label: "Terms" },
     ],
   },
 ];
@@ -34,8 +43,8 @@ export default function SiteFooter() {
   return (
     <footer className="site-footer relative border-t border-[var(--border)] bg-[#05080f]">
       <div className="mx-auto max-w-[1200px] px-5 pb-10 pt-14">
-        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr]">
-          <div className="sm:col-span-2 lg:col-span-1">
+        <div className="grid grid-cols-2 gap-10 lg:grid-cols-[1.5fr_1fr_1fr_1fr_1fr]">
+          <div className="col-span-2 lg:col-span-1">
             <Logo size={34} />
             <p className="mt-4 max-w-xs text-[14px] leading-relaxed text-[var(--text-secondary)]">
               Every AI, one engine. Skept picks the right model for every task and gives you a receipt for every run.

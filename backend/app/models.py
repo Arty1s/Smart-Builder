@@ -1095,3 +1095,23 @@ class ProblemReport(Base, TimestampMixin):
     message: Mapped[str] = mapped_column(Text, nullable=False)
     page: Mapped[str | None] = mapped_column(String(255), nullable=True)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="open", index=True)
+
+
+# ---------------------------------------------------------------------------
+# Contact form (public website)
+# ---------------------------------------------------------------------------
+class ContactMessage(Base, TimestampMixin):
+    """A message sent through the website's contact form.
+
+    Platform-wide, readable by platform admins only. ``user_id`` is never set
+    from the form: the endpoint is public, so the email address is unverified.
+    """
+
+    __tablename__ = "contact_messages"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    email: Mapped[str] = mapped_column(String(255), nullable=False)
+    topic: Mapped[str] = mapped_column(String(32), nullable=False, default="question")
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="new", index=True)

@@ -1,7 +1,7 @@
 """Social hub: accounts, posts, deliveries and settings.
 
-Revision ID: 0017_social_hub
-Revises: 0016_platform_monitoring
+Revision ID: 0018_social_hub
+Revises: 0017_contact_messages
 """
 
 from __future__ import annotations
@@ -9,8 +9,8 @@ from __future__ import annotations
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0017_social_hub"
-down_revision = "0016_platform_monitoring"
+revision = "0018_social_hub"
+down_revision = "0017_contact_messages"
 branch_labels = None
 depends_on = None
 
