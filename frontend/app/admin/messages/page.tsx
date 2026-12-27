@@ -65,8 +65,8 @@ export default function ContactMessagesPage() {
   if (!user.is_admin) return <EmptyState title="Admins only" description="You don't have access to this page." />;
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-6 p-6">
-      <PageHeader title="Messages" description="Sent through the contact form on the website. Email addresses aren't verified." icon={<Mail size={20} />} />
+    <div className="max-w-4xl space-y-6">
+      <PageHeader eyebrow="Internal" title="Messages" description="Sent through the contact form on the website. Email addresses aren't verified." icon={<Mail size={20} />} />
       <Tabs
         tabs={[
           { id: "new", label: newCount ? `New (${newCount})` : "New" },

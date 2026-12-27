@@ -29,7 +29,7 @@ For anything about your data, use the [contact page](/contact?topic=privacy)${em
 | Feedback | Ratings and comments on answers | You, if you choose to |
 | Connections | Settings and secrets for a Telegram bot, API or MCP server, and messages sent to a linked bot | You, if you connect one |
 | Security data | IP address, browser type, sign-in times, a log of account actions | Your browser and our server |
-| Messages to us | Your email, name if you give one, and what you write | You, through the contact form |
+| Messages to us | Your email, name if you give one, and what you write | You, through the contact form or Report a problem |
 
 If you try the box on the home page without an account, we process your prompt to answer it and use your IP address to limit the number of trials. We don't store trial prompts in our database.
 
@@ -78,7 +78,7 @@ AI providers and hosting companies may process data outside your country, includ
 | Run records, including the prompt and result | Until you ask us to remove them or close your account |
 | Connections and their secrets | Until you remove the connection |
 | Security data | As long as we need it to protect accounts and investigate problems |
-| Contact messages | Until your question is settled and we no longer need the record |
+| Contact messages and problem reports | Until your question is settled and we no longer need the record |
 
 Deleting a conversation or project removes it from your workspace. It doesn't delete the records of the runs you made in it. If you want those gone too, [ask us](/contact?topic=privacy).
 

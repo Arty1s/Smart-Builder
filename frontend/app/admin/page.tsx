@@ -1,8 +1,7 @@
 ﻿"use client";
 
 import PageHeader from "@/components/ui/PageHeader";
-import { LineChart, ShieldCheck } from "lucide-react";
-import Link from "next/link";
+import { ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
@@ -343,11 +342,6 @@ export default function AdminPage() {
         title="Admin"
         description="Providers, models, executions and the health of the platform."
         icon={<ShieldCheck size={20} />}
-        actions={
-          <Link href="/admin/analytics" className="inline-flex items-center gap-1.5 rounded-[10px] border border-[var(--border)] bg-[var(--panel)] px-3 py-2 text-sm font-medium text-[var(--text)] hover:border-[var(--border-strong)] hover:bg-[var(--hover)]">
-            <LineChart size={15} /> Platform analytics
-          </Link>
-        }
       />
     <div className="flex flex-col gap-6 md:flex-row md:gap-8">
       <nav className="flex shrink-0 gap-1 overflow-x-auto md:w-52 md:flex-col md:space-y-0.5" aria-label="Admin sections">

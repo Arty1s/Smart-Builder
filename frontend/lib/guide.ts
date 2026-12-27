@@ -85,7 +85,7 @@ Every run has its own page. Open it from **Usage**, under Task history. It shows
 
 From the same page you can rate the answer, edit the prompt and run it again. Ratings help Skept pick better models. They aren't used to train AI models.
 
-**Usage** also shows monthly spend, tokens and which models did the work.
+**Usage** also shows monthly spend, tokens and which models did the work. If something went wrong, use **Report a problem** there to tell the team.
 
 ## Work in projects
 

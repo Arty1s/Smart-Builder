@@ -967,6 +967,48 @@ class OperatingCost(Base, TimestampMixin):
 
 
 # ---------------------------------------------------------------------------
+# Platform alerts and problem reports (internal dashboard)
+# ---------------------------------------------------------------------------
+class PlatformAlert(Base, TimestampMixin):
+    """Something the team must act on, such as OpenCode running out.
+
+    ``open_key`` equals ``key`` while the alert is open and is NULL once it is
+    resolved, so the unique constraint allows one open alert per key and any
+    number of past ones, also when the API and the worker raise it together.
+    """
+
+    __tablename__ = "platform_alerts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    key: Mapped[str] = mapped_column(String(191), nullable=False, index=True)
+    open_key: Mapped[str | None] = mapped_column(String(191), nullable=True, unique=True)
+    severity: Mapped[str] = mapped_column(String(16), nullable=False, default="warning")
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    detail: Mapped[str | None] = mapped_column(Text, nullable=True)
+    occurrences: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ProblemReport(Base, TimestampMixin):
+    """A problem a user reported from inside the app."""
+
+    __tablename__ = "problem_reports"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    execution_id: Mapped[int | None] = mapped_column(
+        ForeignKey("executions.id", ondelete="SET NULL"), nullable=True
+    )
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    page: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="open", index=True)
+
+
+# ---------------------------------------------------------------------------
 # Contact form (public website)
 # ---------------------------------------------------------------------------
 class ContactMessage(Base, TimestampMixin):

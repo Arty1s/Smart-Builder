@@ -1,7 +1,7 @@
 """contact_messages table (website contact form).
 
-Revision ID: 0016_contact_messages
-Revises: 0015_integrations
+Revision ID: 0017_contact_messages
+Revises: 0016_platform_monitoring
 """
 
 from __future__ import annotations
@@ -9,8 +9,8 @@ from __future__ import annotations
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0016_contact_messages"
-down_revision = "0015_integrations"
+revision = "0017_contact_messages"
+down_revision = "0016_platform_monitoring"
 branch_labels = None
 depends_on = None
 
