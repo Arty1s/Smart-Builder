@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, LineChart, MessageSquareWarning, SlidersHorizontal } from "lucide-react";
+import { Activity, LineChart, Mail, MessageSquareWarning, SlidersHorizontal } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import useAlerts from "@/components/admin/useAlerts";
 
 const LINKS = [
   { href: "/admin/monitoring", label: "Monitoring", icon: Activity },
   { href: "/admin/issues", label: "Issues", icon: MessageSquareWarning },
+  { href: "/admin/messages", label: "Messages", icon: Mail },
   { href: "/admin/analytics", label: "Users and costs", icon: LineChart, also: "/admin/users" },
   { href: "/admin", label: "Setup", icon: SlidersHorizontal },
 ];

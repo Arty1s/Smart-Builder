@@ -6,17 +6,9 @@ import { Menu, X } from "lucide-react";
 import Sidebar from "@/components/layout/Sidebar";
 import MainColumn from "@/components/layout/MainColumn";
 import Logo from "@/components/brand/Logo";
+import { isPublicRoute } from "@/lib/publicRoutes";
 
-const PUBLIC_PREFIXES = ["/", "/pricing", "/faq", "/login", "/terms", "/privacy"];
-
-function isPublicPath(pathname: string): boolean {
-  if (pathname === "/") return true;
-  return PUBLIC_PREFIXES.some((p) => p !== "/" && (pathname === p || pathname.startsWith(p + "/")));
-}
-
-export function isPublicRoute(pathname: string | null | undefined): boolean {
-  return isPublicPath(pathname || "/");
-}
+export { isPublicRoute };
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() || "/";
