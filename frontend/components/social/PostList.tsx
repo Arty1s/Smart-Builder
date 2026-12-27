@@ -1,29 +1,20 @@
 "use client";
 
 import React, { useState } from "react";
-import { CheckCircle2, Clock, ExternalLink, Eye, HelpCircle, Loader2, Pencil, Trash2, XCircle, Hand } from "lucide-react";
+import { CheckCircle2, Copy, Download, ExternalLink, MinusCircle, Pencil, Trash2, Wand2 } from "lucide-react";
 import Button from "@/components/ui/Button";
 import Dialog from "@/components/ui/Dialog";
 import EmptyState from "@/components/ui/EmptyState";
 import { Thumb } from "@/components/social/Composer";
 import PlatformIcon from "@/components/social/PlatformIcon";
-import { needsYou, social, when, type DeliveryStatus, type SocialDelivery, type SocialHubData, type SocialPost } from "@/lib/social";
+import { isDue, postingUrl, social, when, type SocialAccount, type SocialDelivery, type SocialHubData, type SocialPost } from "@/lib/social";
 
-const STATUS: Record<DeliveryStatus, { label: string; icon: typeof Clock; color: string }> = {
-  pending: { label: "Waiting for its time", icon: Clock, color: "text-[var(--muted)]" },
-  running: { label: "Going out now", icon: Loader2, color: "text-[var(--accent-text)]" },
-  waiting: { label: "Ready for you", icon: Hand, color: "text-[var(--warning)]" },
-  published: { label: "Posted", icon: CheckCircle2, color: "text-[var(--success)]" },
-  unconfirmed: { label: "Not confirmed", icon: HelpCircle, color: "text-[var(--warning)]" },
-  failed: { label: "Not posted", icon: XCircle, color: "text-[var(--danger)]" },
-};
-
-type Filter = "attention" | "scheduled" | "draft" | "done";
+type Filter = "due" | "scheduled" | "draft" | "done";
 const FILTERS: Array<{ id: Filter; label: string; empty: string; match: (p: SocialPost) => boolean }> = [
-  { id: "attention", label: "Needs you", empty: "Nothing needs you right now.", match: needsYou },
-  { id: "scheduled", label: "Scheduled", empty: "Nothing is scheduled.", match: (p) => p.status === "scheduled" },
+  { id: "due", label: "Due now", empty: "Nothing to post right now.", match: isDue },
+  { id: "scheduled", label: "Upcoming", empty: "Nothing is scheduled.", match: (p) => p.status === "scheduled" && !isDue(p) },
   { id: "draft", label: "Drafts", empty: "No drafts.", match: (p) => p.status === "draft" },
-  { id: "done", label: "Posted", empty: "Nothing has gone out yet.", match: (p) => p.deliveries.some((d) => d.status === "published") },
+  { id: "done", label: "Posted", empty: "Nothing has been posted yet.", match: (p) => p.deliveries.some((d) => d.status === "published") },
 ];
 
 export default function PostList({
@@ -33,7 +24,6 @@ export default function PostList({
   onEdit,
   onCompose,
   onFinish,
-  onWatch,
   act,
 }: {
   hub: SocialHubData;
@@ -43,44 +33,35 @@ export default function PostList({
   onEdit: (p: SocialPost) => void;
   onCompose: () => void;
   onFinish: (d: SocialDelivery) => void;
-  onWatch: () => void;
   act: (fn: () => Promise<unknown>) => Promise<void>;
 }) {
   const [picked, setPicked] = useState<Filter | null>(null);
   const [deleting, setDeleting] = useState<SocialPost | null>(null);
-  const [retrying, setRetrying] = useState<SocialDelivery | null>(null);
-  const [shot, setShot] = useState<number | null>(null);
 
-  const filter =
-    picked ?? (posts.some(needsYou) ? "attention" : posts.some((p) => p.status === "scheduled") ? "scheduled" : posts.some((p) => p.status === "draft") ? "draft" : "done");
+  const filter = picked ?? FILTERS.find((f) => posts.some(f.match))?.id ?? "due";
   const current = FILTERS.find((f) => f.id === filter)!;
   const list = focus ? posts.filter((p) => p.id === focus) : posts.filter(current.match);
-  if (filter === "scheduled") list.sort((a, b) => (a.scheduled_at || "").localeCompare(b.scheduled_at || ""));
-
-  const account = (id: number) => hub.accounts.find((a) => a.id === id);
+  if (filter === "scheduled" || filter === "due") list.sort((a, b) => (a.scheduled_at || "").localeCompare(b.scheduled_at || ""));
 
   return (
     <div className="space-y-4">
       {focus ? null : (
         <div className="flex flex-wrap gap-2" role="group" aria-label="Filter posts">
-          {FILTERS.map((f) => {
-            const n = posts.filter(f.match).length;
-            return (
-              <button
-                key={f.id}
-                type="button"
-                aria-pressed={filter === f.id}
-                onClick={() => setPicked(f.id)}
-                className={`rounded-full border px-3.5 py-1.5 text-[13px] font-medium ${
-                  filter === f.id
-                    ? "border-[var(--accent)] bg-[var(--accent-subtle)] text-[var(--text)]"
-                    : "border-[var(--border)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]"
-                }`}
-              >
-                {f.label} <span className="ml-1 tabular-nums text-[var(--muted)]">{n}</span>
-              </button>
-            );
-          })}
+          {FILTERS.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              aria-pressed={filter === f.id}
+              onClick={() => setPicked(f.id)}
+              className={`rounded-full border px-3.5 py-1.5 text-[13px] font-medium ${
+                filter === f.id
+                  ? "border-[var(--accent)] bg-[var(--accent-subtle)] text-[var(--text)]"
+                  : "border-[var(--border)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]"
+              }`}
+            >
+              {f.label} <span className="ml-1 tabular-nums text-[var(--muted)]">{posts.filter(f.match).length}</span>
+            </button>
+          ))}
         </div>
       )}
 
@@ -91,11 +72,11 @@ export default function PostList({
       ) : null}
 
       {list.map((p) => {
+        const due = isDue(p);
         const untouched = p.deliveries.every((d) => d.status === "pending");
-        const editable = (p.status === "draft" || p.status === "scheduled") && untouched;
         return (
           <article key={p.id} className="surface p-5">
-            <div className="flex gap-4">
+            <div className="flex flex-wrap gap-4 sm:flex-nowrap">
               {p.media[0] ? (
                 <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-lg bg-[var(--panel-2)]">
                   <Thumb item={p.media[0]} />
@@ -105,20 +86,20 @@ export default function PostList({
                 </div>
               ) : null}
               <div className="min-w-0 flex-1">
-                <p className="line-clamp-3 whitespace-pre-line break-words text-[15px] leading-relaxed">{p.body || p.title || "No text"}</p>
-                <p className="mt-1.5 text-[12.5px] text-[var(--muted)]">
-                  {p.status === "draft" ? `Draft from ${when(p.created_at)}` : when(p.scheduled_at)}
+                <p className={`whitespace-pre-line break-words text-[15px] leading-relaxed ${due ? "" : "line-clamp-3"}`}>{p.body || p.title || "No text"}</p>
+                <p className={`mt-1.5 text-[12.5px] ${due ? "font-medium text-[var(--warning)]" : "text-[var(--muted)]"}`}>
+                  {p.status === "draft" ? `Draft from ${when(p.created_at)}` : due ? `Due since ${when(p.scheduled_at)}` : when(p.scheduled_at)}
                 </p>
               </div>
               <div className="flex shrink-0 items-start gap-1">
-                {editable ? (
+                {untouched ? (
                   <Button variant="ghost" size="sm" onClick={() => onEdit(p)}>
                     <Pencil size={14} /> Edit
                   </Button>
                 ) : null}
-                {p.status === "scheduled" ? (
-                  <Button variant="ghost" size="sm" onClick={() => act(() => social.cancelPost(p.id))}>
-                    {untouched ? "Unschedule" : "Stop"}
+                {p.status === "scheduled" && untouched ? (
+                  <Button variant="ghost" size="sm" onClick={() => act(() => social.unschedulePost(p.id))}>
+                    Unschedule
                   </Button>
                 ) : null}
                 <Button variant="ghost" size="sm" aria-label="Delete post" onClick={() => setDeleting(p)}>
@@ -127,67 +108,13 @@ export default function PostList({
               </div>
             </div>
 
+            {due ? <Materials post={p} hub={hub} /> : null}
+
             {p.deliveries.length ? (
               <ul className="mt-4 divide-y divide-[var(--border)] border-t border-[var(--border)]">
                 {p.deliveries.map((d) => {
-                  const a = account(d.account_id);
-                  const s = STATUS[d.status];
-                  const stuck = d.status === "failed" || d.status === "unconfirmed" || d.status === "waiting";
-                  return (
-                    <li key={d.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3 last:pb-0">
-                      <PlatformIcon platform={a?.platform || ""} size={22} />
-                      <span className="text-[13.5px] font-medium">{a?.name}</span>
-                      {p.status !== "draft" ? (
-                        <span className={`inline-flex items-center gap-1.5 text-[13px] ${s.color}`}>
-                          <s.icon size={14} className={d.status === "running" ? "animate-spin" : ""} /> {s.label}
-                        </span>
-                      ) : null}
-                      <div className="ml-auto flex flex-wrap items-center gap-1">
-                        {d.external_url ? (
-                          <a
-                            href={d.external_url}
-                            target="_blank"
-                            rel="noreferrer noopener"
-                            className="inline-flex items-center gap-1 px-2 text-[13px] text-[var(--accent-text)] hover:underline"
-                          >
-                            View <ExternalLink size={12} />
-                          </a>
-                        ) : null}
-                        {d.status === "running" ? (
-                          <Button size="sm" variant="ghost" onClick={onWatch}>
-                            <Eye size={14} /> Watch
-                          </Button>
-                        ) : null}
-                        {stuck && d.attempts && d.status !== "waiting" ? (
-                          <Button size="sm" variant="ghost" onClick={() => setShot(d.id)}>
-                            What it saw
-                          </Button>
-                        ) : null}
-                        {stuck ? (
-                          <>
-                            <Button size="sm" variant="ghost" onClick={() => act(() => social.resolve(d.id, "published"))}>
-                              It’s posted
-                            </Button>
-                            {d.status !== "waiting" ? (
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                onClick={() => (d.status === "unconfirmed" ? setRetrying(d) : act(() => social.retry(d.id)))}
-                              >
-                                Retry
-                              </Button>
-                            ) : null}
-                            <Button size="sm" onClick={() => onFinish(d)}>
-                              {d.status === "waiting" ? "Check and post" : "Finish by hand"}
-                            </Button>
-                          </>
-                        ) : null}
-                      </div>
-                      {d.detail && d.status !== "waiting" ? (
-                        <p className="w-full pl-[34px] text-[13px] text-[var(--text-secondary)]">{d.detail}</p>
-                      ) : null}
-                    </li>
-                  );
+                  const a = hub.accounts.find((x) => x.id === d.account_id);
+                  return a ? <Row key={d.id} post={p} delivery={d} account={a} hub={hub} act={act} onFinish={onFinish} /> : null;
                 })}
               </ul>
             ) : null}
@@ -219,44 +146,125 @@ export default function PostList({
       >
         It is removed from the hub only. Anything already posted stays up on the platforms.
       </Dialog>
-      <Dialog
-        open={!!retrying}
-        onClose={() => setRetrying(null)}
-        title="Did you check the account?"
-        footer={
+    </div>
+  );
+}
+
+/** What a person needs besides the text: the files, and the title and link for a pin. */
+function Materials({ post, hub }: { post: SocialPost; hub: SocialHubData }) {
+  const pin = post.deliveries.some((d) => {
+    const key = hub.accounts.find((a) => a.id === d.account_id)?.platform;
+    return d.status === "pending" && hub.platforms.find((p) => p.key === key)?.needs_title;
+  });
+  if (!post.media.length && !pin) return null;
+  const item = "inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-3 py-1.5 text-[13px] hover:border-[var(--border-strong)]";
+  return (
+    <div className="mt-4 flex flex-wrap gap-2">
+      {post.media.map((m, i) => (
+        <a key={m.id} href={social.downloadUrl(m.id)} download className={item}>
+          <Download size={14} /> Download {m.kind}
+          {post.media.length > 1 ? ` ${i + 1}` : ""}
+        </a>
+      ))}
+      {pin && post.title ? <CopyButton className={item} text={post.title} label="Copy pin title" /> : null}
+      {pin && post.link ? <CopyButton className={item} text={post.link} label="Copy pin link" /> : null}
+    </div>
+  );
+}
+
+function CopyButton({ text, label, className }: { text: string; label: string; className: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <button
+      type="button"
+      className={className}
+      onClick={async () => {
+        await navigator.clipboard.writeText(text);
+        setDone(true);
+      }}
+    >
+      <Copy size={14} /> {done ? "Copied" : label}
+    </button>
+  );
+}
+
+function Row({
+  post,
+  delivery: d,
+  account: a,
+  hub,
+  act,
+  onFinish,
+}: {
+  post: SocialPost;
+  delivery: SocialDelivery;
+  account: SocialAccount;
+  hub: SocialHubData;
+  act: (fn: () => Promise<unknown>) => Promise<void>;
+  onFinish: (d: SocialDelivery) => void;
+}) {
+  const [copied, setCopied] = useState<"yes" | "no" | null>(null);
+  const text = d.body_override ?? post.body;
+  const open = d.status === "pending";
+
+  const copyAndOpen = async () => {
+    // Opened first: browsers only allow a new tab straight from the click.
+    window.open(postingUrl(a, text), "_blank", "noopener,noreferrer");
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied("yes");
+    } catch {
+      setCopied("no");
+    }
+  };
+
+  return (
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3 last:pb-0">
+      <PlatformIcon platform={a.platform} size={22} />
+      <span className="text-[13.5px] font-medium">{a.name}</span>
+      {d.status === "published" ? (
+        <span className="inline-flex items-center gap-1.5 text-[13px] text-[var(--success)]">
+          <CheckCircle2 size={14} /> Posted {when(d.finished_at)}
+        </span>
+      ) : null}
+      {d.status === "skipped" ? (
+        <span className="inline-flex items-center gap-1.5 text-[13px] text-[var(--muted)]">
+          <MinusCircle size={14} /> Skipped
+        </span>
+      ) : null}
+      <div className="ml-auto flex flex-wrap items-center gap-1">
+        {open && isDue(post) ? (
           <>
-            <Button variant="ghost" onClick={() => setRetrying(null)}>
-              Cancel
+            <Button size="sm" variant="ghost" onClick={() => act(() => social.resolve(d.id, "skipped"))}>
+              Skip
             </Button>
-            <Button
-              onClick={() => {
-                const d = retrying!;
-                setRetrying(null);
-                void act(() => social.retry(d.id));
-              }}
-            >
-              It’s not there, post again
+            {a.status === "connected" && hub.browser.online ? (
+              <Button size="sm" variant="ghost" onClick={() => onFinish(d)}>
+                <Wand2 size={14} /> Fill it in for me
+              </Button>
+            ) : null}
+            <Button size="sm" variant={copied ? "secondary" : "primary"} onClick={copyAndOpen}>
+              <ExternalLink size={14} /> Copy text and open
+            </Button>
+            <Button size="sm" variant={copied ? "primary" : "secondary"} onClick={() => act(() => social.resolve(d.id, "published"))}>
+              I posted it
             </Button>
           </>
-        }
-      >
-        The hub already pressed Post once. If the post is up, retrying puts it up twice.
-      </Dialog>
-      {shot ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="What the browser saw"
-          className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-black/80 p-4"
-          onClick={() => setShot(null)}
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={social.screenshotUrl(shot)} alt="The page when it stopped" className="max-h-[85vh] max-w-full rounded-lg" />
-          <Button variant="secondary" autoFocus onClick={() => setShot(null)}>
-            Close
+        ) : null}
+        {!open ? (
+          <Button size="sm" variant="ghost" onClick={() => act(() => social.resolve(d.id, "pending"))}>
+            Undo
           </Button>
-        </div>
+        ) : null}
+      </div>
+      {copied && open ? (
+        <p role="status" className="w-full pl-[34px] text-[13px] text-[var(--text-secondary)]">
+          {copied === "yes" ? "The text is copied. Paste it there, post it, then press “I posted it”." : "Your browser blocked copying. Select the text above and copy it."}
+        </p>
       ) : null}
-    </div>
+      {d.body_override !== null && open ? (
+        <p className="w-full whitespace-pre-line break-words pl-[34px] text-[13px] text-[var(--text-secondary)]">{d.body_override}</p>
+      ) : null}
+    </li>
   );
 }

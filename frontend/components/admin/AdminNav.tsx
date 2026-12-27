@@ -20,7 +20,8 @@ export default function AdminNav() {
   const { user } = useAuth();
   const pathname = usePathname() || "";
   const alerts = useAlerts();
-  if (!user?.is_admin) return null;
+  // The social hub is a full-screen dashboard with its own navigation.
+  if (!user?.is_admin || pathname.startsWith("/admin/social")) return null;
   const counts: Record<string, number> = {
     "/admin/monitoring": alerts?.open.length ?? 0,
     "/admin/issues": alerts?.open_reports ?? 0,

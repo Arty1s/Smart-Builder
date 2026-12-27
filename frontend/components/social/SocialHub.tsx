@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, CalendarDays, Eye, LayoutList, Pause, PenLine, Play, Users, type LucideIcon } from "lucide-react";
+import { ArrowLeft, CalendarDays, Eye, LayoutList, PenLine, Users, type LucideIcon } from "lucide-react";
 import Logo from "@/components/brand/Logo";
 import Button from "@/components/ui/Button";
 import EmptyState from "@/components/ui/EmptyState";
@@ -14,8 +14,10 @@ import CalendarView from "@/components/social/CalendarView";
 import Composer from "@/components/social/Composer";
 import LiveBrowser from "@/components/social/LiveBrowser";
 import PostList from "@/components/social/PostList";
+import ReminderButton from "@/components/social/ReminderButton";
+import { useDuePosts } from "@/components/social/useDuePosts";
 import { useAuth } from "@/lib/auth";
-import { errorText, needsYou, social, when, type LiveState, type SocialHubData, type SocialPost } from "@/lib/social";
+import { errorText, isDue, social, when, type LiveState, type SocialHubData, type SocialPost } from "@/lib/social";
 
 type View = "write" | "posts" | "calendar" | "accounts";
 
@@ -42,6 +44,7 @@ export default function SocialHub() {
   const [notice, setNotice] = useState<string | null>(null);
   const [forbidden, setForbidden] = useState(false);
   const loaded = useRef(false);
+  useDuePosts();
 
   useEffect(() => {
     if (!loading && !user) router.replace("/login");
@@ -54,7 +57,8 @@ export default function SocialHub() {
       setPosts(p);
       if (!loaded.current) {
         loaded.current = true;
-        if (!h.accounts.some((a) => a.status === "connected")) setView("accounts");
+        if (!h.accounts.length) setView("accounts");
+        else if (p.some(isDue)) setView("posts");
       }
     } catch (e: any) {
       if (e?.status === 403) setForbidden(true);
@@ -74,6 +78,7 @@ export default function SocialHub() {
   const act = useCallback(
     async (fn: () => Promise<unknown>) => {
       setError(null);
+      setNotice(null);
       try {
         await fn();
       } catch (e) {
@@ -118,7 +123,7 @@ export default function SocialHub() {
     );
   }
 
-  const attention = posts.filter(needsYou).length;
+  const attention = posts.filter(isDue).length;
   const running = hub.browser.session;
   const title = view === "write" ? (editing ? "Edit post" : "Write a post") : VIEWS.find((v) => v.id === view)!.label;
 
@@ -143,7 +148,7 @@ export default function SocialHub() {
               <v.icon size={17} className={view === v.id ? "text-[var(--accent-text)]" : ""} />
               <span className="md:flex-1 md:text-left">{v.label}</span>
               {v.id === "posts" && attention ? (
-                <span className="rounded-full bg-amber-500/20 px-2 text-[11.5px] font-semibold tabular-nums text-[var(--warning)]" aria-label={`${attention} need you`}>
+                <span className="rounded-full bg-amber-500/20 px-2 text-[11.5px] font-semibold tabular-nums text-[var(--warning)]" aria-label={`${attention} due now`}>
                   {attention}
                 </span>
               ) : null}
@@ -163,29 +168,14 @@ export default function SocialHub() {
             <h1 className="flex-1 text-[26px] font-semibold">{title}</h1>
             {running && !live ? (
               <Button variant="secondary" size="sm" onClick={() => setLive(running)}>
-                <Eye size={14} /> {running.purpose === "publish" ? `Posting to ${running.account_name}` : `${running.account_name} is open`}
+                <Eye size={14} /> {running.account_name} is open
               </Button>
             ) : null}
-            <Button
-              variant={hub.paused ? "primary" : "secondary"}
-              size="sm"
-              onClick={() => act(() => social.setPaused(!hub.paused))}
-              title={hub.paused ? undefined : "Hold every post until you resume"}
-            >
-              {hub.paused ? <Play size={14} /> : <Pause size={14} />} {hub.paused ? "Resume publishing" : "Pause publishing"}
-            </Button>
+            <ReminderButton />
           </header>
 
           <div className="mb-5 space-y-3 empty:hidden">
             {error ? <ErrorBanner message={error} onDismiss={() => setError(null)} /> : null}
-            {!hub.browser.online ? (
-              <ErrorBanner message="The publishing browser is not running, so nothing goes out and you can't log in. Drafts and scheduling still work." />
-            ) : null}
-            {hub.paused ? (
-              <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-[13.5px] text-[var(--warning)]">
-                Publishing is paused. Posts more than 6 hours late when you resume won’t go out by themselves.
-              </p>
-            ) : null}
             {notice ? (
               <p role="status" className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-[13.5px] text-[var(--success)]">
                 {notice}
@@ -204,7 +194,7 @@ export default function SocialHub() {
                 go("posts");
                 setFocus(saved.id);
                 setNotice(
-                  action === "draft" ? "Draft saved." : action === "schedule" ? `Scheduled for ${when(saved.scheduled_at)}.` : "On its way. This page updates as each account finishes."
+                  action === "draft" ? "Draft saved." : action === "schedule" ? `Scheduled for ${when(saved.scheduled_at)}.` : "Ready to post below."
                 );
                 void load();
               }}
@@ -225,7 +215,6 @@ export default function SocialHub() {
                 onEdit={compose}
                 onCompose={() => compose(null)}
                 onFinish={(d) => openLive({ purpose: "finish", delivery_id: d.id })}
-                onWatch={() => running && setLive(running)}
               />
             </>
           ) : null}

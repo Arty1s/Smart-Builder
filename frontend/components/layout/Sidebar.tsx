@@ -10,6 +10,7 @@ import Spinner from "@/components/ui/Spinner";
 import Dialog from "@/components/ui/Dialog";
 import Button from "@/components/ui/Button";
 import ErrorBanner from "@/components/ui/ErrorBanner";
+import { useDuePosts } from "@/components/social/useDuePosts";
 import Logo from "@/components/brand/Logo";
 import {
   BarChart3,
@@ -69,6 +70,7 @@ function displayName(user: User | null): string {
 
 export default function Sidebar() {
   const { user, loading: authLoading, logout } = useAuth();
+  const duePosts = useDuePosts();
   const pathname = usePathname() || "";
   const router = useRouter();
 
@@ -307,7 +309,13 @@ export default function Sidebar() {
         {navItem("/models", "Explore models", Layers)}
         {navItem("/dashboard", "Usage", BarChart3)}
         {user.is_admin ? navItem("/admin/analytics", "Analytics", LineChart) : null}
-        {user.is_admin ? navItem("/admin/social", "Social hub", Megaphone) : null}
+        {user.is_admin ? navItem("/admin/social", "Social hub", Megaphone, {
+              badge: duePosts.length ? (
+                <span className="rounded-full bg-amber-500/20 px-2 text-[11.5px] font-semibold tabular-nums text-[var(--warning)]" aria-label={`${duePosts.length} due now`}>
+                  {duePosts.length}
+                </span>
+              ) : null,
+            }) : null}
         {user.is_admin ? navItem("/admin", "Admin", ShieldCheck, { active: pathname === "/admin" }) : null}
       </nav>
 

@@ -970,9 +970,9 @@ class OperatingCost(Base, TimestampMixin):
 # Social hub (the team's own accounts; platform-wide, not tenant-scoped)
 # ---------------------------------------------------------------------------
 class SocialAccount(Base, TimestampMixin):
-    """A company social account the hub publishes to through a signed-in browser.
+    """A company social account the hub plans posts for.
 
-    ``encrypted_session`` is the browser's cookies and site storage (Fernet,
+    Logging in is optional. ``encrypted_session`` is the browser's cookies and site storage (Fernet,
     ``CREDENTIALS_KEY``). It gives full access to the account, so no API ever
     returns it. Passwords are typed into the live browser and never stored.
     """
@@ -985,7 +985,7 @@ class SocialAccount(Base, TimestampMixin):
     page_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     # logged_out | connected | needs_login
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="logged_out")
-    # auto: the hub presses Post. review: it fills the post in and a person presses Post.
+    # Unused since the hub became a scheduler that never publishes by itself.
     publish_mode: Mapped[str] = mapped_column(String(16), nullable=False, default="auto")
     encrypted_session: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     session_saved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -1018,8 +1018,8 @@ class SocialPost(Base, TimestampMixin):
 class SocialDelivery(Base, TimestampMixin):
     """A post going to one account.
 
-    ``submitted_at`` is committed just before the hub presses Post. From then on
-    the post may be live, so nothing retries it without a person saying so.
+    Open until a person marks it ``published`` or ``skipped``. Any other status
+    counts as open; it is due once the post's ``scheduled_at`` has passed.
     """
 
     __tablename__ = "social_deliveries"
@@ -1032,8 +1032,10 @@ class SocialDelivery(Base, TimestampMixin):
         ForeignKey("social_accounts.id", ondelete="CASCADE"), nullable=False, index=True
     )
     body_override: Mapped[str | None] = mapped_column(Text, nullable=True)
-    # pending | running | waiting | published | unconfirmed | failed
+    # pending | published | skipped
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="pending", index=True)
+    # Unused since the hub became a scheduler: attempts, detail, external_url,
+    # screenshot, submitted_at.
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     detail: Mapped[str | None] = mapped_column(Text, nullable=True)
     external_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
@@ -1048,7 +1050,7 @@ class SocialDelivery(Base, TimestampMixin):
 
 
 class SocialSettings(Base, TimestampMixin):
-    """Single row (id=1) of hub-wide switches."""
+    """Unused since the hub became a scheduler (it held the pause switch)."""
 
     __tablename__ = "social_settings"
 

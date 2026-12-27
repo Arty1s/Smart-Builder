@@ -3,7 +3,6 @@
 import React, { useMemo, useRef, useState } from "react";
 import { AlertTriangle, CalendarClock, ImagePlus, Loader2, Send, X } from "lucide-react";
 import Button from "@/components/ui/Button";
-import Dialog from "@/components/ui/Dialog";
 import EmptyState from "@/components/ui/EmptyState";
 import ErrorBanner from "@/components/ui/ErrorBanner";
 import Input from "@/components/ui/Input";
@@ -35,7 +34,7 @@ export default function Composer({
   const [link, setLink] = useState(post?.link ?? "");
   const [media, setMedia] = useState<SocialMedia[]>(post?.media ?? []);
   const [targets, setTargets] = useState<number[]>(
-    post ? post.deliveries.map((d) => d.account_id) : hub.accounts.filter((a) => a.status === "connected").map((a) => a.id)
+    post ? post.deliveries.map((d) => d.account_id) : hub.accounts.map((a) => a.id)
   );
   const [overrides, setOverrides] = useState<Record<number, string>>(() =>
     Object.fromEntries((post?.deliveries ?? []).filter((d) => d.body_override !== null).map((d) => [d.account_id, d.body_override!]))
@@ -50,7 +49,6 @@ export default function Composer({
   });
   const [uploading, setUploading] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const file = useRef<HTMLInputElement>(null);
@@ -67,7 +65,6 @@ export default function Composer({
         const p = hub.platforms.find((x) => x.key === a.platform);
         if (!p) return [];
         const list = contentProblems(p, overrides[a.id] ?? body, title, media);
-        if (a.status !== "connected") list.unshift("log in first");
         return list.map((text) => ({ id: a.id, name: a.name, text }));
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -95,7 +92,6 @@ export default function Composer({
   };
 
   const submit = async (action: SocialPostInput["action"]) => {
-    setConfirming(false);
     setBusy(true);
     setError(null);
     try {
@@ -121,7 +117,7 @@ export default function Composer({
       <div className="surface">
         <EmptyState
           title="Add your first account"
-          description="Log in to a company account once, then write here and it goes out from there."
+          description="Add a company account, then plan its posts here."
           action={<Button onClick={onOpenAccounts}>Add an account</Button>}
         />
       </div>
@@ -163,7 +159,6 @@ export default function Composer({
                     <PlatformIcon platform={a.platform} size={22} />
                   </span>
                   {a.name}
-                  {a.status !== "connected" ? <AlertTriangle size={13} className="text-[var(--warning)]" aria-label="Logged out" /> : null}
                 </button>
               );
             })}
@@ -300,9 +295,10 @@ export default function Composer({
         <Button className="w-full" disabled={!ready || !at} onClick={() => submit("schedule")}>
           Schedule
         </Button>
-        <Button variant="secondary" className="w-full" disabled={!ready} onClick={() => setConfirming(true)}>
-          <Send size={14} /> Post now
+        <Button variant="secondary" className="w-full" disabled={!ready} onClick={() => submit("now")}>
+          <Send size={14} /> Get it ready now
         </Button>
+        <p className="text-[12.5px] leading-relaxed text-[var(--muted)]">Nothing goes out by itself. When it’s time, the hub reminds you and you post it.</p>
         <Button variant="ghost" className="w-full" disabled={busy || uploading > 0 || !started} onClick={() => submit("draft")}>
           Save as draft
         </Button>
@@ -321,23 +317,6 @@ export default function Composer({
         ) : null}
         {!selected.length ? <p className="text-[13px] text-[var(--muted)]">Pick at least one account.</p> : null}
       </aside>
-
-      <Dialog
-        open={confirming}
-        onClose={() => setConfirming(false)}
-        title="Post this now?"
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setConfirming(false)}>
-              Cancel
-            </Button>
-            <Button onClick={() => submit("publish")}>Post now</Button>
-          </>
-        }
-      >
-        It goes public on {selected.map((a) => a.name).join(", ")}
-        {hub.paused ? " once you resume publishing" : ""}.
-      </Dialog>
     </div>
   );
 }
