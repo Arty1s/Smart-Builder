@@ -93,3 +93,17 @@ App settings such as `OPENCODE_API_KEY` go in `deploy/.env`. Run `deploy.sh` aft
 On every start the api container runs `backend/scripts/prestart.py`. A fresh database is created from the models
 and stamped at the latest Alembic revision. After that, each deploy runs `alembic upgrade head`.
 New schema changes therefore need an Alembic revision in `backend/alembic/versions/`.
+
+## Social hub browser
+
+`/admin/social` publishes to the company's social accounts through a real browser, with no
+platform APIs. The `social` container (Chromium, `backend/Dockerfile.social`) runs it.
+
+- Only the `api` container talks to it, on the compose network. No port is published.
+- It is limited to 1.6 GB of memory and 1.5 CPUs, opens at most one browser, and none when idle.
+- Saved logins are encrypted with `CREDENTIALS_KEY` in the database. Anyone with that key and a
+  database copy can use the accounts, so keep backups and `deploy/.env` apart. A new key means
+  logging in again.
+- When a platform changes its post form, fix the steps in `backend/app/social/recipes.py`. The
+  dashboard shows a screenshot of where it stopped.
+- `EMAIL_SMTP_*`, if set, is used to email the author when a post fails or needs a person.

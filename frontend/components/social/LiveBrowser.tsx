@@ -259,7 +259,7 @@ export default function LiveBrowser({ initial, onClose }: { initial: LiveState; 
               {host || "Opening…"}
             </div>
           </div>
-          <div className="relative min-h-0 bg-white">
+          <div className="relative min-h-0 bg-[var(--panel-2)]">
             <canvas
               ref={canvas}
               width={initial.width}

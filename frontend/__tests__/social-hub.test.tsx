@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import Composer from "@/components/social/Composer";
@@ -59,7 +59,7 @@ describe("composer", () => {
 
 describe("posts", () => {
   const props = { hub, focus: null, onEdit: vi.fn(), onCompose: vi.fn(), onFinish: vi.fn(), onWatch: vi.fn() };
-  let retry: ReturnType<typeof vi.spyOn>;
+  let retry: MockInstance<typeof social.retry>;
   beforeEach(() => {
     retry = vi.spyOn(social, "retry").mockResolvedValue(post("pending"));
   });
