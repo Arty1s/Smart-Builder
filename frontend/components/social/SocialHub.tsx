@@ -12,15 +12,16 @@ import Spinner from "@/components/ui/Spinner";
 import Accounts from "@/components/social/Accounts";
 import BlogView from "@/components/social/BlogView";
 import CalendarView from "@/components/social/CalendarView";
-import Composer from "@/components/social/Composer";
+import Composer, { type ComposerStart } from "@/components/social/Composer";
 import LiveBrowser from "@/components/social/LiveBrowser";
 import NewsletterView from "@/components/social/NewsletterView";
 import PostList from "@/components/social/PostList";
 import ReminderButton from "@/components/social/ReminderButton";
+import Upcoming from "@/components/social/Upcoming";
 import UpdatesView from "@/components/social/UpdatesView";
 import { useDue } from "@/components/social/useDue";
 import { useAuth } from "@/lib/auth";
-import { errorText, isDue, social, when, type LiveState, type SocialHubData, type SocialPost } from "@/lib/social";
+import { addDays, canChange, daysFromToday, errorText, inDays, isDue, social, when, type LiveState, type SocialHubData, type SocialPost } from "@/lib/social";
 
 type View = "write" | "posts" | "calendar" | "blog" | "newsletter" | "updates" | "accounts";
 
@@ -42,6 +43,7 @@ export default function SocialHub() {
   const [hub, setHub] = useState<SocialHubData | null>(null);
   const [posts, setPosts] = useState<SocialPost[]>([]);
   const [editing, setEditing] = useState<SocialPost | null>(null);
+  const [start, setStart] = useState<ComposerStart | undefined>();
   const [draftKey, setDraftKey] = useState(0);
   const [focus, setFocus] = useState<number | null>(null);
   const [live, setLive] = useState<LiveState | null>(null);
@@ -104,10 +106,17 @@ export default function SocialHub() {
     setError(null);
   };
 
-  const compose = (post: SocialPost | null) => {
+  const compose = (post: SocialPost | null, from?: ComposerStart) => {
     setEditing(post);
+    setStart(from);
     setDraftKey((k) => k + 1);
     go("write");
+  };
+
+  const openPost = (p: SocialPost) => {
+    if (canChange(p) && !isDue(p)) return compose(p);
+    go("posts");
+    setFocus(p.id);
   };
 
   const openLive = async (args: Parameters<typeof social.openSession>[0]) => {
@@ -192,21 +201,32 @@ export default function SocialHub() {
           </div>
 
           {view === "write" ? (
-            <Composer
-              key={draftKey}
-              hub={hub}
-              post={editing}
-              onOpenAccounts={() => go("accounts")}
-              onSaved={(saved, action) => {
-                setEditing(null);
-                go("posts");
-                setFocus(saved.id);
-                setNotice(
-                  action === "draft" ? "Draft saved." : action === "schedule" ? `Scheduled for ${when(saved.scheduled_at)}.` : "Ready to post below."
-                );
-                void load();
-              }}
-            />
+            <>
+              <Composer
+                key={draftKey}
+                hub={hub}
+                post={editing}
+                start={start}
+                onOpenAccounts={() => go("accounts")}
+                onSaved={(saved, action) => {
+                  void load();
+                  if (action === "schedule" && !editing) {
+                    // Stay here, so several posts can be queued one after another.
+                    const at = new Date(saved.scheduled_at!);
+                    compose(null, { at: addDays(at, 1), targets: saved.deliveries.map((d) => d.account_id) });
+                    setNotice(`Scheduled for ${when(saved.scheduled_at)} (${inDays(daysFromToday(at)).toLowerCase()}). You can write the next one.`);
+                    return;
+                  }
+                  setEditing(null);
+                  go("posts");
+                  setFocus(saved.id);
+                  setNotice(
+                    action === "draft" ? "Draft saved." : action === "schedule" ? `Scheduled for ${when(saved.scheduled_at)}.` : "Ready to post below."
+                  );
+                }}
+              />
+              <Upcoming hub={hub} posts={posts.filter((p) => p.id !== editing?.id)} onOpen={openPost} />
+            </>
           ) : null}
           {view === "posts" ? (
             <>
@@ -230,10 +250,9 @@ export default function SocialHub() {
             <CalendarView
               hub={hub}
               posts={posts}
-              onOpen={(p) => {
-                go("posts");
-                setFocus(p.id);
-              }}
+              onOpen={openPost}
+              onAdd={(at) => compose(null, { at })}
+              onMove={(p, at) => act(() => social.movePost(p.id, at))}
             />
           ) : null}
           {view === "blog" ? <BlogView key={openArticle ?? "list"} openId={openArticle} onNotice={setNotice} /> : null}

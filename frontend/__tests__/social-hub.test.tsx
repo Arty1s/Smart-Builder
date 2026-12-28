@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi,  } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import Composer from "@/components/social/Composer";
 import PostList from "@/components/social/PostList";
 import { keyMessage } from "@/components/social/LiveBrowser";
-import { monthGrid } from "@/components/social/CalendarView";
-import { contentProblems, isDue, postingUrl, social, type SocialHubData, type SocialPlatform, type SocialPost } from "@/lib/social";
+import CalendarView, { monthGrid } from "@/components/social/CalendarView";
+import { addDays, contentProblems, daysFromToday, isDue, postingUrl, social, type SocialHubData, type SocialPlatform, type SocialPost } from "@/lib/social";
 
 const plat = (key: string, over: Partial<SocialPlatform> = {}): SocialPlatform => ({
   key, label: key, max_chars: 3000, max_images: 9, media_required: false, allow_images: true, allow_video: true,
@@ -96,4 +96,38 @@ it("calendar grid starts on Monday and covers the month", () => {
   const g = monthGrid(2026, 10);
   expect(g[0].getDay()).toBe(1);
   expect(g.some((d) => d.getMonth() === 10 && d.getDate() === 30)).toBe(true);
+});
+
+describe("planning ahead", () => {
+  it("picks a date by the number of days from today, keeping the time", async () => {
+    const save = vi.spyOn(social, "savePost").mockResolvedValue(post("pending"));
+    const at = addDays(new Date(), 1);
+    at.setHours(9, 30, 0, 0);
+    render(<Composer hub={hub} post={null} start={{ at, targets: [1] }} onSaved={vi.fn()} onOpenAccounts={vi.fn()} />);
+    await userEvent.type(screen.getByLabelText("Post text"), "Hi");
+    fireEvent.change(screen.getByLabelText("Days from today"), { target: { value: "50" } });
+    await userEvent.click(screen.getByRole("button", { name: "Schedule" }));
+    const sent = save.mock.calls[0][1];
+    const when = new Date(sent.scheduled_at!);
+    expect(daysFromToday(when)).toBe(50);
+    expect([when.getHours(), when.getMinutes()]).toEqual([9, 30]);
+    expect(sent.targets.map((t) => t.account_id)).toEqual([1]);
+  });
+
+  it("moves a post to the day it is dropped on and lists far-away posts", () => {
+    const today = new Date();
+    const from = new Date(today.getFullYear(), today.getMonth() + 1, 10, 9, 30);
+    const p = { ...post("pending"), scheduled_at: from.toISOString() };
+    const onMove = vi.fn();
+    render(<CalendarView hub={hub} posts={[p]} onOpen={vi.fn()} onAdd={vi.fn()} onMove={onMove} />);
+    expect(screen.getByRole("region", { name: "Coming up" })).toHaveTextContent("Hello");
+    fireEvent.click(screen.getByRole("button", { name: "Next month" }));
+    const chip = screen.getAllByRole("button", { name: /Hello/ })[0];
+    const dataTransfer = { setData: vi.fn(), effectAllowed: "" };
+    fireEvent.dragStart(chip, { dataTransfer });
+    const day = new Date(from.getFullYear(), from.getMonth(), 20);
+    const target = screen.getByRole("button", { name: `Write a post for ${day.toLocaleDateString(undefined, { day: "numeric", month: "long" })}` });
+    fireEvent.drop(target, { dataTransfer });
+    expect(onMove).toHaveBeenCalledWith(p, new Date(from.getFullYear(), from.getMonth(), 20, 9, 30));
+  });
 });
