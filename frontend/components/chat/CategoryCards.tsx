@@ -7,16 +7,15 @@ export type Category = {
   id: string;
   tone: string;
   title: string;
-  description: string;
   icon: React.ReactNode;
   placeholder: string;
 };
 
 export const CATEGORIES: Category[] = [
-  { id: "build", tone: "blue", title: "Build & code", description: "Create, debug, and improve code", icon: <Code2 size={20} />, placeholder: "Describe the code you want to build or fix..." },
-  { id: "research", tone: "cyan", title: "Research", description: "Find, analyze, and synthesize information", icon: <Search size={20} />, placeholder: "What would you like to research?" },
-  { id: "write", tone: "pink", title: "Write", description: "Draft, edit, and polish any content", icon: <PenLine size={20} />, placeholder: "What would you like to write?" },
-  { id: "analyze", tone: "amber", title: "Analyze", description: "Explore data, spot patterns, and get insights", icon: <BarChart3 size={20} />, placeholder: "What data or question should I analyze?" },
+  { id: "build", tone: "blue", title: "Build & code", icon: <Code2 size={20} />, placeholder: "Describe the code you want to build or fix..." },
+  { id: "research", tone: "cyan", title: "Research", icon: <Search size={20} />, placeholder: "What would you like to research?" },
+  { id: "write", tone: "pink", title: "Write", icon: <PenLine size={20} />, placeholder: "What would you like to write?" },
+  { id: "analyze", tone: "amber", title: "Analyze", icon: <BarChart3 size={20} />, placeholder: "What data or question should I analyze?" },
 ];
 
 export default function CategoryCards({
@@ -37,13 +36,12 @@ export default function CategoryCards({
             role="radio"
             aria-checked={active}
             onClick={() => onSelect(cat.id)}
-            className={`tile tile-press tone-${cat.tone} flex flex-col items-start p-4 text-left`}
+            className={`tile tile-press press tone-${cat.tone} flex items-center gap-3 p-3 text-left`}
           >
-            <span className="chip-icon mb-4 h-10 w-10 rounded-xl" aria-hidden="true">
+            <span className="chip-icon h-9 w-9 rounded-xl" aria-hidden="true">
               {cat.icon}
             </span>
-            <span className="text-[15px] font-semibold text-[var(--text)]">{cat.title}</span>
-            <span className="mt-1 text-[13px] leading-snug text-[var(--text-secondary)]">{cat.description}</span>
+            <span className="text-[14.5px] font-semibold text-[var(--text)]">{cat.title}</span>
           </button>
         );
       })}

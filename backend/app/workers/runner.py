@@ -1203,6 +1203,7 @@ class ExecutionWorker:
         # a bounded AdaptiveController is created per adaptive execution.
         self.adaptive_controller = adaptive_controller
         self.provider = provider or MockProvider()
+        self.answers_are_simulated = chat_fn is None and bool(getattr(self.provider, "is_mock", False))
         self.chat_fn = chat_fn or _default_mock_chat_fn(
             self.provider, self.config.provider_timeout_s
         )
@@ -2111,6 +2112,8 @@ class ExecutionWorker:
                 "status": run_status,
                 "duration_s": _field(result, "duration_s", default=None),
                 "total_cost_usd": _field(result, "total_cost_usd", default=None),
+                # True when the stand-in wrote the answer, whichever model was picked.
+                "simulated": self.answers_are_simulated,
             }
             if validation is not None:
                 payload["validation"] = _as_dict(validation)

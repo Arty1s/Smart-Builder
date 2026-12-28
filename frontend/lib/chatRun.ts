@@ -34,8 +34,8 @@ export function addText(messages: ChatMessage[], id: string, content: string): C
   return [...messages, { id, role: "assistant", content }];
 }
 
-/** A saved chat, plus the run still working on its last message, if any. */
-export async function loadChat(conversationId: number): Promise<{ messages: ChatMessage[]; openRun: number | null }> {
+/** A saved chat, plus the run still working on its last message or the run that answered it. */
+export async function loadChat(conversationId: number): Promise<{ messages: ChatMessage[]; openRun: number | null; lastRun: number | null }> {
   const rows = (await api.get<Message[]>(`/conversations/${conversationId}/messages`)) || [];
   const last = rows[rows.length - 1];
   return {
@@ -46,5 +46,6 @@ export async function loadChat(conversationId: number): Promise<{ messages: Chat
     })),
     // Every finished run leaves an answer or a note after the message it belongs to.
     openRun: last?.role === "user" ? last.execution_id ?? null : null,
+    lastRun: last?.role === "assistant" ? last.execution_id ?? null : null,
   };
 }

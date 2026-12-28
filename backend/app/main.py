@@ -20,6 +20,7 @@ from app.api.admin import router as admin_router
 from app.api.platform_analytics import router as platform_analytics_router
 from app.api.platform_monitor import router as platform_monitor_router
 from app.api.my_usage import router as my_usage_router
+from app.api.progress import router as progress_router
 from app.api.cost_intelligence import router as cost_intelligence_router
 from app.api.auth import router as auth_router
 from app.api.conversations import router as conversations_router
@@ -102,6 +103,7 @@ app.include_router(admin_router)
 app.include_router(platform_analytics_router)
 app.include_router(platform_monitor_router)
 app.include_router(my_usage_router)
+app.include_router(progress_router)
 app.include_router(cost_intelligence_router)
 try:
     from app.api.benchmarks import router as benchmarks_router

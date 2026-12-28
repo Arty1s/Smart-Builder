@@ -11,6 +11,8 @@ import Link from "next/link";
 import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
 import EmptyState from "@/components/ui/EmptyState";
+import ProgressBoard from "@/components/progress/ProgressBoard";
+import Tabs from "@/components/ui/Tabs";
 import PageHeader from "@/components/ui/PageHeader";
 import Badge from "@/components/ui/Badge";
 import Spinner from "@/components/ui/Spinner";
@@ -19,6 +21,7 @@ import type { Entitlement, Execution, Model } from "@/lib/types";
 import { Activity, ArrowUpRight, BarChart3, CheckCircle2, Gauge, RefreshCw, Wallet } from "lucide-react";
 
 const HISTORY_PREVIEW = 8;
+const TABS = [{ id: "progress", label: "Progress" }, { id: "usage", label: "Usage and costs" }];
 
 function modeLabel(mode?: string | null): string {
   switch (mode) {
@@ -56,6 +59,7 @@ export default function DashboardPage() {
   const [limits, setLimits] = useState<Record<string, unknown> | null>(null);
   const [executions, setExecutions] = useState<Execution[]>([]);
   const [orgUsage, setOrgUsage] = useState<MyUsage | null>(null);
+  const [tab, setTab] = useState("progress");
   const [loadingData, setLoadingData] = useState(false);
   const [models, setModels] = useState<Model[]>([]);
 
@@ -183,35 +187,35 @@ export default function DashboardPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Usage"
-        description="What ran, which models did the work, and what it cost."
+        title="Your progress"
+        description="Everything you have built, and what it cost."
         icon={<BarChart3 size={20} />}
-        actions={
-          <>
-          <ReportProblem />
-          <form
-            className="flex items-center gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              load(month);
-            }}
-          >
-            <label htmlFor="usage-month" className="sr-only">Month</label>
-            <input
-              id="usage-month"
-              type="month"
-              value={month}
-              onChange={(e) => setMonth(e.target.value)}
-              className="h-9 rounded-xl border border-[var(--hairline-strong)] bg-[rgba(148,170,230,0.08)] px-3 text-sm text-[var(--text)] hover:border-[var(--border-strong)] focus:border-[var(--accent)] focus:outline-none focus:ring-4 focus:ring-[var(--accent-subtle)]"
-            />
-            <Button type="submit" variant="secondary" disabled={loadingData} aria-label="Refresh">
-              <RefreshCw size={15} className={loadingData ? "animate-spin" : ""} />
-              <span className="hidden sm:inline">{loadingData ? "Loading" : "Refresh"}</span>
-            </Button>
-          </form>
-          </>
-        }
+        actions={<ReportProblem />}
       />
+      <Tabs tabs={TABS} value={tab} onChange={setTab} />
+
+      {tab === "progress" ? <ProgressBoard userId={user.id} /> : (
+      <>
+      <form
+        className="flex items-center gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          load(month);
+        }}
+      >
+        <label htmlFor="usage-month" className="sr-only">Month</label>
+        <input
+          id="usage-month"
+          type="month"
+          value={month}
+          onChange={(e) => setMonth(e.target.value)}
+          className="h-9 rounded-xl border border-[var(--hairline-strong)] bg-[rgba(148,170,230,0.08)] px-3 text-sm text-[var(--text)] hover:border-[var(--border-strong)] focus:border-[var(--accent)] focus:outline-none focus:ring-4 focus:ring-[var(--accent-subtle)]"
+        />
+        <Button type="submit" variant="secondary" disabled={loadingData} aria-label="Refresh">
+          <RefreshCw size={15} className={loadingData ? "animate-spin" : ""} />
+          <span className="hidden sm:inline">{loadingData ? "Loading" : "Refresh"}</span>
+        </Button>
+      </form>
 
       {monthlyError && (
         <div className="rounded-xl border border-[var(--hairline)] bg-[var(--panel)] px-4 py-2.5 text-[13px] text-[var(--text-secondary)]">
@@ -411,6 +415,8 @@ export default function DashboardPage() {
           </div>
         )}
       </Card>
+      </>
+      )}
     </div>
   );
 }

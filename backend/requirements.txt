@@ -19,3 +19,4 @@ boto3>=1.34
 numpy>=1.26  # default "local" embeddings provider (project memory, file uploads)
 markdown-it-py>=3.0  # newsletter HTML
 websockets>=15.0  # social hub live view relay
+tzdata>=2024.1  # user time zones on slim images (daily progress)

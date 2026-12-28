@@ -26,10 +26,10 @@ export default function WelcomeState({ name, children }: { name?: string | null;
           className="font-semibold tracking-[-0.045em] text-[var(--text)]"
           style={{ fontSize: "clamp(38px, 5vw, 64px)", lineHeight: 1.02 }}
         >
-          What’s on <span className="text-aurora">your mind?</span>
+          Build something <span className="text-aurora">great.</span>
         </h1>
-        <p className="mx-auto mt-4 max-w-[46ch] text-balance text-[16px] leading-relaxed text-[#d3dcf0] sm:text-[17px]">
-          Just type. Skept sends it to the right model and shows you the receipt.
+        <p className="mx-auto mt-4 max-w-[52ch] text-balance text-[16px] leading-relaxed text-[#d3dcf0] sm:text-[17px]">
+          Describe it. Skept reads the task, compares every model it can use and shows you why the winner won.
         </p>
       </div>
       <div className="relative">{children}</div>
