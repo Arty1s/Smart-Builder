@@ -68,6 +68,10 @@ class AccountIn(BaseModel):
         return v
 
 
+class MoveIn(BaseModel):
+    scheduled_at: AwareDatetime
+
+
 class AccountPatch(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=255)
     page_url: str | None = Field(default=None, max_length=1024)
@@ -477,6 +481,22 @@ def update_post(
     kept = {m["id"] for m in p.media or []}
     drop_unused_media(db, [m for m in before if m["id"] not in kept])
     _audit(db, user, f"post.{body.action}", "social_post", p.id)
+    return _post(p)
+
+
+@router.post("/posts/{post_id}/move", dependencies=write)
+def move_post(
+    post_id: int, body: MoveIn, user: User = Depends(require_platform_admin), db: Session = Depends(get_db)
+):
+    """A new time for a scheduled post, from the calendar."""
+    p = _untouched(db, post_id)
+    if p.status != "scheduled":
+        raise HTTPException(status_code=409, detail="This post is still a draft")
+    if body.scheduled_at < now():
+        raise HTTPException(status_code=422, detail="That time has passed")
+    p.scheduled_at = body.scheduled_at
+    db.commit()
+    _audit(db, user, "post.move", "social_post", p.id)
     return _post(p)
 
 
