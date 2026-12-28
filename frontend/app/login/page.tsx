@@ -6,7 +6,7 @@ import { useAuth } from "@/lib/auth";
 import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
 import Link from "next/link";
-import Mascot from "@/components/chat/Mascot";
+import SeaBackdrop from "@/components/layout/SeaBackdrop";
 import Logo from "@/components/brand/Logo";
 import { CheckCircle2, Eye, EyeOff } from "lucide-react";
 
@@ -152,18 +152,13 @@ export default function LoginPage() {
           </p>
         </div>
       </main>
-      <aside className="relative hidden overflow-hidden border-l border-[var(--border)] bg-[#060a14] lg:block" aria-hidden="true">
-        <div className="absolute inset-0 bg-[radial-gradient(60%_50%_at_50%_40%,rgba(47,107,255,0.28),transparent_70%)]" />
-        <div className="absolute inset-0 grid-fade opacity-40" />
+      <aside className="app relative hidden overflow-hidden border-l border-[var(--border)] lg:block" aria-hidden="true">
+        <SeaBackdrop />
         <div className="relative flex h-full flex-col items-center justify-center px-12 text-center text-white">
-          <div className="relative">
-            <div className="absolute bottom-2 left-1/2 h-10 w-64 -translate-x-1/2 rounded-[50%] border border-[#2f6bff]/50 bg-[#2f6bff]/15 shadow-[0_0_60px_10px_rgba(47,107,255,0.25)]" />
-            <div className="relative animate-float pb-5"><Mascot size={360} alt="" priority /></div>
-          </div>
-          <h2 className="mt-6 max-w-md text-[28px] font-semibold leading-tight tracking-tight">
-            We challenge your <span className="text-[#79a1ff]">blind loyalty</span> towards AIs.
+          <h2 className="max-w-lg text-[40px] font-semibold leading-[1.08] tracking-[-0.035em]">
+            We challenge your <span className="text-aurora">blind loyalty</span> towards AIs.
           </h2>
-          <ul className="mt-6 space-y-2.5 text-left text-[14px] text-[#aab3c8]">
+          <ul className="mt-8 space-y-3 text-left text-[15px] text-[#d3dcf0]">
             {["The right model for each task, picked automatically", "Single model, agent teams or multi-model, as needed", "A receipt for every run: models, cost and checks"].map((t) => (
               <li key={t} className="flex items-center gap-2.5">
                 <CheckCircle2 size={16} className="shrink-0 text-[#4b80ff]" /> {t}

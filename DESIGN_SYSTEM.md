@@ -39,7 +39,7 @@
 - Owner-supplied owl turnaround sheet, cut out to transparent WebP: `public/brand/owl-full.webp` (full-body front) and `public/brand/owl-head.webp` (head close-up). Favicon: `app/icon.png`.
 - `<Mascot size variant>` (`components/chat/Mascot.tsx`) and `<Logo>` (`components/brand/Logo.tsx`). Sizes up to 64px use the head and larger sizes use the full body.
 - Signed-in app: the logo only. No mascot on the chat home, replies, empty states or 404/error pages (owner's decision, Dec 2026).
-- Public site: landing, about and the login panel may use the mascot.
+- Public site: landing and about may use the mascot; the login page shows the logo only.
 - Do not generate new mascot art with AI image tools; derive from the owner's sheet.
 
 ## Accessibility / motion
