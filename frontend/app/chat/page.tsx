@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { takePendingPrompt } from "@/lib/pendingPrompt";
@@ -12,7 +12,13 @@ import MessageList from "@/components/chat/MessageList";
 import PromptBar from "@/components/chat/PromptBar";
 import WelcomeState from "@/components/chat/WelcomeState";
 import TopBar from "@/components/chat/TopBar";
-import SuggestionChips from "@/components/chat/SuggestionChips";
+import IdeaDeck from "@/components/chat/IdeaDeck";
+import Celebration from "@/components/progress/Celebration";
+import HomeBoard from "@/components/progress/HomeBoard";
+import NextMoves from "@/components/progress/NextMoves";
+import RunReceipt from "@/components/progress/RunReceipt";
+import RunStages, { type LivePick } from "@/components/progress/RunStages";
+import { currentProgress, refreshProgress, useProgress, winsBetween, type Win } from "@/lib/progress";
 import CategoryCards, { CATEGORIES } from "@/components/chat/CategoryCards";
 import Button from "@/components/ui/Button";
 import Spinner from "@/components/ui/Spinner";
@@ -45,6 +51,13 @@ function ChatPage() {
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [composerPlaceholder, setComposerPlaceholder] = useState("Ask anything...");
   const [taskCategoryHint, setTaskCategoryHint] = useState<string | null>(null);
+
+  const progress = useProgress(user?.id);
+  const [pick, setPick] = useState<LivePick | null>(null);
+  /** The run behind the last answer on screen, for its receipt. */
+  const [answeredBy, setAnsweredBy] = useState<number | null>(null);
+  const [wins, setWins] = useState<Win[]>([]);
+  const closeWins = useCallback(() => setWins([]), []);
 
   const abortRef = useRef<AbortController | null>(null);
   /** Goes up whenever another chat is opened, so a slow answer never lands in the wrong one. */
@@ -84,6 +97,7 @@ function ChatPage() {
     setExecution(null);
     setConversationId(null);
     setConversationTitle(null);
+    setAnsweredBy(null);
     if (!cidParam) return;
     const cid = Number(cidParam);
     if (!Number.isFinite(cid)) return;
@@ -100,9 +114,10 @@ function ChatPage() {
     const view = viewRef.current;
     const isCurrent = () => viewRef.current === view;
     try {
-      const { messages: saved, openRun } = await loadChat(id);
+      const { messages: saved, openRun, lastRun } = await loadChat(id);
       if (!isCurrent()) return;
       setMessages(saved);
+      setAnsweredBy(lastRun);
       if (openRun === null) return;
       // Still running when the chat was left: pick it up again.
       const ex = await api.get<Execution>(`/executions/${openRun}`);
@@ -126,9 +141,13 @@ function ChatPage() {
   const streamExecution = async (id: number) => {
     setRunning(true);
     setError(null);
+    setPick(null);
+    setAnsweredBy(null);
+    let completed = false;
     const seen = new Set<string>();
     const controller = new AbortController();
     abortRef.current = controller;
+    const view = viewRef.current;
     let done = false;
     let attempt = 0;
     const agentRoles = new Set<string>();
@@ -142,6 +161,7 @@ function ChatPage() {
             try {
               const ex = await api.get<Execution>(`/executions/${id}`);
               setExecution(ex);
+              completed = ex.status === "COMPLETED";
             } catch {
               // ignore
             }
@@ -161,6 +181,13 @@ function ChatPage() {
               agentRoles.add(String(role));
               agentCount.n = agentRoles.size;
             }
+          }
+
+          if (msg.event.toUpperCase() === "ROUTE_DECISION") {
+            const names: string[] = (payload?.candidates || []).map((c: any) => String(c?.model_id || ""));
+            const real = names.filter((n) => n && !n.startsWith("mock"));
+            const chosen = String(payload?.model_id || "");
+            setPick({ considered: routingPolicy.toLowerCase() === "manual" ? 1 : real.length, name: real.includes(chosen) ? chosen : null });
           }
 
           const nextStage = stageForEvent(msg.event);
@@ -189,13 +216,23 @@ function ChatPage() {
     setRunning(false);
     abortRef.current = null;
     setStage(null);
+    if (completed) {
+      setAnsweredBy(id);
+      const before = currentProgress();
+      const after = await refreshProgress();
+      if (viewRef.current === view) setWins(winsBetween(before, after));
+    }
   };
 
-  const send = async () => {
-    if (!prompt.trim() || running) return;
-    const text = prompt.trim();
+  const send = async (next?: string) => {
+    const text = (next ?? prompt).trim();
+    if (!text || running) return;
     lastUserPromptRef.current = text;
     setMessages((prev) => [...prev, { id: String(Date.now()), role: "user", content: text }]);
+    setAnsweredBy(null);
+    try {
+      navigator.vibrate?.(10);
+    } catch {}
     setError(null);
     setStage(null);
 
@@ -269,6 +306,14 @@ function ChatPage() {
     setTaskCategoryHint(id);
   };
 
+  const takeIdea = (text: string) => {
+    setPrompt(text);
+    lastInputAtRef.current = Date.now();
+    const box = document.getElementById("skept-composer");
+    box?.focus({ preventScroll: true });
+    box?.scrollIntoView({ block: "center", behavior: "smooth" });
+  };
+
   if (loading) return <div className="flex h-full items-center justify-center"><Spinner size={22} /></div>;
   if (!user) return null;
 
@@ -279,7 +324,7 @@ function ChatPage() {
     <PromptBar
       value={prompt}
       onChange={(v) => { setPrompt(v); lastInputAtRef.current = Date.now(); }}
-      onSubmit={send}
+      onSubmit={() => send()}
       disabled={running}
       running={running}
       onStop={cancel}
@@ -325,27 +370,38 @@ function ChatPage() {
         className={`pointer-events-none absolute inset-0 bg-[rgba(6,10,21,0.68)] transition-opacity duration-700 ${isEmpty ? "opacity-0" : "opacity-100"}`}
         aria-hidden="true"
       />
+      <Celebration wins={wins} onClose={closeWins} />
       <TopBar title={!isEmpty ? conversationTitle || "Conversation" : null} />
       {isEmpty ? (
         <div className="relative flex-1 overflow-auto">
-          <div className="mx-auto flex min-h-full w-full max-w-[980px] flex-col justify-center gap-6 px-5 pb-10 pt-8 sm:px-8">
+          <div className="mx-auto flex min-h-full w-full max-w-[980px] flex-col justify-center gap-4 px-5 pb-12 pt-10 sm:px-8 sm:pt-14">
             {errorBanner}
             <WelcomeState name={firstName}>{composer}</WelcomeState>
             <CategoryCards selected={selectedCategory} onSelect={handleCategory} />
-            <SuggestionChips category={selectedCategory} onPick={(t) => setPrompt(t)} />
+            <IdeaDeck category={selectedCategory} onPick={takeIdea} />
+            {progress ? <HomeBoard progress={progress} /> : null}
           </div>
         </div>
       ) : (
         <>
           <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-            <MessageList messages={messages} pending={running ? stage || "Working" : null} />
+            <MessageList
+              messages={messages}
+              footer={
+                running ? (
+                  <RunStages stage={stage} pick={pick} />
+                ) : answeredBy ? (
+                  <>
+                    <RunReceipt executionId={answeredBy} />
+                    <NextMoves onPick={(text) => send(text)} />
+                  </>
+                ) : null
+              }
+            />
           </div>
           <div className="relative shrink-0">
             <div className="mx-auto flex w-full max-w-[880px] flex-col gap-2 px-4 pb-4 pt-3">
               {errorBanner}
-              {running && stage ? (
-                <StageIndicator stage={stage} />
-              ) : null}
               {composer}
             </div>
           </div>
@@ -355,23 +411,6 @@ function ChatPage() {
   );
 }
 
-function StageIndicator({ stage }: { stage: string }) {
-  const idx = STAGE_ORDER.indexOf(stage);
-  return (
-    <div className="flex items-center gap-2 px-1 text-xs text-[var(--text-secondary)]" aria-live="polite">
-      <span className="relative flex h-2 w-2">
-        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--accent)] opacity-60" />
-        <span className="relative inline-flex h-2 w-2 rounded-full bg-[var(--accent)]" />
-      </span>
-      <span className="font-medium text-[var(--text)]">{stage}</span>
-      <span className="hidden items-center gap-1 sm:flex">
-        {STAGE_ORDER.map((s, i) => (
-          <span key={s} className={`h-1 w-6 rounded-full ${i <= idx ? "bg-gradient-to-r from-[#3d6cff] to-[#38bdf8]" : "bg-[var(--border-strong)]"}`} />
-        ))}
-      </span>
-    </div>
-  );
-}
 export default function Page() {
   return (
     <Suspense fallback={null}>

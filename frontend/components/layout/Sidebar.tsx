@@ -12,6 +12,7 @@ import Button from "@/components/ui/Button";
 import ErrorBanner from "@/components/ui/ErrorBanner";
 import { useDue } from "@/components/social/useDue";
 import Logo from "@/components/brand/Logo";
+import SidebarProgress from "@/components/progress/SidebarProgress";
 import {
   BarChart3,
   ChevronDown,
@@ -308,7 +309,7 @@ export default function Sidebar() {
         ) : null}
         {navItem("/projects", "Projects", Folder)}
         {navItem("/models", "Explore models", Layers)}
-        {navItem("/dashboard", "Usage", BarChart3)}
+        {navItem("/dashboard", "Your progress", BarChart3)}
         {user.is_admin ? navItem("/admin/analytics", "Analytics", LineChart) : null}
         {user.is_admin ? navItem("/admin/social", "Social hub", Megaphone, {
               badge: dueCount ? (
@@ -410,6 +411,7 @@ export default function Sidebar() {
 
       {/* Bottom */}
       <div className="space-y-1 border-t border-[var(--hairline)] p-3">
+        <SidebarProgress userId={user.id} collapsed={collapsed} />
         {navItem("/settings", "Settings", Settings)}
         <div className="relative">
           <button

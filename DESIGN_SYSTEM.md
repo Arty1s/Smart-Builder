@@ -22,6 +22,14 @@
 - `.chip-icon` (gradient icon square), `.cover` (project covers), `.meter` (progress) and `.text-aurora` (one phrase or number per page) read the same tones.
 - Data charts keep `--chart-1..5` for categories; gradients are only for single-series bars.
 
+## Momentum (levels, streaks, receipts)
+- Lives in `frontend/components/progress` and `lib/progress.ts`, fed by `GET /progress/me` and `GET /executions/{id}/receipt`.
+- Only real things count: finished runs, real days, the router's own scores. No invented numbers, countdowns, fake activity or loss warnings.
+- Celebrate rarely: confetti only for a new level or milestone. Everyday feedback is a ring or bar moving. Motion plays once and is short.
+- Streaks forgive one missed day a week, and an empty day is shown empty, never as a failure.
+- A run answered by the stand-in always says "Test mode" on its receipt and shows no cost.
+- One primary action per tile. The composer stays the first and brightest thing on the home page.
+
 ## Typography
 - Inter Variable (self-hosted via `@fontsource-variable/inter`), falling back to the system stack. Base 14px app, 15-16px reading. Headings tight tracking, font-semibold max (no black weights in body).
 - Mono for code/ids: `ui-monospace, SFMono-Regular, Menlo, monospace`.

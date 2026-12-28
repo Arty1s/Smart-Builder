@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { readBrief } from "@/lib/brief";
 import RoutingSelect from "@/components/chat/RoutingSelect";
-import { Globe, Loader2, Paperclip, SendHorizontal, Square, Wrench } from "lucide-react";
+import { ArrowUp, Globe, Loader2, Paperclip, Square, Wrench } from "lucide-react";
 
 const MAX_FILES = 5;
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -130,6 +131,7 @@ export default function PromptBar({
     }
   };
 
+  const brief = readBrief(value);
   const canSend = !disabled && !running && !!value.trim();
 
   return (
@@ -167,7 +169,7 @@ export default function PromptBar({
           ))}
         </div>
       )}
-      <div className="composer rounded-2xl border border-[var(--border-strong)] bg-[var(--composer)] p-3">
+      <div data-brief={running ? 0 : brief.score} className="composer rounded-2xl border border-[var(--border-strong)] bg-[var(--composer)] p-3">
         <label htmlFor="skept-composer" className="sr-only">Message</label>
         <textarea
           id="skept-composer"
@@ -223,19 +225,28 @@ export default function PromptBar({
                 disabled={!canSend}
                 aria-label="Send"
                 title="Send (Enter)"
-                className={`inline-flex h-10 w-12 items-center justify-center rounded-xl ${
+                className={`press inline-flex h-10 items-center justify-center gap-2 rounded-xl px-4 text-[14px] font-semibold ${
                   canSend
-                    ? "btn-primary text-white"
+                    ? "btn-primary btn-ready text-white"
                     : "cursor-not-allowed bg-[rgba(148,170,230,0.16)] text-[var(--muted)]"
                 }`}
               >
-                {disabled ? <Loader2 size={18} className="animate-spin" /> : <SendHorizontal size={18} />}
+                Build {disabled ? <Loader2 size={17} className="animate-spin" /> : <ArrowUp size={17} strokeWidth={2.5} />}
               </button>
             )}
           </div>
         </div>
       </div>
-      <p className="relative hidden px-1 text-center text-[11.5px] text-[var(--text-secondary)] sm:block">
+      {brief.score > 0 && !running ? (
+        <div className="relative flex min-h-[20px] flex-wrap items-center gap-x-3 gap-y-0.5 px-2 text-[12.5px]" aria-live="polite">
+          <span className="flex gap-1" aria-hidden="true">
+            {[1, 2, 3, 4].map((n) => <span key={n} className={`brief-bar ${n <= brief.score ? "is-on" : ""}`} />)}
+          </span>
+          <span className="shrink-0 font-semibold text-[var(--text)]">{brief.label}</span>
+          {brief.hint ? <span className="text-[var(--text-secondary)]">{brief.hint}</span> : null}
+        </div>
+      ) : null}
+      <p className={`relative hidden px-1 text-center text-[11.5px] text-[var(--text-secondary)] ${brief.score > 0 && !running ? "" : "sm:block"}`}>
         <span className="kbd">Enter</span> to send · <span className="kbd">Shift</span> + <span className="kbd">Enter</span> for a new line · <span className="kbd">/</span> to focus
       </p>
     </div>
