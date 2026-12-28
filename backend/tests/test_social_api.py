@@ -101,6 +101,31 @@ def test_draft_schedule_edit_and_unschedule(hub):
     assert hub.call("GET", "/posts").json() == []
 
 
+def test_ten_posts_over_fifty_days_and_moving_one(hub):
+    a = hub.account()
+    start = datetime.now(timezone.utc) + timedelta(hours=1)
+    days = [0, 2, 5, 9, 14, 20, 27, 35, 42, 50]
+    ids = [
+        hub.call("POST", "/posts", json={
+            "body": f"Day {d}", "targets": [{"account_id": a}], "action": "schedule",
+            "scheduled_at": (start + timedelta(days=d)).isoformat(),
+        }).json()["id"]
+        for d in days
+    ]
+    posts = hub.call("GET", "/posts").json()
+    assert len(posts) == 10 and {p["status"] for p in posts} == {"scheduled"}
+    assert hub.call("GET", "/due").json()["posts"] == []
+
+    def move(post_id, when):
+        return hub.call("POST", f"/posts/{post_id}/move", json={"scheduled_at": when.isoformat()})
+
+    later = start + timedelta(days=60)
+    assert datetime.fromisoformat(move(ids[1], later).json()["scheduled_at"]) == later
+    assert move(ids[1], start - timedelta(days=1)).status_code == 422
+    hub.call("POST", f"/posts/{ids[2]}/unschedule")
+    assert move(ids[2], later).status_code == 409
+
+
 def test_planning_checks_every_account_and_needs_no_login(hub):
     x, ig, off = hub.account("x"), hub.account("instagram"), hub.account("facebook", status="logged_out")
     r = hub.call("POST", "/posts", json={

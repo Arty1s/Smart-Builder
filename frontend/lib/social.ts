@@ -99,6 +99,7 @@ export const social = {
 
   savePost: (id: number | null, p: SocialPostInput) =>
     id ? api.put<SocialPost>(`${BASE}/posts/${id}`, p) : api.post<SocialPost>(`${BASE}/posts`, p),
+  movePost: (id: number, at: Date) => api.post<SocialPost>(`${BASE}/posts/${id}/move`, { scheduled_at: at.toISOString() }),
   unschedulePost: (id: number) => api.post<SocialPost>(`${BASE}/posts/${id}/unschedule`),
   deletePost: (id: number) => api.delete(`${BASE}/posts/${id}`),
   resolve: (deliveryId: number, outcome: DeliveryStatus) =>
@@ -184,6 +185,28 @@ export function when(iso: string | null): string {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+/** Calendar days between today and `d`, in the viewer's time zone. */
+export function daysFromToday(d: Date): number {
+  const day = (x: Date) => Date.UTC(x.getFullYear(), x.getMonth(), x.getDate());
+  return Math.round((day(d) - day(new Date())) / 86_400_000);
+}
+
+/** The same time of day, `days` later. Works on the calendar, so clock changes don't shift the hour. */
+export function addDays(d: Date, days: number): Date {
+  const out = new Date(d);
+  out.setDate(out.getDate() + days);
+  return out;
+}
+
+export function inDays(days: number): string {
+  return days === 0 ? "Today" : days === 1 ? "Tomorrow" : days > 0 ? `In ${days} days` : `${-days} days ago`;
+}
+
+/** Nobody has marked any of it posted or skipped, so it can still be changed. */
+export function canChange(post: SocialPost): boolean {
+  return post.status !== "done" && post.deliveries.every((d) => d.status === "pending");
 }
 
 /** Value for <input type="datetime-local"> in the viewer's own time zone. */

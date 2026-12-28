@@ -8,8 +8,11 @@ import ErrorBanner from "@/components/ui/ErrorBanner";
 import Input from "@/components/ui/Input";
 import PlatformIcon from "@/components/social/PlatformIcon";
 import {
+  addDays,
   contentProblems,
+  daysFromToday,
   errorText,
+  inDays,
   social,
   toLocalInput,
   type SocialHubData,
@@ -18,30 +21,35 @@ import {
   type SocialPostInput,
 } from "@/lib/social";
 
+export type ComposerStart = { at?: Date; targets?: number[] };
+
 export default function Composer({
   hub,
   post,
   onSaved,
   onOpenAccounts,
+  start,
 }: {
   hub: SocialHubData;
   post: SocialPost | null;
   onSaved: (saved: SocialPost, action: SocialPostInput["action"]) => void;
   onOpenAccounts: () => void;
+  /** Where a new post starts: the day picked in the calendar, or what the last post used. */
+  start?: ComposerStart;
 }) {
   const [body, setBody] = useState(post?.body ?? "");
   const [title, setTitle] = useState(post?.title ?? "");
   const [link, setLink] = useState(post?.link ?? "");
   const [media, setMedia] = useState<SocialMedia[]>(post?.media ?? []);
   const [targets, setTargets] = useState<number[]>(
-    post ? post.deliveries.map((d) => d.account_id) : hub.accounts.map((a) => a.id)
+    post ? post.deliveries.map((d) => d.account_id) : start?.targets ?? hub.accounts.map((a) => a.id)
   );
   const [overrides, setOverrides] = useState<Record<number, string>>(() =>
     Object.fromEntries((post?.deliveries ?? []).filter((d) => d.body_override !== null).map((d) => [d.account_id, d.body_override!]))
   );
   const [tab, setTab] = useState<number | "all">("all");
   const [at, setAt] = useState(() => {
-    const saved = post?.scheduled_at ? new Date(post.scheduled_at) : null;
+    const saved = post?.scheduled_at ? new Date(post.scheduled_at) : start?.at;
     if (saved && saved.getTime() > Date.now()) return toLocalInput(saved);
     const next = new Date(Date.now() + 3600_000);
     next.setMinutes(0, 0, 0);
@@ -91,11 +99,12 @@ export default function Composer({
     }
   };
 
+  const time = new Date(at);
+
   const submit = async (action: SocialPostInput["action"]) => {
     setBusy(true);
     setError(null);
     try {
-      const time = new Date(at);
       const saved = await social.savePost(post?.id ?? null, {
         title: title.trim() || null,
         body,
@@ -205,6 +214,7 @@ export default function Composer({
               active === "all" ? setBody(e.target.value) : setOverrides((o) => ({ ...o, [active]: e.target.value }))
             }
             rows={9}
+            autoFocus={!!start}
             aria-label={activeAccount ? `Text for ${activeAccount.name}` : "Post text"}
             placeholder="What do you want to say?"
             className="block w-full resize-y bg-transparent px-5 py-4 text-[16px] leading-relaxed placeholder:text-[var(--muted)] focus:outline-none"
@@ -289,8 +299,27 @@ export default function Composer({
           </span>
           <Input type="datetime-local" value={at} min={toLocalInput(new Date())} onChange={(e) => setAt(e.target.value)} />
           <span className="mt-1 block text-[12px] text-[var(--muted)]">
-            Your time ({Intl.DateTimeFormat().resolvedOptions().timeZone})
+            {Number.isNaN(time.getTime()) ? null : `${inDays(daysFromToday(time))}. `}Your time ({Intl.DateTimeFormat().resolvedOptions().timeZone})
           </span>
+        </label>
+        <label className="flex items-center gap-2 text-[13px] text-[var(--text-secondary)]">
+          In
+          <Input
+            type="number"
+            min={0}
+            max={3650}
+            aria-label="Days from today"
+            className="!w-[76px]"
+            value={Number.isNaN(time.getTime()) ? "" : daysFromToday(time)}
+            onChange={(e) => {
+              const days = parseInt(e.target.value, 10);
+              if (Number.isNaN(days) || days < 0 || days > 3650) return;
+              const base = Number.isNaN(time.getTime()) ? new Date() : time;
+              setAt(toLocalInput(addDays(base, days - daysFromToday(base))));
+            }}
+            onFocus={(e) => e.target.select()}
+          />
+          days
         </label>
         <Button className="w-full" disabled={!ready || !at} onClick={() => submit("schedule")}>
           Schedule
