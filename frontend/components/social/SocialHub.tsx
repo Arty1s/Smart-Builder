@@ -165,7 +165,7 @@ export default function SocialHub() {
               <v.icon size={17} className={view === v.id ? "text-[var(--accent-text)]" : ""} />
               <span className="md:flex-1 md:text-left">{v.label}</span>
               {badges[v.id] ? (
-                <span className="rounded-full bg-amber-500/20 px-2 text-[11.5px] font-semibold tabular-nums text-[var(--warning)]" aria-label={`${badges[v.id]} due now`}>
+                <span className="rounded-full bg-[var(--warning-bg)] px-2 text-[11.5px] font-semibold tabular-nums text-[var(--warning)]" aria-label={`${badges[v.id]} due now`}>
                   {badges[v.id]}
                 </span>
               ) : null}
@@ -194,7 +194,7 @@ export default function SocialHub() {
           <div className="mb-5 space-y-3 empty:hidden">
             {error ? <ErrorBanner message={error} onDismiss={() => setError(null)} /> : null}
             {notice ? (
-              <p role="status" className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-[13.5px] text-[var(--success)]">
+              <p role="status" className="rounded-lg border border-[var(--success-line)] bg-[var(--success-bg)] px-4 py-2.5 text-[13.5px] text-[var(--success)]">
                 {notice}
               </p>
             ) : null}

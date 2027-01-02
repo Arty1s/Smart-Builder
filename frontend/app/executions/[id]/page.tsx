@@ -500,7 +500,7 @@ function StatusPill({ status }: { status: string }) {
   const s = String(status || "").toUpperCase();
   const cls =
     s === "COMPLETED"
-      ? "bg-emerald-500/15 text-[var(--success)] border-emerald-500/30"
+      ? "bg-[var(--success-bg)] text-[var(--success)] border-[var(--success-line)]"
       : s === "FAILED"
       ? "bg-red-500/15 text-[var(--danger)] border-red-500/30"
       : "bg-[var(--accent-subtle)] text-[var(--accent-text)] border-[var(--accent-ring)]";

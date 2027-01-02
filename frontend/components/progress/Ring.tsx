@@ -1,6 +1,6 @@
 import React from "react";
 
-/** Progress ring. Reads its colour from the nearest .tone-*. */
+/** Progress ring. */
 export default function Ring({ share, size, stroke, label, children }: { share: number; size: number; stroke: number; label: string; children?: React.ReactNode }) {
   const id = React.useId();
   const r = (size - stroke) / 2;
@@ -23,7 +23,7 @@ export default function Ring({ share, size, stroke, label, children }: { share: 
             <stop offset="1" stopColor="rgb(var(--t1))" />
           </linearGradient>
         </defs>
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(148,170,230,0.16)" strokeWidth={stroke} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(255,255,255,0.16)" strokeWidth={stroke} />
         {pct > 0 ? (
           <circle
             className="ring-fill"

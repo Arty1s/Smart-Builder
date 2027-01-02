@@ -227,8 +227,8 @@ export default function PromptBar({
                 title="Send (Enter)"
                 className={`press inline-flex h-10 items-center justify-center gap-2 rounded-xl px-4 text-[14px] font-semibold ${
                   canSend
-                    ? "btn-primary btn-ready text-white"
-                    : "cursor-not-allowed bg-[rgba(148,170,230,0.16)] text-[var(--muted)]"
+                    ? "btn-primary btn-ready text-[var(--on-accent)]"
+                    : "cursor-not-allowed bg-[rgba(255,255,255,0.16)] text-[var(--muted)]"
                 }`}
               >
                 Build {disabled ? <Loader2 size={17} className="animate-spin" /> : <ArrowUp size={17} strokeWidth={2.5} />}

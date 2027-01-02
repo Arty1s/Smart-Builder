@@ -103,7 +103,7 @@ export default function CalendarView({
                   <div className="mb-1 flex items-center justify-between">
                     <div
                       className={`flex h-6 w-6 items-center justify-center rounded-full text-[12px] tabular-nums ${
-                        isToday ? "bg-[var(--accent)] font-semibold text-white" : inMonth ? "text-[var(--text-secondary)]" : "text-[var(--muted)] opacity-50"
+                        isToday ? "bg-[var(--accent)] font-semibold text-[var(--on-accent)]" : inMonth ? "text-[var(--text-secondary)]" : "text-[var(--muted)] opacity-50"
                       }`}
                     >
                       {d.getDate()}
@@ -137,9 +137,9 @@ export default function CalendarView({
                       title={p.body}
                       className={`mb-1 block w-full rounded-md px-1.5 py-1 text-left text-[11.5px] leading-tight hover:brightness-110 ${
                         isDue(p)
-                          ? "bg-amber-500/15 text-[var(--warning)]"
+                          ? "bg-[var(--warning-bg)] text-[var(--warning)]"
                           : p.status === "done"
-                            ? "bg-emerald-500/15 text-[var(--success)]"
+                            ? "bg-[var(--success-bg)] text-[var(--success)]"
                             : "bg-[var(--accent-subtle)] text-[var(--accent-text)]"
                       }`}
                     >

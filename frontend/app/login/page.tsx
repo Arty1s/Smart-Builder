@@ -50,7 +50,7 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="grid min-h-screen bg-[var(--bg)] text-[var(--text)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
+    <div className="app grid min-h-screen bg-[var(--bg)] text-[var(--text)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
       <main className="flex flex-col px-6 py-6 sm:px-10">
         <div className="flex items-center justify-between">
           <Link href="/" aria-label="Skept home" className="rounded-lg"><Logo size={32} /></Link>
@@ -152,16 +152,16 @@ export default function LoginPage() {
           </p>
         </div>
       </main>
-      <aside className="app relative hidden overflow-hidden border-l border-[var(--border)] lg:block" aria-hidden="true">
+      <aside className="relative isolate hidden overflow-hidden border-l border-[var(--border)] lg:block" aria-hidden="true">
         <SeaBackdrop />
         <div className="relative flex h-full flex-col items-center justify-center px-12 text-center text-white">
           <h2 className="max-w-lg text-[40px] font-semibold leading-[1.08] tracking-[-0.035em]">
             We challenge your <span className="text-aurora">blind loyalty</span> towards AIs.
           </h2>
-          <ul className="mt-8 space-y-3 text-left text-[15px] text-[#d3dcf0]">
+          <ul className="mt-8 space-y-3 text-left text-[15px] text-[var(--text-secondary)]">
             {["The right model for each task, picked automatically", "Single model, agent teams or multi-model, as needed", "A receipt for every run: models, cost and checks"].map((t) => (
               <li key={t} className="flex items-center gap-2.5">
-                <CheckCircle2 size={16} className="shrink-0 text-[#4b80ff]" /> {t}
+                <CheckCircle2 size={16} className="shrink-0 text-[var(--text)]" /> {t}
               </li>
             ))}
           </ul>

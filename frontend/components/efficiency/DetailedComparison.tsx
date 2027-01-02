@@ -128,7 +128,7 @@ export default function DetailedComparison({ executionId, onClose }: Props) {
       {data && (
         <>
           {hasDemo && (
-            <span className="inline-block text-xs px-2 py-0.5 rounded bg-yellow-900/60 text-yellow-300 border border-yellow-700">
+            <span className="inline-block text-xs px-2 py-0.5 rounded bg-[var(--warning-bg)] text-[var(--warning)] border border-[var(--warning-line)]">
               Demonstration data
             </span>
           )}

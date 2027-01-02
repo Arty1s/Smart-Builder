@@ -150,7 +150,7 @@ export default function EfficiencyReport({ executionId, routingExplanation }: Pr
           {report && (
             <>
               {hasDemo && (
-                <span className="inline-block text-xs px-2 py-0.5 rounded bg-yellow-900/60 text-yellow-300 border border-yellow-700">
+                <span className="inline-block text-xs px-2 py-0.5 rounded bg-[var(--warning-bg)] text-[var(--warning)] border border-[var(--warning-line)]">
                   Demonstration data
                 </span>
               )}
@@ -160,7 +160,7 @@ export default function EfficiencyReport({ executionId, routingExplanation }: Pr
                   <div className="text-[var(--text-secondary)]">Actual cost <EvidenceBadge evidence={isMockReport ? "SIMULATED" : "MEASURED"} /></div>
                   <div>{fmtUsd(report.actual_cost_usd)}</div>
                   {isMockReport && (
-                    <div className="text-xs text-amber-600 dark:text-amber-400">Simulated — mock execution, not real spend</div>
+                    <div className="text-xs text-[var(--warning)]">Simulated — mock execution, not real spend</div>
                   )}
                 </div>
                 <div className="space-y-1">

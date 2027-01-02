@@ -37,18 +37,18 @@ export type Receipt = {
 
 export const getReceipt = (executionId: number) => api.get<Receipt>(`/executions/${executionId}/receipt`);
 
-export const MILESTONES: Record<string, { title: string; how: string; tone: string }> = {
-  tasks_1: { title: "First one done", how: "Finish a task", tone: "blue" },
-  tasks_10: { title: "Ten down", how: "Finish 10 tasks", tone: "cyan" },
-  tasks_50: { title: "Fifty strong", how: "Finish 50 tasks", tone: "violet" },
-  tasks_100: { title: "The hundred", how: "Finish 100 tasks", tone: "pink" },
-  tasks_500: { title: "Five hundred", how: "Finish 500 tasks", tone: "amber" },
-  streak_3: { title: "Three in a row", how: "Build 3 days running", tone: "amber" },
-  streak_7: { title: "Full week", how: "Build 7 days running", tone: "pink" },
-  streak_30: { title: "Thirty days", how: "Build 30 days running", tone: "violet" },
-  day_5: { title: "Big day", how: "Finish 5 tasks in one day", tone: "green" },
-  project_1: { title: "Something of your own", how: "Start a project", tone: "cyan" },
-  models_3: { title: "Three minds", how: "Have 3 different models picked for you", tone: "blue" },
+export const MILESTONES: Record<string, { title: string; how: string }> = {
+  tasks_1: { title: "First one done", how: "Finish a task" },
+  tasks_10: { title: "Ten down", how: "Finish 10 tasks" },
+  tasks_50: { title: "Fifty strong", how: "Finish 50 tasks" },
+  tasks_100: { title: "The hundred", how: "Finish 100 tasks" },
+  tasks_500: { title: "Five hundred", how: "Finish 500 tasks" },
+  streak_3: { title: "Three in a row", how: "Build 3 days running" },
+  streak_7: { title: "Full week", how: "Build 7 days running" },
+  streak_30: { title: "Thirty days", how: "Build 30 days running" },
+  day_5: { title: "Big day", how: "Finish 5 tasks in one day" },
+  project_1: { title: "Something of your own", how: "Start a project" },
+  models_3: { title: "Three minds", how: "Have 3 different models picked for you" },
 };
 
 // --------------------------------------------------------------------------
@@ -90,7 +90,7 @@ export function useProgress(userId: number | undefined): Progress | null {
   return owner === userId ? progress : null;
 }
 
-export type Win = { kind: "level" | "milestone"; title: string; detail: string; tone: string };
+export type Win = { kind: "level" | "milestone"; title: string; detail: string };
 
 /** What the last run really unlocked. Empty most of the time, which is the point. */
 export function winsBetween(before: Progress | null, after: Progress | null): Win[] {
@@ -98,13 +98,12 @@ export function winsBetween(before: Progress | null, after: Progress | null): Wi
   const had = new Set(before.milestones.filter((m) => m.earned).map((m) => m.id));
   const wins: Win[] = after.milestones
     .filter((m) => m.earned && !had.has(m.id) && MILESTONES[m.id])
-    .map((m) => ({ kind: "milestone", title: MILESTONES[m.id].title, detail: `Milestone: ${MILESTONES[m.id].how.toLowerCase()}`, tone: MILESTONES[m.id].tone }));
+    .map((m) => ({ kind: "milestone", title: MILESTONES[m.id].title, detail: `Milestone: ${MILESTONES[m.id].how.toLowerCase()}` }));
   if (after.level.number > before.level.number) {
     wins.push({
       kind: "level",
       title: `Level ${after.level.number}`,
       detail: `${after.total} tasks finished. Next level at ${after.level.next}.`,
-      tone: "violet",
     });
   }
   return wins;

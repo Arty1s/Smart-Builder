@@ -46,7 +46,7 @@ function fmtUsd(v: number | null | undefined): string {
   return `$${v.toFixed(decimals)}`;
 }
 
-const COLORS = ["#6366f1", "#22c55e", "#f59e0b", "#ec4899", "#06b6d4", "#a855f7", "#84cc16", "#f97316"];
+const COLORS = [1, 2, 3, 4, 5].map((n) => `var(--chart-${n})`);
 
 function Donut({ items }: { items: MixItem[] }) {
   const total = items.reduce((s, x) => s + x.value, 0);
@@ -73,7 +73,7 @@ function Donut({ items }: { items: MixItem[] }) {
   return (
     <div className="flex items-center gap-4">
       <svg width="140" height="140" viewBox="0 0 140 140" className="shrink-0">
-        <circle cx="70" cy="70" r={radius} fill="none" stroke="#1f2937" strokeWidth="18" />
+        <circle cx="70" cy="70" r={radius} fill="none" stroke="var(--hairline)" strokeWidth="18" />
         {slices.map((sl, i) => (
           <circle
             key={i}
@@ -211,7 +211,7 @@ export default function MonthlyReportView({ data, loading, error, month }: Props
       <div className="flex items-center justify-between">
         <div className="font-semibold">Monthly report {data.year_month}</div>
         {hasDemo && (
-          <span className="inline-block text-xs px-2 py-0.5 rounded bg-yellow-900/60 text-yellow-300 border border-yellow-700">
+          <span className="inline-block text-xs px-2 py-0.5 rounded bg-[var(--warning-bg)] text-[var(--warning)] border border-[var(--warning-line)]">
             Demonstration data
           </span>
         )}
@@ -230,7 +230,7 @@ export default function MonthlyReportView({ data, loading, error, month }: Props
           <div className="text-[var(--text-secondary)]">Total cost (USD) <EvidenceBadge evidence={simulated ? "SIMULATED" : "MEASURED"} /></div>
           <div>{fmtUsd(data.total_cost_usd)}</div>
           {simulated && (
-            <div className="text-xs text-amber-600 dark:text-amber-400">Simulated — mock execution, not real spend</div>
+            <div className="text-xs text-[var(--warning)]">Simulated — mock execution, not real spend</div>
           )}
         </div>
         <div className="space-y-1">
