@@ -58,6 +58,8 @@ Skept picks AI models automatically. It doesn't make automated decisions about y
 
 **The home page trial.** Trial prompts go to a free model through OpenCode. The model's provider may use them to improve its models, so don't put anything private in a trial.
 
+**People you share with.** People you invite to a project see its chats, files, instructions and the names of others in it. They see your name, and a project's owner also sees their collaborators' email addresses. Anyone with a public link you make can see what it shows, without your name, until you switch it off.
+
 **Services you connect.** If you connect Telegram, an API or an MCP server, Skept exchanges data with it to do what you set up.
 
 **Hosting.** Skept runs on a server rented from a hosting provider, which stores the data on our behalf.

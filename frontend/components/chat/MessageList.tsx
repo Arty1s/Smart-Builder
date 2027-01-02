@@ -7,28 +7,37 @@ export type ChatMessage = {
   id: string;
   role: "user" | "assistant" | "system";
   content: string;
+  /** Who sent it, in a project several people work in. */
+  author?: { id: number; name: string };
 };
 
 export default function MessageList({
   messages,
   pending,
   footer,
+  myId,
+  startAtTop = false,
 }: {
   messages: ChatMessage[];
   pending?: string | null;
   /** Sits under the last message: live progress, then the receipt. */
   footer?: React.ReactNode;
+  /** Names are shown on messages from anyone else. */
+  myId?: number;
+  /** A shared chat is read from its beginning. */
+  startAtTop?: boolean;
 }) {
   const endRef = React.useRef<HTMLDivElement | null>(null);
   React.useEffect(() => {
+    if (startAtTop) return;
     endRef.current?.scrollIntoView({ block: "end" });
-  }, [messages.length, pending]);
+  }, [messages.length, pending, startAtTop]);
   // The receipt arrives after the answer. Follow it only if the reader is already at the end.
   const scrollerRef = React.useRef<HTMLDivElement | null>(null);
   const contentRef = React.useRef<HTMLDivElement | null>(null);
   React.useEffect(() => {
     const box = scrollerRef.current;
-    if (!box || !contentRef.current || typeof ResizeObserver === "undefined") return;
+    if (startAtTop || !box || !contentRef.current || typeof ResizeObserver === "undefined") return;
     let atEnd = true;
     const onScroll = () => {
       atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
@@ -42,7 +51,7 @@ export default function MessageList({
       ro.disconnect();
       box.removeEventListener("scroll", onScroll);
     };
-  }, []);
+  }, [startAtTop]);
   return (
     <div ref={scrollerRef} className="flex-1 overflow-auto min-h-[12rem] py-8">
       <div ref={contentRef} className="mx-auto w-full max-w-[840px] px-4 space-y-7">
@@ -52,8 +61,11 @@ export default function MessageList({
         {messages.map((m) => (
           <div
             key={m.id}
-            className={m.role === "user" ? "flex justify-end" : "flex justify-start"}
+            className={m.role === "user" ? "flex flex-col items-end" : "flex justify-start"}
           >
+            {m.author && myId !== undefined && m.author.id !== myId ? (
+              <div className="mb-1 px-1 text-[12px] text-[var(--muted)]">{m.author.name}</div>
+            ) : null}
             {m.role === "user" ? (
               <div className="max-w-[80%] rounded-2xl bubble-user rounded-br-md bg-[var(--accent)] px-4 py-2.5 text-[15px] text-white whitespace-pre-wrap">
                 {m.content}

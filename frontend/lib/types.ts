@@ -37,12 +37,20 @@ export type Project = {
   user_id?: number | null;
   created_at?: string | null;
   updated_at?: string | null;
+  /** What the signed-in person may do in it. */
+  role?: "owner" | "editor" | "viewer";
+  owner_name?: string | null;
+  member_count?: number;
 };
 
 export type Conversation = {
   id: number;
   title?: string | null;
   project_id?: number | null;
+  user_id?: number | null;
+  /** Who started it. Only filled in for a project's chats. */
+  author_name?: string | null;
+  created_at?: string | null;
   pinned?: boolean;
   context?: Record<string, unknown> | null;
 };
@@ -53,6 +61,8 @@ export type Message = {
   role: string;
   content?: string | null;
   execution_id?: number | null;
+  author_id?: number | null;
+  author_name?: string | null;
   created_at?: string | null;
 };
 

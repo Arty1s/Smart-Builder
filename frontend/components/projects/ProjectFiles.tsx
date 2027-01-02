@@ -8,7 +8,8 @@ import Button from "@/components/ui/Button";
 import Dialog from "@/components/ui/Dialog";
 import EmptyState from "@/components/ui/EmptyState";
 import Input from "@/components/ui/Input";
-import { Download, History, Pencil, Trash2, Upload } from "lucide-react";
+import { Download, Eye, History, Pencil, Share2, Trash2, Upload } from "lucide-react";
+import ShareLinkDialog from "@/components/share/ShareLinkDialog";
 
 function fmtSize(bytes?: number | null): string {
   if (bytes === null || bytes === undefined) return "-";
@@ -76,7 +77,17 @@ function extractCurrentVersion(err: any): number | null {
   return null;
 }
 
-export default function ProjectFiles({ projectId }: { projectId: number }) {
+export default function ProjectFiles({
+  projectId,
+  readOnly = false,
+  onPreview,
+}: {
+  projectId: number;
+  readOnly?: boolean;
+  /** Opens an HTML file in the canvas. */
+  onPreview?: (file: ProjectFile) => void;
+}) {
+  const [sharing, setSharing] = useState<ProjectFile | null>(null);
   const [files, setFiles] = useState<ProjectFile[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -348,6 +359,7 @@ export default function ProjectFiles({ projectId }: { projectId: number }) {
 
   return (
     <div className="space-y-4">
+      {readOnly ? null : (
       <Card>
         <div className="flex items-center justify-between mb-3">
           <h3 className="font-semibold">Project files</h3>
@@ -401,6 +413,7 @@ export default function ProjectFiles({ projectId }: { projectId: number }) {
           )}
         </form>
       </Card>
+      )}
 
       <Card>
         <h3 className="font-semibold mb-3">Files</h3>
@@ -416,7 +429,7 @@ export default function ProjectFiles({ projectId }: { projectId: number }) {
           </p>
         )}
         {!loading && files.length === 0 ? (
-          <EmptyState title="No files yet" description="Upload a file to get started." />
+          <EmptyState title="No files yet" description={readOnly ? "Files added to this project show up here." : "Upload a file to get started."} />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -448,8 +461,18 @@ export default function ProjectFiles({ projectId }: { projectId: number }) {
                     <td className="py-2 text-xs">{fmtSize(f.size)}</td>
                     <td className="py-2 text-xs text-[var(--muted)]">{fmtDate(f.updated_at || f.created_at)}</td>
                     <td className="py-2 flex gap-2 flex-wrap items-center">
-                      <Button size="sm" variant="secondary" onClick={() => handleDownload(f)}>
+                      {onPreview && /\.html?$/i.test(f.name) ? (
+                        <Button size="sm" variant="secondary" onClick={() => onPreview(f)}>
+                          <Eye size={12} /> Preview
+                        </Button>
+                      ) : null}
+                      <Button size="sm" variant="secondary" aria-label={`Download ${f.name}`} onClick={() => handleDownload(f)}>
                         <Download size={12} />
+                      </Button>
+                      {readOnly ? null : (
+                      <>
+                      <Button size="sm" variant="secondary" aria-label={`Share ${f.name}`} onClick={() => setSharing(f)}>
+                        <Share2 size={12} />
                       </Button>
                       <Button size="sm" variant="secondary" onClick={() => openEdit(f)}>
                         <Pencil size={12} />
@@ -466,6 +489,8 @@ export default function ProjectFiles({ projectId }: { projectId: number }) {
                       <Button size="sm" variant="danger" onClick={() => setPendingDelete(f)}>
                         <Trash2 size={12} />
                       </Button>
+                      </>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -474,6 +499,14 @@ export default function ProjectFiles({ projectId }: { projectId: number }) {
           </div>
         )}
       </Card>
+
+      {sharing ? (
+        <ShareLinkDialog
+          open
+          onClose={() => setSharing(null)}
+          target={{ kind: "file", project_id: projectId, project_file_id: sharing.id, title: sharing.name }}
+        />
+      ) : null}
 
       <Dialog
         open={pendingDelete !== null}

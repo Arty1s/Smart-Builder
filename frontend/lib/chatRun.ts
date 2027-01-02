@@ -43,6 +43,7 @@ export async function loadChat(conversationId: number): Promise<{ messages: Chat
       id: String(m.id),
       role: (m.role as ChatMessage["role"]) || "assistant",
       content: m.content || "",
+      ...(m.author_id && m.author_name ? { author: { id: m.author_id, name: m.author_name } } : {}),
     })),
     // Every finished run leaves an answer or a note after the message it belongs to.
     openRun: last?.role === "user" ? last.execution_id ?? null : null,

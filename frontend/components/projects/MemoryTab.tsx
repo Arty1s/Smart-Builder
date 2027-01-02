@@ -42,10 +42,14 @@ export default function MemoryTab({
   projectId,
   documents,
   onChanged,
+  readOnly = false,
+  showPreview = true,
 }: {
   projectId: number;
   documents: MemoryDocument[];
   onChanged: () => void;
+  readOnly?: boolean;
+  showPreview?: boolean;
 }) {
   const [name, setName] = useState("");
   const [content, setContent] = useState("");
@@ -178,6 +182,7 @@ export default function MemoryTab({
         context for a task. These are separate from workspace folders and artifacts.
       </p>
 
+      {readOnly ? null : (
       <Card>
         <h3 className="font-semibold mb-3">Add a document</h3>
         <form onSubmit={handleUpload} className="space-y-3">
@@ -239,13 +244,14 @@ export default function MemoryTab({
           )}
         </form>
       </Card>
+      )}
 
       <Card>
         <h3 className="font-semibold mb-3">Indexed documents</h3>
         {documents.length === 0 ? (
           <EmptyState
             title="No memory documents yet"
-            description="Add a document above. Nothing is indexed until you do."
+            description={readOnly ? "Documents added to this project show up here." : "Add a document above. Nothing is indexed until you do."}
           />
         ) : (
           <div className="space-y-2">
@@ -265,9 +271,11 @@ export default function MemoryTab({
                   <Badge variant={doc.status === "ready" ? "success" : "muted"}>
                     {doc.status || "unknown"}
                   </Badge>
-                  <Button size="sm" variant="danger" onClick={() => setPendingDelete(doc)}>
-                    Delete
-                  </Button>
+                  {readOnly ? null : (
+                    <Button size="sm" variant="danger" onClick={() => setPendingDelete(doc)}>
+                      Delete
+                    </Button>
+                  )}
                 </div>
               </div>
             ))}
@@ -315,6 +323,7 @@ export default function MemoryTab({
         )}
       </Card>
 
+      {showPreview ? (
       <Card>
         <h3 className="font-semibold mb-3">Context preview</h3>
         <p className="text-xs text-[var(--muted)] mb-3">
@@ -381,6 +390,7 @@ export default function MemoryTab({
           </div>
         )}
       </Card>
+      ) : null}
 
       <Dialog
         open={pendingDelete !== null}

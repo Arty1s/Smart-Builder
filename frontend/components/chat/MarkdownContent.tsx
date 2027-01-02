@@ -1,6 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useContext, useState } from "react";
+import { CanvasContext } from "@/components/canvas/CanvasContext";
+import { previewLanguage } from "@/lib/canvas";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import hljs from "highlight.js";
@@ -19,6 +21,7 @@ function transformMath(text: string): string {
 
 function CodeBlock({ className, children }: any) {
   const [copied, setCopied] = useState(false);
+  const openInCanvas = useContext(CanvasContext);
   const raw = String(children ?? "");
   const code = raw.replace(/\n$/, "");
   const langMatch = /language-(\w+)/.exec(className || "");
@@ -56,6 +59,8 @@ function CodeBlock({ className, children }: any) {
     }
   };
 
+  const canPreview = openInCanvas !== null && previewLanguage(lang, code) !== null;
+
   return (
     <div className="relative group my-3">
       <button
@@ -73,6 +78,15 @@ function CodeBlock({ className, children }: any) {
         />
         <span className="sr-only">{code}</span>
       </pre>
+      {canPreview ? (
+        <button
+          type="button"
+          onClick={() => openInCanvas(code)}
+          className="mt-1.5 rounded-lg border border-[var(--border)] px-2.5 py-1 text-[12.5px] font-medium text-[var(--text-secondary)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
+        >
+          Open in canvas
+        </button>
+      ) : null}
     </div>
   );
 }
