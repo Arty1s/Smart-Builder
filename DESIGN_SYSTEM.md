@@ -16,9 +16,9 @@
 
 ## Signed-in app skin
 - Lives in `frontend/app/app.css`, scoped under `.app` (set by `AppShell` on signed-in routes, and by the sign-in and password pages). The rest of the public site never sees it and stays navy and blue.
-- One tone (owner's decision, Jan 2027): black, white and the greys between. Brightness shows what matters and white is the accent. Red is only for errors, failures and a hovered delete. Do not add hues for categories, statuses or milestones: use icon and wording.
+- One tone (owner's decision, Jan 2027) for everything except the wave background, which keeps its original night blue: black, white and the greys between. Brightness shows what matters and white is the accent. Red is only for errors, failures and a hovered delete. Do not add hues for categories, statuses or milestones: use icon and wording.
 - `.app` overrides the `globals.css` tokens, so use `var(--...)` and never a hex or Tailwind colour. Text on `--accent` or `.btn-primary` is `var(--on-accent)`, not white.
-- `SeaBackdrop` (`public/media/sea-loop-mono.mp4`, a seamless 15 s loop we rendered ourselves with `scripts/render-sea.py`) is the single background: full strength on the chat home, dimmed (`calm`) on pages people read. Reduced-motion and data-saver visitors get the still poster.
+- `SeaBackdrop` (`public/media/sea-loop.mp4`, a seamless 15 s loop we rendered ourselves with `scripts/render-sea.py`) is the single background: full strength on the chat home, dimmed (`calm`) on pages people read. Reduced-motion and data-saver visitors get the still poster.
 - `Card` / `.surface` is neutral glass. Use it by default. `.tile` is a brighter card for headline numbers and choices. Do not use it for everything on a page.
 - `.chip-icon` (icon square), `.cover` (project covers), `.meter` (progress) and `.text-aurora` (one phrase or number per page) share the same greys.
 - Charts use `--chart-1..5`, which are grey steps here, always with a legend and labels.

@@ -3,10 +3,11 @@
    on authed routes only), so the public site is never affected.
 
    Two ideas carry the look:
-   1. One night sea behind the whole window, a seamless video loop;
-      the sidebar and cards are tinted glass on top of it.
-   2. One tone: black, white and the greys between. Brightness shows what
-      matters, white is the accent, and red is kept for things that failed.
+   1. One blue night sea behind the whole window, a seamless video loop;
+      the sidebar and cards are dark glass on top of it.
+   2. One tone for everything on top of the sea: black, white and the
+      greys between. Brightness shows what matters, white is the accent,
+      and red is kept for things that failed.
    ================================================================== */
 
 .app {
@@ -61,7 +62,7 @@
   z-index: -1;
   overflow: hidden;
   pointer-events: none;
-  background: #08090a;
+  background: #060a14;
 }
 .app-sea video,
 .app-sea canvas {
@@ -76,14 +77,14 @@
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(8, 9, 10, 0.5), rgba(8, 9, 10, 0.42) 45%, rgba(8, 9, 10, 0.68));
+  background: linear-gradient(180deg, rgba(5, 8, 17, 0.42), rgba(5, 8, 17, 0.3) 45%, rgba(5, 8, 17, 0.62));
 }
 .app-sea::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: 1;
-  background: rgba(8, 9, 10, 0.78);
+  background: rgba(6, 10, 21, 0.74);
   opacity: 0;
   transition: opacity 600ms ease;
 }

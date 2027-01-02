@@ -1,11 +1,11 @@
-"""Renders the frames of public/media/sea-loop-mono.mp4 (night sea behind the app).
+"""Renders the frames of public/media/sea-loop.mp4 (night sea behind the app).
 
 FFT ocean waves whose frequencies are rounded to whole cycles per loop, so the
 last frame runs into the first. Needs numpy and Pillow; not part of the build.
 
   python3 scripts/render-sea.py OUT_DIR 1600 900 360 1
-  ffmpeg -framerate 24 -i OUT_DIR/%04d.jpg -vf hue=s=0,eq=contrast=1.05 -c:v libx264 -crf 32 -pix_fmt yuv420p \\
-    -x264-params aq-mode=3:keyint=360 -movflags +faststart sea-loop-mono.mp4
+  ffmpeg -framerate 24 -i OUT_DIR/%04d.jpg -c:v libx264 -crf 32 -pix_fmt yuv420p \\
+    -x264-params aq-mode=3:keyint=360 -movflags +faststart sea-loop.mp4
 """
 import numpy as np, sys, os
 from numpy.fft import ifft2, fftfreq
