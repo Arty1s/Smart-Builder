@@ -90,6 +90,29 @@ class Settings(BaseSettings):
 
     OPENCODE_BASE_URL: str = "https://api.opencode.example"
 
+    # Outgoing email (read by app.services.email; os.environ still wins).
+    RESEND_API_KEY: str = ""
+    RESEND_FROM: str = ""
+    RESEND_REPLY_TO: str = ""
+    RESEND_API_URL: str = ""
+    EMAIL_FROM: str = ""
+    EMAIL_REPLY_TO: str = ""
+    EMAIL_SMTP_HOST: str = ""
+    EMAIL_SMTP_PORT: str = ""
+    EMAIL_SMTP_USER: str = ""
+    EMAIL_SMTP_PASS: str = ""
+    EMAIL_SMTP_FROM: str = ""
+    EMAIL_SMTP_STARTTLS: str = ""
+    SMTP_HOST: str = ""
+    SMTP_PORT: str = ""
+    SMTP_USERNAME: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM: str = ""
+    SMTP_STARTTLS: str = ""
+    EMAIL_DEV_TOKENS_ENABLED: str = ""
+    EMAIL_DEV_TOKENS_IN_RESPONSE: str = ""
+    FRONTEND_URL: str = ""
+
     CORS_ORIGINS: str = "*"
     # General API limiter. RATE_LIMIT_PER_MIN is the preferred new name;
     # RATE_LIMIT_PER_MINUTE remains for backwards compatibility.

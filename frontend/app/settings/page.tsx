@@ -135,6 +135,8 @@ export default function SettingsPage() {
   const [verifyToken, setVerifyToken] = useState("");
   const [verifyDialog, setVerifyDialog] = useState(false);
   const [securityNotice, setSecurityNotice] = useState<string | null>(null);
+  const [resendBusy, setResendBusy] = useState(false);
+  const [resendNotice, setResendNotice] = useState<string | null>(null);
 
   // API keys
   const [apiKeys, setApiKeys] = useState<ApiKeyPublic[]>([]);
@@ -361,6 +363,23 @@ export default function SettingsPage() {
       await loadSessions();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not reset password");
+    }
+  };
+
+  const resendVerification = async () => {
+    setResendBusy(true);
+    setResendNotice(null);
+    try {
+      const res = await api.post<{ status: string; sent?: boolean; email_enabled?: boolean; message?: string }>(
+        "/auth/email-verification/request"
+      );
+      if (res?.sent) setResendNotice("Verification email sent. Check your inbox.");
+      else if (res?.email_enabled === false) setResendNotice("Email sending is not configured on this server.");
+      else setResendNotice(res?.message || "Could not send the email right now.");
+    } catch (e) {
+      setResendNotice(e instanceof Error ? e.message : "Could not send the verification email");
+    } finally {
+      setResendBusy(false);
     }
   };
 
@@ -835,9 +854,16 @@ export default function SettingsPage() {
               )}
               <Row
                 label="Resend verification email"
-                description="No resend endpoint is exposed by the backend"
-                control={<span className="text-xs text-[var(--muted)]" title="No resend endpoint is exposed">Not available yet</span>}
+                description="Sends a fresh verification link and token to your address"
+                control={
+                  <Button size="sm" variant="secondary" onClick={resendVerification} disabled={resendBusy}>
+                    {resendBusy ? "Sending…" : "Resend email"}
+                  </Button>
+                }
               />
+              {resendNotice && (
+                <p role="status" className="text-xs text-[var(--muted)] mt-2">{resendNotice}</p>
+              )}
             </Card>
           </div>
         )}

@@ -12,6 +12,12 @@ os.environ.setdefault("JWT_SECRET", "test-secret-key")
 os.environ.setdefault("CREDENTIALS_KEY", "t7XE1fKUhd70eoUdZcDNA-fK9FPbgowRRydwqR_FIPU=")
 os.environ.setdefault("ALLOW_DEV_DEFAULTS", "true")
 os.environ.setdefault("OPENCODE_BASE_URL", "https://api.opencode.example")
+# Never let a real key in the developer's backend/.env or shell make tests
+# send real email. Tests that cover transports set their own fakes.
+os.environ["RESEND_API_KEY"] = ""
+os.environ["EMAIL_SMTP_HOST"] = ""
+os.environ["SMTP_HOST"] = ""
+
 
 import pytest
 from fastapi.testclient import TestClient
@@ -21,6 +27,16 @@ from app.db import _make_engine, engine, init_db, SessionLocal
 from app.models import Base
 from app.main import app
 from app.core.deps import get_db
+from app.core.config import settings as _app_settings
+
+# Local dev .env convenience flags must not change test semantics (CI has no
+# .env): tests opt into cookie auth / autologin explicitly when they cover it.
+# Mutate the live settings object (not os.environ) so tests that construct a
+# fresh Settings() still see a clean environment.
+_app_settings.COOKIE_AUTH_ENABLED = False
+_app_settings.DEV_AUTOLOGIN_ENABLED = False
+_app_settings.DEV_AUTOLOGIN_EMAIL = ""
+_app_settings.PLATFORM_ADMIN_EMAILS = ""
 
 
 @pytest.fixture(scope="session", autouse=True)

@@ -24,7 +24,8 @@ describe("settings gaps", () => {
     // navigate to Security
     const secBtn = screen.getByText("Security");
     fireEvent.click(secBtn);
-    expect(screen.getAllByText(/not available yet/i).length).toBeGreaterThan(0);
+    // Resend verification is live (POST /auth/email-verification/request).
+    expect(screen.getByRole("button", { name: /resend email/i })).toBeInTheDocument();
     // Team
     fireEvent.click(screen.getByText("Team"));
     expect(screen.getByText(/isn't available yet/i)).toBeInTheDocument();
