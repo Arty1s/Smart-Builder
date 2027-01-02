@@ -22,7 +22,7 @@ export default function SeaBackdrop({ calm = false }: { calm?: boolean }) {
         video.pause();
         return;
       }
-      if (!video.src) video.src = "/media/sea-loop.mp4";
+      if (!video.src) video.src = window.matchMedia("(max-width: 767px)").matches ? "/media/sea-loop-small.mp4" : "/media/sea-loop.mp4";
       // Autoplay can be refused (battery saver); the poster stays up.
       video.play()?.catch(() => {});
     };
