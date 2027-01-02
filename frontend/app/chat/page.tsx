@@ -78,13 +78,13 @@ function ChatPage() {
     [builds],
   );
   // Something new to look at opens the canvas. What was already in a reopened chat doesn't.
-  const seenRef = useRef({ messages: 0, builds: 0 });
+  const seenRef = useRef<{ first?: string; builds: number }>({ builds: 0 });
   useEffect(() => {
     const was = seenRef.current;
-    seenRef.current = { messages: messages.length, builds: builds.length };
-    if (messages.length === 0) setCanvasOpen(false);
+    seenRef.current = { first: messages[0]?.content, builds: builds.length };
+    if (messages[0]?.content !== was.first) setCanvasOpen(false);
     const last = builds[builds.length - 1];
-    if (builds.length <= was.builds || was.messages === 0 || !isWholeBuild(last)) return;
+    if (!was.first || was.first !== messages[0]?.content || builds.length <= was.builds || !isWholeBuild(last)) return;
     if (messages[messages.length - 1]?.role !== "assistant") return;
     setBuildId(last.id);
     setCanvasOpen(true);

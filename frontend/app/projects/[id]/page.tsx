@@ -140,16 +140,16 @@ function ProjectPage() {
   const chatBuilds = useMemo(() => extractBuilds(messages), [messages]);
   const builds = useMemo(() => [...files, ...chatBuilds], [files, chatBuilds]);
   /** Builds already there when a chat opens don't pop up; a new one does. */
-  const seen = useRef<{ chat: number | null; messages: number; builds: number }>({ chat: null, messages: 0, builds: 0 });
+  const seen = useRef<{ first?: string; builds: number }>({ builds: 0 });
   useEffect(() => {
     const was = seen.current;
-    seen.current = { chat: chatId, messages: messages.length, builds: chatBuilds.length };
-    if (chatBuilds.length <= was.builds || was.messages === 0) return;
+    seen.current = { first: messages[0]?.content, builds: chatBuilds.length };
+    if (!was.first || was.first !== messages[0]?.content || chatBuilds.length <= was.builds) return;
     const last = chatBuilds[chatBuilds.length - 1];
     if (messages[messages.length - 1]?.role !== "assistant" || !isWholeBuild(last)) return;
     setBuildId(last.id);
     setSide("canvas");
-  }, [chatBuilds, chatId, messages]);
+  }, [chatBuilds, messages]);
 
   const openSource = useCallback(
     (source: string) => {

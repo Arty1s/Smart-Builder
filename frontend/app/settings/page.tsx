@@ -20,6 +20,7 @@ import { useAuth } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
 import { api } from "@/lib/api";
 import Button from "@/components/ui/Button";
+import TakeDownLink from "@/components/share/TakeDownLink";
 import SharedLinks from "@/components/share/SharedLinks";
 import Card from "@/components/ui/Card";
 import Input from "@/components/ui/Input";
@@ -962,6 +963,7 @@ export default function SettingsPage() {
                     ))
                   )}
                 </div>
+                <TakeDownLink />
                 <p className="text-xs text-[var(--muted)] mt-3">
                   To work on something together, open a project and press Share.
                 </p>

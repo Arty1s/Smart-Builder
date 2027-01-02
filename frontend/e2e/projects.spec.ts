@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { attachConsole, login } from "./helpers";
 
-test("projects: grid renders, create, workspace, memory, delete", async ({ page }) => {
+test("projects: grid renders, create, settings behind the menu, delete", async ({ page }) => {
   const errors = attachConsole(page);
   await login(page);
   await page.goto("/projects", { waitUntil: "domcontentloaded" });
@@ -20,11 +20,10 @@ test("projects: grid renders, create, workspace, memory, delete", async ({ page 
   // the modal's Name input is first required; submit
   await page.getByRole("button", { name: "Create", exact: true }).click();
 
-  // lands in workspace
-  await expect(page.getByRole("tab", { name: "Overview" })).toBeVisible({ timeout: 20_000 });
-
-  // open Memory tab
-  await page.getByRole("tab", { name: "Memory" }).click();
+  // lands in the project: chat in the middle, the rest behind the three dots
+  await expect(page.getByPlaceholder("Ask anything about this project...")).toBeVisible({ timeout: 20_000 });
+  await page.getByRole("button", { name: "Project menu" }).click();
+  await page.getByRole("menuitem", { name: "Memory" }).click();
   await expect(page.getByRole("button", { name: /Add to memory/i })).toBeVisible({ timeout: 20_000 });
 
   // back to projects and delete created project
@@ -33,7 +32,7 @@ test("projects: grid renders, create, workspace, memory, delete", async ({ page 
   await expect(card).toBeVisible({ timeout: 20_000 });
   await card.getByRole("button", { name: "More actions" }).click();
   // menu delete (scoped to the card's own menu)
-  await card.getByRole("button", { name: "Delete" }).click();
+  await card.getByRole("menuitem", { name: "Delete" }).click();
   // confirm inside the modal dialog
   await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
 
