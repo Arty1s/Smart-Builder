@@ -11,9 +11,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
-from app.api._tenant import get_artifact, get_execution, user_org_ids
+from app.api._tenant import get_artifact, get_execution, get_project, user_org_ids
 from app.core.deps import get_current_user, get_db
-from app.models import Artifact
+from app.models import Artifact, Execution
 
 try:
     from app.services import storage as storage_module
@@ -187,6 +187,17 @@ def _decode_content(extra: dict, content_type: str | None) -> tuple[bytes | None
     return None, text
 
 
+def artifact_data(art: Artifact) -> bytes | None:
+    """The artifact's bytes, wherever they are kept."""
+    extra = _parse_extra(art.extra)
+    if extra.get("storage_key"):
+        return get_storage().get(extra["storage_key"])
+    if extra.get("content") is None:
+        return None
+    raw, text = _decode_content(extra, art.content_type)
+    return raw if raw is not None else text.encode("utf-8")
+
+
 def _artifact_to_dict(art: Artifact) -> dict[str, Any]:
     extra = art.extra or {}
     if isinstance(extra, str):
@@ -214,16 +225,20 @@ def _artifact_to_dict(art: Artifact) -> dict[str, Any]:
 @router.get("", response_model=list[dict])
 def list_artifacts(
     execution_id: int | None = None,
+    project_id: int | None = None,
     user=Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     orgs = user_org_ids(db, user)
     q = db.query(Artifact)
     if execution_id is not None:
-        ex = get_execution(db, execution_id, user)
-        if ex.organization_id not in orgs:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Execution not found")
+        get_execution(db, execution_id, user, "viewer")
         q = q.filter(Artifact.execution_id == execution_id)
+    elif project_id is not None:
+        project = get_project(db, project_id, user, "viewer")
+        q = q.join(Execution, Execution.id == Artifact.execution_id).filter(
+            Execution.project_id == project.id, Execution.organization_id == project.organization_id
+        )
     else:
         # tenant-scope via executions
         allowed_exec_ids = [
@@ -238,7 +253,7 @@ def list_artifacts(
 
 @router.get("/executions/{execution_id}", response_model=list[dict])
 def list_execution_artifacts(execution_id: int, user=Depends(get_current_user), db: Session = Depends(get_db)):
-    get_execution(db, execution_id, user)
+    get_execution(db, execution_id, user, "viewer")
     rows = (
         db.query(Artifact)
         .filter(Artifact.execution_id == execution_id)
@@ -250,13 +265,13 @@ def list_execution_artifacts(execution_id: int, user=Depends(get_current_user), 
 
 @router.get("/{artifact_id}")
 def get_artifact_meta(artifact_id: int, user=Depends(get_current_user), db: Session = Depends(get_db)):
-    art = get_artifact(db, artifact_id, user)
+    art = get_artifact(db, artifact_id, user, "viewer")
     return _artifact_to_dict(art)
 
 
 @router.get("/{artifact_id}/download")
 def download_artifact(artifact_id: int, token: str | None = Query(default=None), user=Depends(get_current_user), db: Session = Depends(get_db)):
-    art = get_artifact(db, artifact_id, user)
+    art = get_artifact(db, artifact_id, user, "viewer")
     extra = _parse_extra(art.extra)
     org_id = _artifact_org_id(art, db)
     storage_key = extra.get("storage_key")
@@ -298,7 +313,7 @@ def download_artifact(artifact_id: int, token: str | None = Query(default=None),
 
 @router.get("/{artifact_id}/url")
 def get_artifact_url(artifact_id: int, user=Depends(get_current_user), db: Session = Depends(get_db)):
-    art = get_artifact(db, artifact_id, user)
+    art = get_artifact(db, artifact_id, user, "viewer")
     extra = _parse_extra(art.extra)
     org_id = _artifact_org_id(art, db)
     storage_key = extra.get("storage_key")
@@ -331,7 +346,7 @@ def get_artifact_url(artifact_id: int, user=Depends(get_current_user), db: Sessi
 
 @router.get("/{artifact_id}/content")
 def get_artifact_content(artifact_id: int, user=Depends(get_current_user), db: Session = Depends(get_db)):
-    art = get_artifact(db, artifact_id, user)
+    art = get_artifact(db, artifact_id, user, "viewer")
     extra = _parse_extra(art.extra)
     storage_key = extra.get("storage_key")
     if storage_key is not None:

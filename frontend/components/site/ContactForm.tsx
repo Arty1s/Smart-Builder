@@ -23,7 +23,11 @@ export default function ContactForm() {
 
   // /contact?topic=privacy preselects a topic (links from login and legal pages).
   useEffect(() => {
-    const t = new URLSearchParams(window.location.search).get("topic");
+    const query = new URLSearchParams(window.location.search);
+    const t = query.get("topic");
+    // "Report it" on a shared page brings its link along.
+    const shared = query.get("shared");
+    if (shared && /^[\w-]+$/.test(shared)) setMessage(`Shared page: ${window.location.origin}/s/${shared}\n\nWhat's wrong with it: `);
     if (TOPICS.some((x) => x.value === t)) setTopic(t as ContactTopic);
   }, []);
 

@@ -66,7 +66,7 @@ def create_document(
     user=Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    project = get_project(db, project_id, user)
+    project = get_project(db, project_id, user, "editor")
     size = len(payload.content.encode("utf-8"))
     if size > MAX_CONTENT_BYTES:
         raise HTTPException(
@@ -99,7 +99,7 @@ def list_documents(
     user=Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    project = get_project(db, project_id, user)
+    project = get_project(db, project_id, user, "viewer")
     docs = (
         db.query(MemoryDocument)
         .filter(
@@ -131,7 +131,7 @@ def read_chunks(
     user=Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    project = get_project(db, project_id, user)
+    project = get_project(db, project_id, user, "viewer")
     doc = (
         db.query(MemoryDocument)
         .filter(
@@ -153,7 +153,7 @@ def remove_document(
     user=Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    project = get_project(db, project_id, user)
+    project = get_project(db, project_id, user, "editor")
     ok = delete_document(db, document_id, project.organization_id, project_id=project.id)
     if not ok:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
@@ -167,7 +167,7 @@ def search_documents(
     user=Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    project = get_project(db, project_id, user)
+    project = get_project(db, project_id, user, "viewer")
     return search(db, payload.query, project.organization_id, project_id=project.id, k=payload.k)
 
 

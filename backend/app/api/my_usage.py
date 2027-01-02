@@ -128,7 +128,7 @@ def report_problem(
 ) -> dict[str, Any]:
     check_rate_limit(f"problem-report:{user.id}", limit=10, window_seconds=3600)
     if body.execution_id is not None:
-        get_execution(db, body.execution_id, user)  # 404 unless it is theirs
+        get_execution(db, body.execution_id, user, "viewer")  # 404 unless it is theirs
     report = ProblemReport(
         user_id=user.id, execution_id=body.execution_id, message=body.message, page=body.page, status="open"
     )

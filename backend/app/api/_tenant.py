@@ -14,6 +14,7 @@ from app.models import (
     Execution,
     OrganizationMember,
     Project,
+    ProjectMember,
     Provider,
     Workspace,
     Model,
@@ -66,33 +67,66 @@ def resolve_org_id(db: Session, user: Any, requested: int | None) -> int | None:
     return primary_org_id(db, user)
 
 
-def get_project(db: Session, project_id: int, user: Any) -> Project:
-    orgs = user_org_ids(db, user)
-    q = db.query(Project).filter(Project.id == project_id)
-    if orgs:
-        q = q.filter(Project.organization_id.in_(sorted(orgs)))
-    else:
-        q = q.filter(False)
-    obj = q.first()
-    if not obj:
-        raise _not_found("Project not found")
+# What a project role allows. Every lookup below asks for "owner" unless the
+# route says otherwise, so a route that forgets stays closed to collaborators.
+ROLE_RANK = {"viewer": 1, "editor": 2, "owner": 3}
+
+
+def project_role(db: Session, project: Project | None, user: Any) -> str | None:
+    """"owner" for the organization the project belongs to, else the person's own role."""
+    if project is None:
+        return None
+    if project.organization_id is not None and project.organization_id in user_org_ids(db, user):
+        return "owner"
+    row = (
+        db.query(ProjectMember.role)
+        .filter(ProjectMember.project_id == project.id, ProjectMember.user_id == getattr(user, "id", None))
+        .first()
+    )
+    return row[0] if row and row[0] in ROLE_RANK else None
+
+
+def member_project_ids(db: Session, user: Any) -> list[int]:
+    """Projects other people have shared with this person."""
+    rows = db.query(ProjectMember.project_id).filter(ProjectMember.user_id == getattr(user, "id", None))
+    return [pid for (pid,) in rows]
+
+
+def _require(role: str | None, need: str, missing: str) -> str:
+    if role is None:
+        raise _not_found(missing)
+    if ROLE_RANK[role] < ROLE_RANK[need]:
+        raise _forbidden(
+            "Only the project's owner can do this" if need == "owner" else "You can view this project but not change it"
+        )
+    return role
+
+
+def get_project(db: Session, project_id: int, user: Any, need: str = "owner") -> Project:
+    obj = db.query(Project).filter(Project.id == project_id).first()
+    _require(project_role(db, obj, user), need, "Project not found")
     return obj
 
 
-def get_conversation(db: Session, conv_id: int, user: Any) -> Conversation:
-    orgs = user_org_ids(db, user)
-    q = db.query(Conversation).filter(Conversation.id == conv_id)
-    if orgs:
-        q = q.filter(Conversation.organization_id.in_(sorted(orgs)))
-    else:
-        q = q.filter(False)
-    obj = q.first()
-    if not obj:
+def _shared_role(db: Session, project_id: int | None, user: Any) -> str | None:
+    """The person's role in the project a chat or run belongs to."""
+    if project_id is None:
+        return None
+    return project_role(db, db.query(Project).filter(Project.id == project_id).first(), user)
+
+
+def get_conversation(db: Session, conv_id: int, user: Any, need: str = "owner") -> Conversation:
+    obj = db.query(Conversation).filter(Conversation.id == conv_id).first()
+    if obj is None:
         raise _not_found("Conversation not found")
     if obj.project_id is not None:
-        proj = db.query(Project).filter(Project.id == obj.project_id).first()
-        if proj is None or proj.organization_id not in orgs:
-            raise _not_found("Conversation not found")
+        role = _shared_role(db, obj.project_id, user)
+        # An owner also has to own the chat itself, as before.
+        if role == "owner" and obj.organization_id not in user_org_ids(db, user):
+            role = None
+        _require(role, need, "Conversation not found")
+    elif obj.organization_id not in user_org_ids(db, user):
+        raise _not_found("Conversation not found")
     return obj
 
 
@@ -122,59 +156,49 @@ def get_model(db: Session, model_id: int, user: Any) -> Model:
     return model
 
 
-def get_execution(db: Session, exec_id: int, user: Any) -> Execution:
-    orgs = user_org_ids(db, user)
-    q = db.query(Execution).filter(Execution.id == exec_id)
-    if orgs:
-        q = q.filter(Execution.organization_id.in_(sorted(orgs)))
-    else:
-        q = q.filter(False)
-    obj = q.first()
+def get_execution(db: Session, exec_id: int, user: Any, need: str = "owner") -> Execution:
+    obj = db.query(Execution).filter(Execution.id == exec_id).first()
     if not obj:
         raise _not_found("Execution not found")
-    if obj.project_id is not None:
-        proj = db.query(Project).filter(Project.id == obj.project_id).first()
-        if proj is None or proj.organization_id not in orgs:
-            raise _not_found("Execution not found")
+    if obj.organization_id not in user_org_ids(db, user):
+        # Not theirs: only a shared project can open it.
+        _require(_shared_role(db, obj.project_id, user), need, "Execution not found")
+    elif obj.project_id is not None and _shared_role(db, obj.project_id, user) != "owner":
+        raise _not_found("Execution not found")
     if obj.conversation_id is not None:
-        conv = db.query(Conversation).filter(Conversation.id == obj.conversation_id).first()
-        if conv is None or conv.organization_id not in orgs:
-            raise _not_found("Execution not found")
-        if conv.project_id is not None:
-            proj = db.query(Project).filter(Project.id == conv.project_id).first()
-            if proj is None or proj.organization_id not in orgs:
-                raise _not_found("Execution not found")
+        get_conversation_for_run(db, obj.conversation_id, user)
     return obj
 
 
-def get_workspace(db: Session, workspace_id: int, project_id: int, user: Any) -> Workspace:
-    project = get_project(db, project_id, user)
-    orgs = user_org_ids(db, user)
+def get_conversation_for_run(db: Session, conv_id: int, user: Any) -> None:
+    try:
+        get_conversation(db, conv_id, user, need="viewer")
+    except HTTPException:
+        raise _not_found("Execution not found") from None
+
+
+def get_workspace(db: Session, workspace_id: int, project_id: int, user: Any, need: str = "owner") -> Workspace:
+    project = get_project(db, project_id, user, need)
     ws = db.query(Workspace).filter(
         Workspace.id == workspace_id, Workspace.project_id == project_id
     ).first()
     if not ws:
-        raise _not_found("Workspace not found")
-    if ws.organization_id is not None and ws.organization_id not in orgs:
         raise _not_found("Workspace not found")
     if ws.organization_id is not None and project.organization_id is not None and ws.organization_id != project.organization_id:
         raise _not_found("Workspace not found")
     return ws
 
 
-def get_artifact(db: Session, artifact_id: int, user: Any) -> Artifact:
+def get_artifact(db: Session, artifact_id: int, user: Any, need: str = "owner") -> Artifact:
     orgs = user_org_ids(db, user)
     art = db.query(Artifact).filter(Artifact.id == artifact_id).first()
     if not art:
         raise _not_found("Artifact not found")
     if art.execution_id is not None:
-        ex = db.query(Execution).filter(Execution.id == art.execution_id).first()
-        if ex is None or ex.organization_id not in orgs:
-            raise _not_found("Artifact not found")
-        if ex.project_id is not None:
-            proj = db.query(Project).filter(Project.id == ex.project_id).first()
-            if proj is None or proj.organization_id not in orgs:
-                raise _not_found("Artifact not found")
+        try:
+            get_execution(db, art.execution_id, user, need)
+        except HTTPException as exc:
+            raise _not_found("Artifact not found") if exc.status_code == 404 else exc
         return art
 
     # Execution-less artifacts (e.g. project thumbnails) carry no execution row
@@ -194,7 +218,9 @@ def get_artifact(db: Session, artifact_id: int, user: Any) -> Artifact:
     owner_project = extra.get("project_id")
     if owner_project is not None:
         proj = db.query(Project).filter(Project.id == int(owner_project)).first()
-        if proj is not None and proj.organization_id in orgs:
+        role = project_role(db, proj, user)
+        if role is not None:
+            _require(role, need, "Artifact not found")
             return art
     if getattr(user, "is_admin", False):
         return art

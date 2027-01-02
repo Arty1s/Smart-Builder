@@ -9,7 +9,7 @@ import uuid
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, or_
+from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 from sse_starlette.sse import EventSourceResponse
 
@@ -17,6 +17,7 @@ from app.api._tenant import (
     get_conversation,
     get_execution as get_tenant_execution,
     get_project,
+    member_project_ids,
     primary_org_id,
     user_org_ids,
 )
@@ -86,8 +87,16 @@ def _get_entitlement(db, user):
     return ent
 
 
-def _get_execution(db, exec_id, user):
-    return get_tenant_execution(db, exec_id, user)
+def _get_execution(db, exec_id, user, need="owner"):
+    return get_tenant_execution(db, exec_id, user, need)
+
+
+def _own_execution(db, exec_id, user):
+    """For steering a run: whoever started it, or the owner of what it belongs to."""
+    e = _get_execution(db, exec_id, user, "editor")
+    if e.user_id != getattr(user, "id", None):
+        _get_execution(db, exec_id, user)
+    return e
 
 
 logger = logging.getLogger("app.api.executions")
@@ -1175,12 +1184,15 @@ def create_execution(payload: ExecutionCreate, user=Depends(get_current_user), d
     project = None
     conversation = None
     if payload.project_id is not None:
-        project = get_project(db, payload.project_id, user)
+        project = get_project(db, payload.project_id, user, "editor")
     if payload.conversation_id is not None:
-        conversation = get_conversation(db, payload.conversation_id, user)
+        conversation = get_conversation(db, payload.conversation_id, user, "editor")
         if project is None and conversation.project_id is not None:
             # A chat inside a project always works with that project.
-            project = get_project(db, conversation.project_id, user)
+            project = get_project(db, conversation.project_id, user, "editor")
+        elif project is not None and conversation.organization_id != project.organization_id:
+            # Otherwise a private chat would end up in someone else's project, or the other way round.
+            raise HTTPException(status_code=400, detail="That chat isn't part of this project")
 
     if project is not None and project.organization_id is not None:
         org_id = project.organization_id
@@ -1307,11 +1319,13 @@ def list_executions(
     db: Session = Depends(get_db),
 ):
     orgs = user_org_ids(db, user)
-    q = db.query(Execution)
-    if orgs:
-        q = q.filter(Execution.organization_id.in_(sorted(orgs)))
-    else:
-        q = q.filter(False)
+    q = db.query(Execution).filter(
+        or_(
+            Execution.organization_id.in_(sorted(orgs)),
+            # Their own runs in projects shared with them.
+            and_(Execution.user_id == user.id, Execution.project_id.in_(member_project_ids(db, user))),
+        )
+    )
     rows = q.order_by(Execution.id.desc()).offset(offset).limit(limit).all()
     # Batch routing explanations (single IN query).
     exec_ids = [e.id for e in rows]
@@ -1395,7 +1409,7 @@ def worker_recover(user=Depends(get_current_user)):
 @router.post("/{execution_id}/run")
 def run_execution_route(execution_id: int, user=Depends(get_current_user), db: Session = Depends(get_db)):
     """Claim and run one tenant-owned QUEUED execution in-process."""
-    e = _get_execution(db, execution_id, user)
+    e = _own_execution(db, execution_id, user)
     if str(getattr(e.status, "value", e.status)).upper() != "QUEUED":
         raise HTTPException(status_code=409, detail="Execution is not QUEUED")
     started = _worker().run_by_id(execution_id)
@@ -1404,7 +1418,7 @@ def run_execution_route(execution_id: int, user=Depends(get_current_user), db: S
 
 @router.get("/{execution_id}", response_model=ExecutionRead)
 def get_execution_route(execution_id: int, user=Depends(get_current_user), db: Session = Depends(get_db)):
-    e = _get_execution(db, execution_id, user)
+    e = _get_execution(db, execution_id, user, "viewer")
     return ExecutionRead(
         id=e.id,
         status=str(getattr(e.status, "value", e.status)),
@@ -1437,7 +1451,7 @@ def approve_execution(
     it. Rejection marks the execution CANCELLED. Both decisions are written to
     the execution event stream and to the audit log.
     """
-    e = _get_execution(db, execution_id, user)  # tenant scope enforced here
+    e = _own_execution(db, execution_id, user)  # tenant scope enforced here
     current = str(getattr(e.status, "value", e.status)).upper()
     if current != "AWAITING_APPROVAL":
         raise HTTPException(status_code=409, detail="Execution is not AWAITING_APPROVAL")
@@ -1550,7 +1564,7 @@ def approve_execution(
 
 @router.post("/{execution_id}/cancel", response_model=CancelResponse)
 def cancel_execution(execution_id: int, user=Depends(get_current_user), db: Session = Depends(get_db)):
-    e = _get_execution(db, execution_id, user)
+    e = _own_execution(db, execution_id, user)
     if str(getattr(e.status, "value", e.status)).upper() in {"COMPLETED", "FAILED", "CANCELLED"}:
         return CancelResponse(id=e.id, status=str(getattr(e.status, "value", e.status)), cancelled=False)
     e.status = ExecutionStatus.CANCELLED
@@ -1601,7 +1615,7 @@ def list_execution_events(
     user=Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    get_tenant_execution(db, execution_id, user)
+    get_tenant_execution(db, execution_id, user, "viewer")
     rows = (
         db.query(ExecutionEvent)
         .filter(ExecutionEvent.execution_id == execution_id)
@@ -1621,7 +1635,7 @@ async def stream_events(
 ):
     """SSE: replay stored events, then live-tail by polling the event table."""
     with SessionLocal() as db:
-        get_tenant_execution(db, execution_id, user)
+        get_tenant_execution(db, execution_id, user, "viewer")
 
     async def generator():
         last_seq = 0

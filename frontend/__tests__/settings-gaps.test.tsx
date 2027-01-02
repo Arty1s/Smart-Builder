@@ -28,7 +28,8 @@ describe("settings gaps", () => {
     expect(screen.getByRole("button", { name: /resend email/i })).toBeInTheDocument();
     // Team
     fireEvent.click(screen.getByText("Team"));
-    expect(screen.getByText(/isn't available yet/i)).toBeInTheDocument();
+    expect(await screen.findByText(/No public links/i)).toBeInTheDocument();
+    expect(screen.getByLabelText("Take down a shared page")).toBeInTheDocument();
     // member rows render human labels, never raw admin= flags
     expect(screen.queryByText(/admin=\s*(true|false)/i)).not.toBeInTheDocument();
   });

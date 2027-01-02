@@ -39,6 +39,10 @@ class ProjectRead(BaseModel):
     is_archived: bool = False
     icon: str | None = None
     thumbnail_artifact_id: int | None = None
+    # What the person asking may do: owner, editor or viewer.
+    role: str = "owner"
+    owner_name: str | None = None
+    member_count: int = 0
     created_at: datetime | None = None
     updated_at: datetime | None = None
 

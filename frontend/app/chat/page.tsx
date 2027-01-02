@@ -1,6 +1,7 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { PanelRightClose, PanelTop, Share2 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { takePendingPrompt } from "@/lib/pendingPrompt";
@@ -21,6 +22,11 @@ import RunStages, { type LivePick } from "@/components/progress/RunStages";
 import { currentProgress, refreshProgress, useProgress, winsBetween, type Win } from "@/lib/progress";
 import CategoryCards, { CATEGORIES } from "@/components/chat/CategoryCards";
 import Button from "@/components/ui/Button";
+import IconButton from "@/components/ui/IconButton";
+import { CanvasContext } from "@/components/canvas/CanvasContext";
+import CanvasPanel from "@/components/canvas/CanvasPanel";
+import ShareLinkDialog from "@/components/share/ShareLinkDialog";
+import { extractBuilds, isWholeBuild } from "@/lib/canvas";
 import Spinner from "@/components/ui/Spinner";
 import type { Conversation, Execution } from "@/lib/types";
 
@@ -58,6 +64,31 @@ function ChatPage() {
   const [answeredBy, setAnsweredBy] = useState<number | null>(null);
   const [wins, setWins] = useState<Win[]>([]);
   const closeWins = useCallback(() => setWins([]), []);
+
+  const builds = useMemo(() => extractBuilds(messages), [messages]);
+  const [canvasOpen, setCanvasOpen] = useState(false);
+  const [buildId, setBuildId] = useState<string | null>(null);
+  const [sharing, setSharing] = useState(false);
+  const openInCanvas = useCallback(
+    (source: string) => {
+      const found = [...builds].reverse().find((b) => b.source.trim() === source.trim());
+      if (found) setBuildId(found.id);
+      setCanvasOpen(true);
+    },
+    [builds],
+  );
+  // Something new to look at opens the canvas. What was already in a reopened chat doesn't.
+  const seenRef = useRef<{ first?: string; builds: number }>({ builds: 0 });
+  useEffect(() => {
+    const was = seenRef.current;
+    seenRef.current = { first: messages[0]?.content, builds: builds.length };
+    if (messages[0]?.content !== was.first) setCanvasOpen(false);
+    const last = builds[builds.length - 1];
+    if (!was.first || was.first !== messages[0]?.content || builds.length <= was.builds || !isWholeBuild(last)) return;
+    if (messages[messages.length - 1]?.role !== "assistant") return;
+    setBuildId(last.id);
+    setCanvasOpen(true);
+  }, [builds, messages]);
 
   const abortRef = useRef<AbortController | null>(null);
   /** Goes up whenever another chat is opened, so a slow answer never lands in the wrong one. */
@@ -364,14 +395,31 @@ function ChatPage() {
   ) : null;
 
   return (
-    <div className="relative flex h-full min-h-0 flex-col">
+    <div className="relative flex h-full min-h-0">
+    <div className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col">
       {/* Answers are for reading, so the water steps back once a chat starts. */}
       <div
         className={`pointer-events-none absolute inset-0 bg-[rgba(8,9,10,0.68)] transition-opacity duration-700 ${isEmpty ? "opacity-0" : "opacity-100"}`}
         aria-hidden="true"
       />
       <Celebration wins={wins} onClose={closeWins} />
-      <TopBar title={!isEmpty ? conversationTitle || "Conversation" : null} />
+      <TopBar
+        title={!isEmpty ? conversationTitle || "Conversation" : null}
+        actions={
+          <>
+            {conversationId ? (
+              <Button size="sm" variant="secondary" disabled={running} onClick={() => setSharing(true)}>
+                <Share2 size={14} /> Share
+              </Button>
+            ) : null}
+            {builds.length ? (
+              <Button size="sm" variant="secondary" aria-pressed={canvasOpen} onClick={() => setCanvasOpen((v) => !v)}>
+                <PanelTop size={14} /> Canvas
+              </Button>
+            ) : null}
+          </>
+        }
+      />
       {isEmpty ? (
         <div className="relative flex-1 overflow-auto">
           <div className="mx-auto flex min-h-full w-full max-w-[980px] flex-col justify-center gap-4 px-5 pb-12 pt-10 sm:px-8 sm:pt-14">
@@ -385,6 +433,7 @@ function ChatPage() {
       ) : (
         <>
           <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+            <CanvasContext.Provider value={openInCanvas}>
             <MessageList
               messages={messages}
               footer={
@@ -398,6 +447,7 @@ function ChatPage() {
                 ) : null
               }
             />
+            </CanvasContext.Provider>
           </div>
           <div className="relative shrink-0">
             <div className="mx-auto flex w-full max-w-[880px] flex-col gap-2 px-4 pb-4 pt-3">
@@ -407,6 +457,29 @@ function ChatPage() {
           </div>
         </>
       )}
+    </div>
+    {canvasOpen ? (
+      <aside aria-label="Canvas" className="absolute inset-0 z-20 min-w-0 border-[var(--border)] bg-[var(--bg)] lg:static lg:w-[50%] lg:border-l">
+        <CanvasPanel
+          builds={builds}
+          selectedId={buildId}
+          onSelect={setBuildId}
+          share={{ conversationId }}
+          actions={
+            <IconButton label="Close canvas" onClick={() => setCanvasOpen(false)}>
+              <PanelRightClose size={15} />
+            </IconButton>
+          }
+        />
+      </aside>
+    ) : null}
+    {conversationId ? (
+      <ShareLinkDialog
+        open={sharing}
+        onClose={() => setSharing(false)}
+        target={{ kind: "chat", conversation_id: conversationId, title: conversationTitle || undefined }}
+      />
+    ) : null}
     </div>
   );
 }

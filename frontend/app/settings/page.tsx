@@ -20,6 +20,8 @@ import { useAuth } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
 import { api } from "@/lib/api";
 import Button from "@/components/ui/Button";
+import TakeDownLink from "@/components/share/TakeDownLink";
+import SharedLinks from "@/components/share/SharedLinks";
 import Card from "@/components/ui/Card";
 import Input from "@/components/ui/Input";
 import EmptyState from "@/components/ui/EmptyState";
@@ -938,6 +940,11 @@ export default function SettingsPage() {
         {section === "Integrations" && <IntegrationsPanel />}
 
         {section === "Team" && (
+          <div className="space-y-4">
+          <Card>
+            <h2 className="mb-3 font-semibold">Your public links</h2>
+            <SharedLinks />
+          </Card>
           <Card>
             {!isAdmin ? (
               <p className="text-sm text-[var(--muted)]">Org/team management requires admin role (read-only for members).</p>
@@ -956,15 +963,14 @@ export default function SettingsPage() {
                     ))
                   )}
                 </div>
+                <TakeDownLink />
                 <p className="text-xs text-[var(--muted)] mt-3">
-                  Inviting members isn&apos;t available yet.
+                  To work on something together, open a project and press Share.
                 </p>
-                <div className="mt-3">
-                  <Button size="sm" disabled>Invite member (Coming soon)</Button>
-                </div>
               </>
             )}
           </Card>
+          </div>
         )}
       </div>
 

@@ -5,7 +5,7 @@
  * Rule: describe only what the product does today, and update GUIDE_UPDATED
  * whenever the text changes. Gaps belong in "What Skept can't do yet".
  */
-export const GUIDE_UPDATED = "28 December 2026";
+export const GUIDE_UPDATED = "2 January 2027";
 
 const TEMPLATE = `# The Skept guide
 
@@ -89,9 +89,9 @@ From the same page you can rate the answer, edit the prompt and run it again. Ra
 
 ## Work in projects
 
-Projects keep related work together. Create one from **Projects**, then use its tabs:
+Projects keep related work together. Create one from **Projects** and open it. Your chat is in the middle, and **Chats** and **Canvas** open beside it. Everything else is behind the three dots next to the project's name, or on its card in the list:
 
-- **Conversations:** chats that belong to the project.
+- **Overview:** the project's name and description, and archiving or deleting it.
 - **Files:** upload files of up to 10 MB each. Text, Markdown, JSON, CSV, YAML, HTML, CSS, JavaScript, TypeScript, Python, PDF, Word and common image files are accepted. Each file keeps its earlier versions, and you can roll back.
 - **Memory:** text documents of up to 200 KB that you can search. Text files you upload are added automatically.
 - **Artifacts:** files that runs produced.
@@ -104,6 +104,35 @@ Every task in a project, including its chats, uses that material automatically:
 - **PDF, Word and image files** are stored, but Skept can't read what's in them yet. Copy the text into your message or a Markdown file.
 
 This material counts towards the cost of a run.
+
+## See what you're building
+
+When an answer contains a web page (HTML), a graphic (SVG) or a React component, it runs in the **canvas** next to the chat. You can:
+
+- switch between desktop, tablet and phone size
+- go back to earlier versions from the same chat
+- edit the code and watch the preview change. Edits stay on your screen until you download or share them.
+- download the code
+
+HTML files in a project have a **Preview** button too. Previewed pages can load images, fonts and common libraries, but can't send data anywhere. React components can use React and Tailwind, but no other packages.
+
+## Work with other people
+
+**Invite someone to a project.** Open the project, press **Share**, choose what they can do and create an invite link. Send it to them yourself, because Skept doesn't email it. Each link works for one person, for 7 days. If you enter their email, only an account with that email can use the link.
+
+- **Editors** can read everything in the project, chat in it, add files and change its instructions. Tasks they run count towards the project owner's plan.
+- **Viewers** can read the chats and files, but not change anything.
+- Only the owner can invite or remove people, and star, archive, duplicate or delete the project.
+
+Everyone in a project sees all of its chats. Your other projects and chats stay private.
+
+**Share with anyone.** **Share** on a chat, a preview or a file makes a public link that opens without an account:
+
+- A chat link shows the messages up to the moment you shared it. Press **Update to the latest message** to include newer ones.
+- A preview link shows that version of the page or graphic, and its code. You can update it later and keep the same link.
+- A file link lets people view and download the file.
+
+Anyone who has the link can open it, so don't share private information this way. To switch a link off, use **Share** again, **People and links** in the project, or **Settings > Team**, which lists all of them.
 
 ## Plans
 
@@ -199,6 +228,8 @@ Details: {{SITE}}/privacy and {{SITE}}/cookies.
 
 ## What Skept can't do yet
 
+- Show several people typing at the same time. New messages from others appear within a few seconds.
+- Email invites for you.
 - Remember one chat while you're in another.
 - Read PDF, Word or image files.
 - Accept file attachments in the chat. Upload them to a project or paste the text.

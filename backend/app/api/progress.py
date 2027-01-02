@@ -198,7 +198,7 @@ def _reasons(picked: dict[str, Any], ranked: list[dict[str, Any]]) -> list[str]:
 def execution_receipt(
     execution_id: int, user=Depends(get_current_user), db: Session = Depends(get_db)
 ) -> dict[str, Any]:
-    execution = get_execution(db, execution_id, user)
+    execution = get_execution(db, execution_id, user, "viewer")
     decision = (
         db.query(RoutingDecision)
         .filter(RoutingDecision.execution_id == execution.id)

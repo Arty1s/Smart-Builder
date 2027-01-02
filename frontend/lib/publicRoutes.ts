@@ -19,6 +19,9 @@ const PUBLIC_PREFIXES = [
   "/terms",
   "/privacy",
   "/cookies",
+  // Shared pages and project invites.
+  "/s",
+  "/join",
 ];
 
 export function isPublicRoute(pathname: string | null | undefined): boolean {

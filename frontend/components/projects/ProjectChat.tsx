@@ -10,14 +10,29 @@ import type { ChatMessage } from "@/components/chat/MessageList";
 import type { Conversation, Execution } from "@/lib/types";
 import Spinner from "@/components/ui/Spinner";
 
+const LIVE_EVERY_MS = 6000;
+
 export default function ProjectChat({
   projectId,
   conversationId,
   onConversationCreated,
+  readOnly = false,
+  live = false,
+  myId,
+  onMessages,
+  empty,
 }: {
   projectId: number;
   conversationId: number | null;
   onConversationCreated?: (id: number) => void;
+  /** This person can read the project but not write in it. */
+  readOnly?: boolean;
+  /** Other people work here too, so look for what they add. */
+  live?: boolean;
+  myId?: number;
+  onMessages?: (messages: ChatMessage[]) => void;
+  /** Shown above the message box before a chat has started. */
+  empty?: React.ReactNode;
 }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [prompt, setPrompt] = useState("");
@@ -86,6 +101,33 @@ export default function ProjectChat({
     [],
   );
 
+  useEffect(() => {
+    onMessages?.(messages);
+  }, [messages, onMessages]);
+
+  // What collaborators write shows up within a few seconds.
+  useEffect(() => {
+    if (!live || conversationId === null || running) return;
+    let busy = false;
+    const timer = setInterval(async () => {
+      if (busy || document.visibilityState !== "visible") return;
+      busy = true;
+      try {
+        const { messages: saved, openRun } = await loadChat(conversationId);
+        // Ignore it if the chat was switched or a run started in the meantime.
+        if (openRef.current !== conversationId || watchRef.current) return;
+        setMessages((prev) => (saved.length > prev.length ? saved : prev));
+        if (openRun !== null) void watch(openRun);
+      } catch {
+        // The next round tries again.
+      } finally {
+        busy = false;
+      }
+    }, LIVE_EVERY_MS);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, conversationId, running]);
+
   const send = async () => {
     const text = prompt.trim();
     if (!text || running) return;
@@ -120,29 +162,50 @@ export default function ProjectChat({
     }
   };
 
-  return (
-    <div className="flex flex-col h-full min-h-0">
-      {error && (
-        <div role="alert" className="text-sm text-red-400 bg-red-950/40 border border-red-900 rounded px-3 py-2 m-2">
-          {error}
+  const alert = error ? (
+    <div role="alert" className="mb-2 rounded-xl border border-[var(--danger)] px-3 py-2 text-sm text-[var(--danger)]">
+      {error}
+    </div>
+  ) : null;
+  const composer = readOnly ? (
+    <p className="text-center text-[13px] text-[var(--muted)]">You can read this project. Ask its owner if you need to edit it.</p>
+  ) : (
+    <PromptBar
+      value={prompt}
+      onChange={setPrompt}
+      onSubmit={send}
+      disabled={running}
+      running={running}
+      placeholder="Ask anything about this project..."
+    />
+  );
+
+  if (empty && !loadingMsgs && !running && messages.length === 0) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col justify-center overflow-auto px-4 py-10">
+        <div className="mx-auto w-full max-w-[760px] space-y-7">
+          {empty}
+          <div>
+            {alert}
+            {composer}
+          </div>
         </div>
-      )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
       {loadingMsgs ? (
-        <div className="flex justify-center py-8">
+        <div className="flex flex-1 justify-center py-8">
           <Spinner />
         </div>
       ) : (
-        <MessageList messages={messages} pending={stage} />
+        <MessageList messages={messages} pending={stage} myId={myId} />
       )}
-      <div className="border-t border-[var(--border)] p-3">
-        <PromptBar
-          value={prompt}
-          onChange={setPrompt}
-          onSubmit={send}
-          disabled={running}
-          running={running}
-          placeholder="Ask anything about this project..."
-        />
+      <div className="mx-auto w-full max-w-[880px] px-4 pb-4 pt-2">
+        {alert}
+        {composer}
       </div>
     </div>
   );

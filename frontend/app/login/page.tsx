@@ -10,6 +10,12 @@ import SeaBackdrop from "@/components/layout/SeaBackdrop";
 import Logo from "@/components/brand/Logo";
 import { CheckCircle2, Eye, EyeOff } from "lucide-react";
 
+/** An invite sends people here and gets them back. Nothing else may choose where sign-in leads. */
+function afterSignIn(): string {
+  const next = new URLSearchParams(window.location.search).get("next") || "";
+  return /^\/join\/[\w-]+$/.test(next) ? next : "/chat";
+}
+
 export default function LoginPage() {
   const { login, register, user, loading } = useAuth();
   const router = useRouter();
@@ -31,7 +37,7 @@ export default function LoginPage() {
 
   // Already signed in (e.g. local auto-session): never show the form.
   useEffect(() => {
-    if (!loading && user) router.replace("/chat");
+    if (!loading && user) router.replace(afterSignIn());
   }, [loading, user, router]);
 
   const submit = async (e: React.FormEvent) => {
@@ -41,7 +47,7 @@ export default function LoginPage() {
     try {
       if (mode === "login") await login(email, password);
       else await register(email, password, name);
-      router.push("/chat");
+      router.push(afterSignIn());
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed");
     } finally {
