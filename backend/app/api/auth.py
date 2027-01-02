@@ -165,24 +165,34 @@ def _resolve_mailer():
     return mailer_module
 
 
-def _send_mail(to: str, subject: str, body: str) -> None:
+def _send_mail(to: str, subject: str, body: str) -> dict:
+    """Send one transactional email via the configured mailer.
+
+    Returns the mailer's status dict (never raises).  A capture mailer that
+    returns ``None`` is treated as "handed off" so tests can inject stubs.
+    """
     mailer = _resolve_mailer()
     if mailer is None:
-        return
+        return {"sent": False, "reason": "mailer unavailable"}
     send = getattr(mailer, "send", None)
     if not callable(send) and callable(mailer):
         send = mailer
     if not callable(send):
-        return
+        return {"sent": False, "reason": "mailer unavailable"}
     try:
-        send(to=to, subject=subject, body=body)
+        result = send(to=to, subject=subject, body=body)
     except TypeError:
         try:
-            send(to, subject, body)
+            result = send(to, subject, body)
         except Exception:
-            pass
+            result = None
     except Exception:
-        pass
+        result = None
+    if isinstance(result, dict):
+        return result
+    if result is None:
+        return {"sent": True, "reason": None}
+    return {"sent": bool(result)}
 
 
 def _set_oauth_cookies(response: Response, state: str, verifier: str) -> None:
@@ -310,10 +320,17 @@ def register(
     # raw token is only returned in dev mode; it is never logged.
     verify_token = key_service.issue_auth_token(db, user.id, key_service.TOKEN_VERIFY_EMAIL)
     try:
+        link = email_service.verification_link(_frontend_url(), verify_token)
         email_service.send(
             to=user.email,
-            subject="Verify your email",
-            body=f"Your verification token: {verify_token}",
+            subject="Verify your Skept email",
+            body=email_service.verification_body(verify_token, link),
+            html=(
+                "<p>Confirm your email address for Skept.</p>"
+                f'<p><a href="{link}">Verify my email</a></p>'
+                f"<p>Or paste this token in Settings: <code>{verify_token}</code></p>"
+                "<p>If you didn't create a Skept account, you can ignore this email.</p>"
+            ),
         )
     except Exception:
         pass
@@ -690,15 +707,27 @@ def oauth_callback(
 @router.post("/email-verification/request")
 def request_email_verification_new(user=Depends(get_current_user), db: Session = Depends(get_db)):
     raw = key_service.issue_auth_token(db, getattr(user, "id"), key_service.TOKEN_VERIFY_EMAIL)
+    link = email_service.verification_link(_frontend_url(), raw)
+    result: dict = {}
     try:
-        _send_mail(
+        result = _send_mail(
             to=getattr(user, "email"),
-            subject="Verify your email",
-            body=f"Your verification token: {raw}",
-        )
+            subject="Verify your Skept email",
+            body=email_service.verification_body(raw, link),
+        ) or {}
     except Exception:
-        pass
-    return {"status": "ok", "message": "Verification email sent"}
+        result = {}
+    sent = bool(result.get("sent"))
+    return {
+        "status": "ok",
+        "sent": sent,
+        "email_enabled": email_service.configured(),
+        "message": (
+            "Verification email sent"
+            if sent
+            else "Email sending is not configured on this server"
+        ),
+    }
 
 
 @router.post("/email-verification/confirm")
@@ -729,11 +758,15 @@ def password_reset_request_new(
     if user is not None and user.is_active:
         raw = key_service.issue_auth_token(db, user.id, key_service.TOKEN_RESET_PASSWORD)
         try:
-            _send_mail(
+            result = _send_mail(
                 to=user.email,
                 subject="Reset your Skept password",
                 body=password_reset.email_body(raw),
-            )
+            ) or {}
+            if not result.get("sent"):
+                # Without a working transport, queue the request for the admins
+                # instead of leaving the user with no reset path.
+                password_reset.ask_an_admin(db, user)
         except Exception:
             pass
         audit_event(

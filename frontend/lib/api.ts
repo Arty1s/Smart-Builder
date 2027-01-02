@@ -236,6 +236,12 @@ export const resetPassword = (token: string, newPassword: string) =>
   );
 export const verifyEmail = (token: string) =>
   api.post<{ status: string; verified?: boolean }>("/auth/verify-email", { token });
+export const confirmEmailVerification = (token: string) =>
+  api.post<{ status: string; verified?: boolean }>("/auth/email-verification/confirm", { token });
+export const requestEmailVerification = () =>
+  api.post<{ status: string; sent?: boolean; email_enabled?: boolean; message?: string }>(
+    "/auth/email-verification/request"
+  );
 
 // API keys (dashboard-only, never /api/v1)
 export const listApiKeys = () => api.get<ApiKeyPublic[]>("/keys");

@@ -1,61 +1,39 @@
-"""SMTP mailer (env-gated on SMTP_* variables).
+"""Verification/reset mailer used by the auth endpoints.
 
-When SMTP is not configured, ``send`` does not raise; it returns a status
-dict with ``status="not_sent"`` and logs a warning without the message body
-or any token.
+Delegates to :mod:`app.services.email`, so it uses Resend when
+``RESEND_API_KEY`` is configured and SMTP otherwise (``EMAIL_SMTP_HOST`` or
+legacy ``SMTP_HOST``).  The return shape is kept stable for callers/tests:
+``{"status": "sent" | "not_sent", "sent": bool, "reason": ...}``.
+
+When no transport is configured, ``send`` does not raise; it returns
+``status="not_sent"`` and logs a warning without the message body or token.
 """
 
 from __future__ import annotations
 
 import logging
-import os
-import smtplib
-from email.message import EmailMessage
 from typing import Any, Dict
 
 logger = logging.getLogger("app.services.mailer")
 
 
-def _env(name: str) -> str:
-    value = os.environ.get(name)
-    if value is None:
-        return ""
-    return str(value).strip()
-
-
 def send(to: str, subject: str, body: str) -> Dict[str, Any]:
-    host = _env("SMTP_HOST")
-    if not host:
-        logger.warning("mailer not configured: email not sent")
-        return {"status": "not_sent", "sent": False, "reason": "smtp not configured"}
+    from app.services import email as email_service
 
-    port_raw = _env("SMTP_PORT") or "587"
-    try:
-        port = int(port_raw)
-    except (TypeError, ValueError):
-        port = 587
-    username = _env("SMTP_USERNAME")
-    password = _env("SMTP_PASSWORD")
-    sender = _env("SMTP_FROM") or username or f"no-reply@{host}"
-    use_starttls = _env("SMTP_STARTTLS").lower() not in {"0", "false", "no", "off"} if _env("SMTP_STARTTLS") else True
+    result = email_service.send(to=to, subject=subject, body=body)
+    if result.get("sent"):
+        out: Dict[str, Any] = {"status": "sent", "sent": True, "reason": None}
+        if result.get("provider"):
+            out["provider"] = result["provider"]
+        if result.get("id"):
+            out["id"] = result["id"]
+        return out
 
-    msg = EmailMessage()
-    msg["From"] = sender
-    msg["To"] = to
-    msg["Subject"] = subject
-    msg.set_content(body)
-
-    try:
-        with smtplib.SMTP(host, port, timeout=15) as server:
-            if use_starttls:
-                server.starttls()
-            if username:
-                server.login(username, password)
-            server.send_message(msg)
-        return {"status": "sent", "sent": True, "reason": None}
-    except Exception as exc:  # never leak secrets
-        logger.warning("mailer send failed: %s", type(exc).__name__)
-        return {"status": "not_sent", "sent": False, "reason": "email send failed"}
+    reason = result.get("reason") or "email send failed"
+    if reason == "email transport not configured":
+        reason = "smtp not configured"
+    logger.warning("mailer not sent: %s", reason)
+    return {"status": "not_sent", "sent": False, "reason": reason}
 
 
 __all__ = ["send"]
