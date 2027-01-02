@@ -327,7 +327,6 @@ export default function ProjectsPage() {
         title="Projects"
         description="Organize your work, keep context, and pick up where you left off."
         icon={<FolderOpen size={20} />}
-        tone="violet"
         actions={
           <Button onClick={() => setCreateOpen(true)}>
             <Plus size={16} /> New project

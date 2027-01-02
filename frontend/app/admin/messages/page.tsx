@@ -126,7 +126,7 @@ export default function ContactMessagesPage() {
               )}
               {m.topic !== "password_reset" && <a
                 href={`mailto:${encodeURIComponent(m.email)}?subject=${encodeURIComponent("Your message to Skept")}`}
-                className="inline-flex h-8 items-center rounded-[10px] bg-[var(--accent)] px-3 text-[13px] font-medium text-white hover:bg-[var(--accent-hover)]"
+                className="inline-flex h-8 items-center rounded-[10px] bg-[var(--accent)] px-3 text-[13px] font-medium text-[var(--on-accent)] hover:bg-[var(--accent-hover)]"
               >
                 Reply by email
               </a>}

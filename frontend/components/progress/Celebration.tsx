@@ -4,7 +4,7 @@ import React, { useEffect, useRef } from "react";
 import { Trophy, X, Zap } from "lucide-react";
 import type { Win } from "@/lib/progress";
 
-const COLORS = ["#7cc4ff", "#3d6cff", "#a78bfa", "#f0a0ff", "#fbbf24", "#34d399"];
+const COLORS = ["#ffffff", "#d4d4d8", "#a1a1aa", "#71717a"];
 
 /** Shown only for a level or milestone that was really reached, then gone by itself. */
 export default function Celebration({ wins, onClose }: { wins: Win[]; onClose: () => void }) {
@@ -23,7 +23,7 @@ export default function Celebration({ wins, onClose }: { wins: Win[]; onClose: (
   return (
     <div className="pointer-events-none absolute inset-x-0 top-4 z-30 flex justify-center px-4" role="status">
       <Confetti />
-      <div className={`win tile tone-${main.tone} pointer-events-auto flex w-full max-w-[420px] items-center gap-4 p-4 pr-3`}>
+      <div className="win tile pointer-events-auto flex w-full max-w-[420px] items-center gap-4 p-4 pr-3">
         <span className="win-icon chip-icon h-12 w-12 rounded-2xl" aria-hidden="true">
           <Icon size={22} />
         </span>

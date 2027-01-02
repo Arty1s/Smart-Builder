@@ -35,7 +35,7 @@ export default function RunReceipt({ executionId }: { executionId: number }) {
   ].filter(Boolean);
 
   return (
-    <section className="tile tone-blue p-4 animate-fade-up sm:p-5" aria-label="Why this model">
+    <section className="tile p-4 animate-fade-up sm:p-5" aria-label="Why this model">
       {r.model ? (
         <>
           <div className="flex items-start gap-3">
@@ -65,7 +65,7 @@ export default function RunReceipt({ executionId }: { executionId: number }) {
           {r.reasons.length ? (
             <ul className="mt-4 flex flex-wrap gap-2">
               {r.reasons.map((k) => (
-                <li key={k} className="rounded-full bg-[rgba(52,211,153,0.13)] px-3 py-1 text-[12.5px] font-medium text-[#6ee7b7]">{REASONS[k] ?? k}</li>
+                <li key={k} className="rounded-full bg-[rgba(255,255,255,0.1)] px-3 py-1 text-[12.5px] font-medium text-[var(--text)]">{REASONS[k] ?? k}</li>
               ))}
             </ul>
           ) : null}

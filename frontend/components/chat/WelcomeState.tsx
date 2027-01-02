@@ -18,7 +18,7 @@ export default function WelcomeState({ name, children }: { name?: string | null;
   return (
     <div className="w-full">
       <div className="pb-9 text-center animate-fade-up">
-        <p className="mb-3 text-[15px] font-medium text-[#d3dcf0]">
+        <p className="mb-3 text-[15px] font-medium text-[var(--text)]">
           {hello}
           {name ? `, ${name}` : ""}
         </p>
@@ -28,7 +28,7 @@ export default function WelcomeState({ name, children }: { name?: string | null;
         >
           Build something <span className="text-aurora">great.</span>
         </h1>
-        <p className="mx-auto mt-4 max-w-[52ch] text-balance text-[16px] leading-relaxed text-[#d3dcf0] sm:text-[17px]">
+        <p className="mx-auto mt-4 max-w-[52ch] text-balance text-[16px] leading-relaxed text-[var(--text)] sm:text-[17px]">
           Describe it. Skept reads the task, compares every model it can use and shows you why the winner won.
         </p>
       </div>

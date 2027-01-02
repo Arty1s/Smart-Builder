@@ -18,7 +18,7 @@ export default function SidebarProgress({ userId, collapsed }: { userId: number;
     <Link
       href="/dashboard"
       title={collapsed ? `Level ${p.level.number}. ${nextUp(p)}` : undefined}
-      className={`tone-violet nav-item mb-1 flex items-center gap-3 rounded-xl ${collapsed ? "justify-center py-1" : "bg-[rgba(148,170,230,0.06)] p-2.5"}`}
+      className={`nav-item mb-1 flex items-center gap-3 rounded-xl ${collapsed ? "justify-center py-1" : "bg-[rgba(255,255,255,0.06)] p-2.5"}`}
     >
       {ring}
       {collapsed ? null : (
@@ -27,7 +27,7 @@ export default function SidebarProgress({ userId, collapsed }: { userId: number;
           <span className="mt-0.5 flex items-center gap-1 text-[12px] text-[var(--text-secondary)]">
             {p.streak.current > 1 ? (
               <>
-                <Flame size={12} className="text-[#fbbf24]" /> {plural(p.streak.current, "day")} in a row
+                <Flame size={12} className="text-[var(--text)]" /> {plural(p.streak.current, "day")} in a row
               </>
             ) : (
               `${plural(p.total, "task")} finished`

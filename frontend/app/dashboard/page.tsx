@@ -209,7 +209,7 @@ export default function DashboardPage() {
           type="month"
           value={month}
           onChange={(e) => setMonth(e.target.value)}
-          className="h-9 rounded-xl border border-[var(--hairline-strong)] bg-[rgba(148,170,230,0.08)] px-3 text-sm text-[var(--text)] hover:border-[var(--border-strong)] focus:border-[var(--accent)] focus:outline-none focus:ring-4 focus:ring-[var(--accent-subtle)]"
+          className="h-9 rounded-xl border border-[var(--hairline-strong)] bg-[rgba(255,255,255,0.08)] px-3 text-sm text-[var(--text)] hover:border-[var(--border-strong)] focus:border-[var(--accent)] focus:outline-none focus:ring-4 focus:ring-[var(--accent-subtle)]"
         />
         <Button type="submit" variant="secondary" disabled={loadingData} aria-label="Refresh">
           <RefreshCw size={15} className={loadingData ? "animate-spin" : ""} />
@@ -226,7 +226,7 @@ export default function DashboardPage() {
       <UsageExtras usage={orgUsage} />
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-        <section className="tile tone-blue flex flex-col p-5 sm:p-6 xl:col-span-2" aria-label="Spend">
+        <section className="tile flex flex-col p-5 sm:p-6 xl:col-span-2" aria-label="Spend">
           <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
             <div>
               <h2 className="text-[14px] font-medium tracking-normal text-[var(--text-secondary)]">Total spend</h2>
@@ -248,16 +248,14 @@ export default function DashboardPage() {
         </section>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 xl:grid-cols-1">
-          <StatTile tone="cyan" icon={<CheckCircle2 size={18} />} label="Tasks completed" value={String(tasksCompleted)} hint={`${orgUsage?.runs.total ?? executions.length} total runs`} />
+          <StatTile icon={<CheckCircle2 size={18} />} label="Tasks completed" value={String(tasksCompleted)} hint={`${orgUsage?.runs.total ?? executions.length} total runs`} />
           <StatTile
-            tone="violet"
             icon={<Activity size={18} />}
             label="Tokens"
             value={compact((spend?.input_tokens ?? 0) + (spend?.output_tokens ?? 0))}
             hint={`${compact(spend?.input_tokens ?? 0)} in, ${compact(spend?.output_tokens ?? 0)} out`}
           />
           <StatTile
-            tone="amber"
             icon={<Wallet size={18} />}
             label="Budget remaining"
             value={budgetRemaining !== null ? formatUsd(budgetRemaining) : "No limit"}
@@ -301,7 +299,7 @@ export default function DashboardPage() {
                       <span className="text-[var(--text-secondary)]">{k}</span>
                       <span className="font-medium tabular-nums">{v}</span>
                     </div>
-                    <div className="meter tone-blue">
+                    <div className="meter">
                       <span style={{ width: `${(v / strategyMax) * 100}%` }} />
                     </div>
                   </li>
@@ -389,7 +387,7 @@ export default function DashboardPage() {
               </thead>
               <tbody>
                 {executions.slice(0, showAllRuns ? 30 : HISTORY_PREVIEW).map((e) => (
-                  <tr key={e.id} className="border-b border-[var(--hairline)] last:border-0 hover:bg-[rgba(148,170,230,0.06)]">
+                  <tr key={e.id} className="border-b border-[var(--hairline)] last:border-0 hover:bg-[rgba(255,255,255,0.06)]">
                     <td className="max-w-[320px] px-5 py-3">
                       <Link href={`/executions/${e.id}`} className="block truncate font-medium text-[var(--text)] hover:text-[var(--accent-text)]">
                         {e.prompt ? e.prompt : `Execution #${e.id}`}
@@ -463,18 +461,16 @@ function StatTile({
   label,
   value,
   hint,
-  tone,
   progress,
 }: {
   icon: React.ReactNode;
   label: string;
   value: string;
   hint?: string;
-  tone: "cyan" | "violet" | "amber";
   progress?: number | null;
 }) {
   return (
-    <div className={`tile tone-${tone} flex min-w-0 flex-col justify-center p-5`}>
+    <div className="tile flex min-w-0 flex-col justify-center p-5">
       <div className="flex items-center gap-4">
         <span className="chip-icon h-11 w-11 rounded-2xl" aria-hidden="true">{icon}</span>
         <div className="min-w-0">
@@ -529,10 +525,10 @@ function SpendChart({ series, max }: { series: Array<{ day: string; value: numbe
     <div className="relative" ref={boxRef}>
       <svg height={H} viewBox={`0 0 ${W} ${H}`} className="block w-full" role="img" aria-label="Daily spend bar chart" onMouseLeave={() => setHover(null)}>
         <defs>
-          {/* userSpace, so a tall bar reaches the bright end and a short one stays blue. */}
+          {/* userSpace, so a tall bar reaches the bright end and a short one stays dim. */}
           <linearGradient id="spend-bar" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={padT + plotH} y2={padT}>
-            <stop offset="0" stopColor="#2f6bff" />
-            <stop offset="1" stopColor="#5fd0ff" />
+            <stop offset="0" stopColor="rgb(var(--t1))" />
+            <stop offset="1" stopColor="rgb(var(--t2))" />
           </linearGradient>
         </defs>
         {ticks.map((t, i) => {
@@ -584,7 +580,7 @@ function Donut({ items, total }: { items: Array<{ label: string; value: number }
   let off = 0;
   return (
     <svg width="148" height="148" viewBox="0 0 140 140" className="shrink-0" role="img" aria-label="Model mix">
-      <circle cx="70" cy="70" r={r} fill="none" stroke="rgba(148,170,230,0.12)" strokeWidth="16" />
+      <circle cx="70" cy="70" r={r} fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="16" />
       {items.map((it, i) => {
         const frac = total > 0 ? it.value / total : 0;
         const dash = Math.max(0, frac * circ - gap);

@@ -6,7 +6,7 @@ export default function UsageSummary({ execution }: { execution: Execution | nul
   return (
     <Card className="text-sm space-y-1">
       <div className="font-semibold mb-2">Usage summary</div>
-      {!execution && <p className="text-gray-500">No execution yet.</p>}
+      {!execution && <p className="text-[var(--muted)]">No execution yet.</p>}
       {execution && (
         <>
           <div>Status: {execution.status}</div>

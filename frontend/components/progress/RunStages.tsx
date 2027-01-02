@@ -25,7 +25,7 @@ export default function RunStages({ stage, pick }: { stage: string | null; pick:
   // Collaborating only happens in multi-agent runs, so it is not promised up front.
   const steps = STAGE_ORDER.filter((s) => s !== "Collaborating" || s === stage);
   return (
-    <div className="tile tone-blue w-full max-w-[560px] p-4" role="status">
+    <div className="tile w-full max-w-[560px] p-4" role="status">
       <div className="flex items-baseline justify-between gap-3">
         <p className="run-shimmer text-[15px] font-semibold">{DOING[STAGE_ORDER[at]]}</p>
         <span className="text-[12.5px] tabular-nums text-[var(--muted)]" aria-hidden="true">{seconds}s</span>

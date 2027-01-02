@@ -7,20 +7,18 @@ export default function PageHeader({
   eyebrow,
   icon,
   actions,
-  tone = "blue",
 }: {
   title: React.ReactNode;
   description?: React.ReactNode;
   eyebrow?: string;
   icon?: React.ReactNode;
   actions?: React.ReactNode;
-  tone?: "blue" | "cyan" | "violet" | "pink" | "amber" | "green";
 }) {
   return (
     <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div className="flex min-w-0 items-start gap-3.5">
         {icon ? (
-          <div className={`chip-icon tone-${tone} mt-0.5 h-11 w-11 rounded-2xl`}>
+          <div className="chip-icon mt-0.5 h-11 w-11 rounded-2xl">
             {icon}
           </div>
         ) : null}

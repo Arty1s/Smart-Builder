@@ -246,7 +246,7 @@ export default function Sidebar() {
           collapsed ? "justify-center" : ""
         } ${active ? "text-[var(--text)]" : "text-[var(--text-secondary)] hover:text-[var(--text)]"}`}
       >
-        <IconComp size={18} className={active ? "text-[#9dbbff]" : ""} />
+        <IconComp size={18} className={active ? "text-[var(--text)]" : ""} />
         {!collapsed && <span className="flex-1 truncate">{label}</span>}
         {!collapsed && opts?.badge}
       </Link>
@@ -282,7 +282,7 @@ export default function Sidebar() {
         <Link
           href="/chat"
           title={collapsed ? "New chat" : undefined}
-          className={`flex items-center btn-primary gap-2.5 rounded-xl text-[14px] font-semibold text-white ${
+          className={`flex items-center btn-primary gap-2.5 rounded-xl text-[14px] font-semibold text-[var(--on-accent)] ${
             collapsed ? "h-10 w-10 justify-center" : "px-3.5 py-2.5"
           }`}
         >
@@ -313,7 +313,7 @@ export default function Sidebar() {
         {user.is_admin ? navItem("/admin/analytics", "Analytics", LineChart) : null}
         {user.is_admin ? navItem("/admin/social", "Social hub", Megaphone, {
               badge: dueCount ? (
-                <span className="rounded-full bg-amber-500/20 px-2 text-[11.5px] font-semibold tabular-nums text-[var(--warning)]" aria-label={`${dueCount} due now`}>
+                <span className="rounded-full bg-[var(--warning-bg)] px-2 text-[11.5px] font-semibold tabular-nums text-[var(--warning)]" aria-label={`${dueCount} due now`}>
                   {dueCount}
                 </span>
               ) : null,
@@ -343,7 +343,7 @@ export default function Sidebar() {
                   (e.target as HTMLInputElement).blur();
                 }
               }}
-              className="w-full rounded-xl border border-[var(--hairline)] bg-[rgba(148,170,230,0.07)] py-2 pl-9 pr-16 text-[13px] text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-none focus:ring-4 focus:ring-[var(--accent-subtle)]"
+              className="w-full rounded-xl border border-[var(--hairline)] bg-[rgba(255,255,255,0.07)] py-2 pl-9 pr-16 text-[13px] text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-none focus:ring-4 focus:ring-[var(--accent-subtle)]"
             />
             <span className="kbd pointer-events-none absolute hidden md:inline-flex right-2.5 top-1/2 -translate-y-1/2" aria-hidden="true">
               {isMac ? "⌘" : "Ctrl"} K
@@ -424,7 +424,7 @@ export default function Sidebar() {
             }`}
             title={collapsed ? displayName(user) : undefined}
           >
-            <div className="chip-icon tone-violet h-8 w-8 rounded-full text-xs font-semibold">
+            <div className="chip-icon h-8 w-8 rounded-full text-xs font-semibold">
               {initials(user)}
             </div>
             {!collapsed && (
@@ -557,7 +557,7 @@ function ConvItem({
         </button>
       )}
       {/* Out of flow until needed, so titles get the full width. */}
-      <div className="pointer-events-none absolute right-1 flex items-center gap-0.5 rounded-md bg-[#16203c] opacity-0 group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100">
+      <div className="pointer-events-none absolute right-1 flex items-center gap-0.5 rounded-md bg-[var(--panel-2)] opacity-0 group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100">
         <button onClick={onTogglePin} aria-label={pinned ? "Unpin" : "Pin"} title={pinned ? "Unpin" : "Pin"} className="p-1 text-[var(--muted)] hover:text-[var(--accent)]">
           <Pin size={12} className={pinned ? "fill-[var(--accent)] text-[var(--accent)]" : ""} />
         </button>

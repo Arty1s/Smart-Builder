@@ -91,7 +91,7 @@ export default function NewsletterView({ onNotice }: { onNotice: (text: string) 
     <div className="space-y-4">
       {error ? <ErrorBanner message={error} /> : null}
       {!data.email_ready ? (
-        <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-[13.5px] text-[var(--warning)]">
+        <p className="rounded-lg border border-[var(--warning-line)] bg-[var(--warning-bg)] px-4 py-2.5 text-[13.5px] text-[var(--warning)]">
           Email isn’t set up yet, so newsletters can’t be sent. You can write and plan them, and people can already sign up on the website.
         </p>
       ) : null}

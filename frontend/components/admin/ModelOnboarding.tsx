@@ -70,7 +70,7 @@ export default function ModelOnboarding({ className }: ModelOnboardingProps) {
         )}
       </div>
 
-      {loading && <p className="text-sm text-slate-500">Loading onboarding status…</p>}
+      {loading && <p className="text-sm text-[var(--text-secondary)]">Loading onboarding status…</p>}
 
       {error && (
         <div className="mb-4 text-sm text-red-600">{error}</div>
@@ -89,14 +89,14 @@ export default function ModelOnboarding({ className }: ModelOnboardingProps) {
             <li key={step.id} className="flex items-start gap-3">
               <span
                 className={`mt-0.5 inline-flex h-5 w-5 items-center justify-center rounded-full text-xs font-bold ${
-                  step.done ? "bg-emerald-500 text-white" : "bg-slate-200 text-slate-600"
+                  step.done ? "bg-[var(--success)] text-[var(--on-accent)]" : "bg-[var(--panel-2)] text-[var(--text-secondary)]"
                 }`}
               >
                 {step.done ? "✓" : "•"}
               </span>
               <div>
                 <div className="font-medium">{step.label}</div>
-                <div className="text-xs text-slate-500">{step.detail}</div>
+                <div className="text-xs text-[var(--text-secondary)]">{step.detail}</div>
               </div>
             </li>
           ))}
@@ -104,7 +104,7 @@ export default function ModelOnboarding({ className }: ModelOnboardingProps) {
       )}
 
       {status && (
-        <div className="grid grid-cols-2 gap-2 text-xs text-slate-600 mb-4">
+        <div className="grid grid-cols-2 gap-2 text-xs text-[var(--text-secondary)] mb-4">
           <div>Providers: {status.providers_configured} ({status.providers_enabled} enabled)</div>
           <div>Models: {status.models_registered}</div>
           <div>Verified: {status.verified_models}</div>
@@ -112,7 +112,7 @@ export default function ModelOnboarding({ className }: ModelOnboardingProps) {
         </div>
       )}
 
-      {syncResult && <div className="mb-3 text-sm text-emerald-600">{syncResult}</div>}
+      {syncResult && <div className="mb-3 text-sm text-[var(--success)]">{syncResult}</div>}
 
       <Button onClick={handleSync} disabled={syncing || !discoverAvailable}>
         {syncing ? "Syncing…" : "Sync models"}

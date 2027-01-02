@@ -93,10 +93,10 @@ export default function ApprovalBanner({
   };
 
   return (
-    <Card className={`border-amber-500/40 bg-amber-500/5 ${className || ""}`}>
+    <Card className={`border-[var(--warning-line)] bg-[var(--warning-bg)] ${className || ""}`}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="text-sm font-semibold text-amber-700 dark:text-amber-300">
+          <div className="text-sm font-semibold text-[var(--warning)]">
             Approval required
           </div>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">

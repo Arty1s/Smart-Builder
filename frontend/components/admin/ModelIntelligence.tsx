@@ -31,12 +31,12 @@ function fmtNum(v: number | null | undefined, digits = 3): string {
 function StatusChip({ status }: { status: string }) {
   const color =
     status === "active"
-      ? "bg-emerald-500/15 text-emerald-600"
+      ? "bg-[var(--success-bg)] text-[var(--success)]"
       : status === "degraded"
-      ? "bg-amber-500/15 text-amber-600"
+      ? "bg-[var(--warning-bg)] text-[var(--warning)]"
       : status === "disabled" || status === "deprecated"
       ? "bg-red-500/15 text-red-600"
-      : "bg-slate-500/15 text-slate-600";
+      : "bg-[var(--panel-2)] text-[var(--text-secondary)]";
   return <span className={`px-2 py-0.5 rounded text-xs ${color}`}>{status}</span>;
 }
 
@@ -416,7 +416,7 @@ export default function ModelIntelligence() {
                   <td className="py-2">
                     {r.name ?? r.model_id}
                     {r.is_router_pick ? (
-                      <span className="ml-2 rounded bg-[var(--accent)] px-1.5 py-0.5 text-[11px] font-medium text-white">
+                      <span className="ml-2 rounded bg-[var(--accent)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--on-accent)]">
                         ROUTER PICK
                       </span>
                     ) : r.is_ranking_pick ? (

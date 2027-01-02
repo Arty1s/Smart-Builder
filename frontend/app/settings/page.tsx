@@ -506,7 +506,7 @@ export default function SettingsPage() {
 
   return (
     <div className="space-y-8">
-      <PageHeader title="Settings" description="Your account, workspace, billing and API access." icon={<SettingsIcon size={20} />} tone="violet" />
+      <PageHeader title="Settings" description="Your account, workspace, billing and API access." icon={<SettingsIcon size={20} />} />
     <div className="flex flex-col gap-6 md:flex-row md:gap-8">
       <nav className="flex shrink-0 gap-1 overflow-x-auto md:w-52 md:flex-col md:space-y-0.5" aria-label="Settings sections">
         {SECTIONS.map((s) => {
@@ -520,7 +520,7 @@ export default function SettingsPage() {
               section === s ? "text-[var(--text)]" : "text-[var(--text-secondary)] hover:text-[var(--text)]"
             }`}
           >
-            <Icon size={16} className={section === s ? "text-[#9dbbff]" : ""} aria-hidden="true" />
+            <Icon size={16} className={section === s ? "text-[var(--text)]" : ""} aria-hidden="true" />
             {s}
           </button>
           );
@@ -647,7 +647,7 @@ export default function SettingsPage() {
         {section === "Billing" && (
           <div className="space-y-4">
             {subscription?.test_mode === true && (
-              <div role="status" className="text-sm rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400 px-3 py-2">
+              <div role="status" className="text-sm rounded-xl border border-[var(--warning-line)] bg-[var(--warning-bg)] text-[var(--warning)] px-3 py-2">
                 Test mode — no real charges. Subscriptions and invoices here are records only.
               </div>
             )}
@@ -675,7 +675,7 @@ export default function SettingsPage() {
                 <EmptyState title="No subscription data" description="Subscription state is not available yet." />
               )}
               {plansProvisional && (
-                <p className="text-xs text-amber-600 dark:text-amber-400 mt-3">
+                <p className="text-xs text-[var(--warning)] mt-3">
                   Prices are provisional business assumptions and subject to change.
                 </p>
               )}
@@ -690,7 +690,7 @@ export default function SettingsPage() {
                   {plans.map((plan) => {
                     const isCurrent = currentTier === String(plan.tier || plan.name).toUpperCase();
                     return (
-                      <div key={plan.plan} className={isCurrent ? "tile tone-blue p-4 text-sm" : "rounded-[18px] border border-[var(--hairline-strong)] p-4 text-sm"}>
+                      <div key={plan.plan} className={isCurrent ? "tile p-4 text-sm" : "rounded-[18px] border border-[var(--hairline-strong)] p-4 text-sm"}>
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-semibold">{plan.name}</span>
                           {isCurrent && <Badge variant="accent">Current</Badge>}

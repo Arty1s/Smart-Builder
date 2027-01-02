@@ -18,7 +18,7 @@ export default function UsageExtras({ usage }: { usage: MyUsage | null }) {
   return (
     <div className="space-y-3">
       {nearLimit && limit?.cap_usd ? (
-        <div role="status" className={`rounded-xl border px-4 py-3 text-[13.5px] ${over ? "border-red-500/40 bg-red-500/5" : "border-amber-500/40 bg-amber-500/5"}`}>
+        <div role="status" className={`rounded-xl border px-4 py-3 text-[13.5px] ${over ? "border-red-500/40 bg-red-500/5" : "border-[var(--warning-line)] bg-[var(--warning-bg)]"}`}>
           <strong className="font-semibold">{over ? "You have reached your spending limit." : `You have used ${Math.round((limit.used_pct || 0) * 100)}% of your spending limit.`}</strong>{" "}
           <span className="text-[var(--text-secondary)]">{money(usage.spend.total_cost_usd)} of {money(limit.cap_usd)} this month.</span>
         </div>

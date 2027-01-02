@@ -3,7 +3,7 @@
 ## Brand
 - Name: **Skept**. Tagline: "We challenge your blind loyalty towards AIs."
 - Accent: electric blue `#2f6bff` dark / `#1f5bff` light (hover `#4b80ff` / `#1749d6`), used for primary buttons, active nav, links and focus rings.
-- Gradients: the signed-in app sits on one night-sea video loop and colours tiles by tone, see "Signed-in app skin". No emoji nav, no cards-in-cards.
+- Gradients: the signed-in app sits on one night-sea video loop and uses one tone, see "Signed-in app skin". No emoji nav, no cards-in-cards.
 - Radius: 10px controls, 14px cards, 16px (rounded-2xl) for large interactive tiles and the composer.
 
 ## Theme
@@ -15,12 +15,13 @@
 - Tailwind: keep utility classes but reference vars via arbitrary values (e.g. `bg-[var(--panel)]`); define `--panel` etc. in globals.css. Do not rewrite every file — new/edited UI uses vars; legacy gray-800 panels acceptable until touched.
 
 ## Signed-in app skin
-- Lives in `frontend/app/app.css`, scoped under `.app` (set by `AppShell` on authed routes only). The public site never sees it.
-- `SeaBackdrop` (`public/media/sea-loop.mp4`, a seamless 15 s loop we rendered ourselves with `scripts/render-sea.py`) is the single background: full strength on the chat home, dimmed (`calm`) on pages people read. Reduced-motion and data-saver visitors get the still poster.
-- `Card` / `.surface` is neutral glass. Use it by default.
-- `.tile` + `.tone-*` (blue, cyan, violet, pink, amber, green, slate) is a tinted card for headline numbers and choices. A tone means something: task type, project type or metric. Do not tone everything on a page.
-- `.chip-icon` (gradient icon square), `.cover` (project covers), `.meter` (progress) and `.text-aurora` (one phrase or number per page) read the same tones.
-- Data charts keep `--chart-1..5` for categories; gradients are only for single-series bars.
+- Lives in `frontend/app/app.css`, scoped under `.app` (set by `AppShell` on signed-in routes, and by the sign-in and password pages). The rest of the public site never sees it and stays navy and blue.
+- One tone (owner's decision, Jan 2027): black, white and the greys between. Brightness shows what matters and white is the accent. Red is only for errors, failures and a hovered delete. Do not add hues for categories, statuses or milestones: use icon and wording.
+- `.app` overrides the `globals.css` tokens, so use `var(--...)` and never a hex or Tailwind colour. Text on `--accent` or `.btn-primary` is `var(--on-accent)`, not white.
+- `SeaBackdrop` (`public/media/sea-loop-mono.mp4`, a seamless 15 s loop we rendered ourselves with `scripts/render-sea.py`) is the single background: full strength on the chat home, dimmed (`calm`) on pages people read. Reduced-motion and data-saver visitors get the still poster.
+- `Card` / `.surface` is neutral glass. Use it by default. `.tile` is a brighter card for headline numbers and choices. Do not use it for everything on a page.
+- `.chip-icon` (icon square), `.cover` (project covers), `.meter` (progress) and `.text-aurora` (one phrase or number per page) share the same greys.
+- Charts use `--chart-1..5`, which are grey steps here, always with a legend and labels.
 
 ## Momentum (levels, streaks, receipts)
 - Lives in `frontend/components/progress` and `lib/progress.ts`, fed by `GET /progress/me` and `GET /executions/{id}/receipt`.

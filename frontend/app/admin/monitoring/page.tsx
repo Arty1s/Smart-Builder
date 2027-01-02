@@ -72,7 +72,7 @@ function Monitoring() {
           <Section title="Open alerts" subtitle="Alerts close by themselves once the cause is gone. Admins see new ones on every page.">
             {alerts.open.length === 0 ? (
               <p className="flex items-center gap-2 text-[13.5px] text-[var(--text-secondary)]">
-                <CheckCircle2 size={16} className="text-emerald-500" /> Nothing needs attention.
+                <CheckCircle2 size={16} className="text-[var(--success)]" /> Nothing needs attention.
               </p>
             ) : (
               <ul className="space-y-3">
@@ -104,7 +104,7 @@ function Monitoring() {
 function AlertRow({ alert: a, busy, onAction }: { alert: PlatformAlert; busy: boolean; onAction: (action: "acknowledge" | "resolve") => void }) {
   const critical = a.severity === "critical";
   return (
-    <li className={`flex flex-wrap items-start gap-3 rounded-xl border p-4 ${critical ? "border-red-500/40 bg-red-500/5" : "border-amber-500/40 bg-amber-500/5"}`}>
+    <li className={`flex flex-wrap items-start gap-3 rounded-xl border p-4 ${critical ? "border-red-500/40 bg-red-500/5" : "border-[var(--warning-line)] bg-[var(--warning-bg)]"}`}>
       <AlertTriangle size={17} className={`mt-0.5 shrink-0 ${critical ? "text-[var(--danger)]" : "text-[var(--warning)]"}`} />
       <div className="min-w-0 flex-1 basis-60">
         <div className="flex flex-wrap items-center gap-2 text-[14px] font-semibold">

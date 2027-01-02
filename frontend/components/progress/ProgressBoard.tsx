@@ -23,7 +23,7 @@ export default function ProgressBoard({ userId }: { userId: number }) {
   return (
     <div className="space-y-4">
       <div className="grid gap-4 lg:grid-cols-5">
-        <section className="tile tone-violet flex flex-col gap-6 p-6 sm:flex-row sm:items-center sm:p-8 lg:col-span-3" aria-label="Level">
+        <section className="tile flex flex-col gap-6 p-6 sm:flex-row sm:items-center sm:p-8 lg:col-span-3" aria-label="Level">
           <Ring share={levelShare(p)} size={168} stroke={14} label={`Progress to level ${p.level.number + 1}`}>
             <span className="block text-[58px] font-semibold leading-none tracking-[-0.05em] tabular-nums">{p.level.number}</span>
             <span className="text-[13px] text-[var(--text-secondary)]">level</span>
@@ -33,13 +33,13 @@ export default function ProgressBoard({ userId }: { userId: number }) {
             <p className="mt-2 text-[15px] text-[var(--text-secondary)]">
               {p.total ? `${plural(p.total, "task")} finished so far.` : "Every finished task counts. The first one takes you to level 2."}
             </p>
-            <Link href="/chat" className="btn-primary press mt-5 inline-flex h-11 items-center gap-2 rounded-xl px-5 text-[14.5px] font-semibold text-white">
+            <Link href="/chat" className="btn-primary press mt-5 inline-flex h-11 items-center gap-2 rounded-xl px-5 text-[14.5px] font-semibold text-[var(--on-accent)]">
               Build something <ArrowRight size={16} />
             </Link>
           </div>
         </section>
 
-        <section className="tile tone-cyan flex flex-col justify-between gap-5 p-6 lg:col-span-2" aria-label="This week">
+        <section className="tile flex flex-col justify-between gap-5 p-6 lg:col-span-2" aria-label="This week">
           <div>
             <h2 className="text-[14px] font-medium tracking-normal text-[var(--text-secondary)]">This week</h2>
             <p className="mt-1 text-[36px] font-semibold leading-none tracking-[-0.04em] tabular-nums">
@@ -55,7 +55,7 @@ export default function ProgressBoard({ userId }: { userId: number }) {
             <div className="flex gap-1" role="radiogroup" aria-labelledby="goal-label">
               {GOALS.map((n) => (
                 <button key={n} type="button" role="radio" aria-checked={goal === n} onClick={() => setGoal(n)}
-                  className={`press h-9 min-w-9 rounded-lg px-2.5 font-semibold tabular-nums ${goal === n ? "bg-[#22d3ee] text-[#04202a]" : "bg-[rgba(148,170,230,0.1)] text-[var(--text-secondary)] hover:text-[var(--text)]"}`}>
+                  className={`press h-9 min-w-9 rounded-lg px-2.5 font-semibold tabular-nums ${goal === n ? "bg-[var(--accent)] text-[var(--on-accent)]" : "bg-[rgba(255,255,255,0.1)] text-[var(--text-secondary)] hover:text-[var(--text)]"}`}>
                   {n}
                 </button>
               ))}
@@ -65,11 +65,11 @@ export default function ProgressBoard({ userId }: { userId: number }) {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <Record tone="amber" icon={Flame} label="Days in a row" value={String(p.streak.current)}
+        <Record icon={Flame} label="Days in a row" value={String(p.streak.current)}
           hint={p.streak.best > p.streak.current ? `Your best is ${p.streak.best}` : "One day off a week never breaks it"} />
-        <Record tone="green" icon={CalendarCheck} label="Best day" value={p.best_day ? plural(p.best_day.count, "task") : "–"}
+        <Record icon={CalendarCheck} label="Best day" value={p.best_day ? plural(p.best_day.count, "task") : "–"}
           hint={p.best_day ? longDate(p.best_day.day) : "Your record will show up here"} />
-        <Record tone="blue" icon={Layers} label="Models picked for you" value={String(p.models_used)}
+        <Record icon={Layers} label="Models picked for you" value={String(p.models_used)}
           hint={p.models_used ? "Chosen by comparing scores, speed and cost" : "None connected yet"} />
       </div>
 
@@ -94,9 +94,9 @@ function longDate(day: string) {
   return new Date(`${day}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
 }
 
-function Record({ tone, icon: Icon, label, value, hint }: { tone: string; icon: LucideIcon; label: string; value: string; hint: string }) {
+function Record({ icon: Icon, label, value, hint }: { icon: LucideIcon; label: string; value: string; hint: string }) {
   return (
-    <div className={`tile tone-${tone} flex items-center gap-4 p-5`}>
+    <div className="tile flex items-center gap-4 p-5">
       <span className="chip-icon h-11 w-11 rounded-2xl" aria-hidden="true"><Icon size={19} /></span>
       <div className="min-w-0">
         <p className="text-[13px] font-medium text-[var(--text-secondary)]">{label}</p>
@@ -114,9 +114,9 @@ function MilestoneTile({ m }: { m: Milestone }) {
   if (!copy) return null;
   const Icon = ICONS[m.id.split("_")[0]] ?? Trophy;
   return (
-    <li className={`tone-${copy.tone} ${m.earned ? "tile" : "surface"} flex flex-col p-4`}>
+    <li className={`${m.earned ? "tile" : "surface"} flex flex-col p-4`}>
       <div className="flex items-center justify-between">
-        <span className={`${m.earned ? "chip-icon" : "inline-flex items-center justify-center bg-[rgba(148,170,230,0.1)] text-[var(--muted)]"} h-10 w-10 rounded-xl`} aria-hidden="true">
+        <span className={`${m.earned ? "chip-icon" : "inline-flex items-center justify-center bg-[rgba(255,255,255,0.1)] text-[var(--muted)]"} h-10 w-10 rounded-xl`} aria-hidden="true">
           {m.earned ? <Icon size={18} /> : <Lock size={16} />}
         </span>
         {m.earned ? null : <span className="text-[12.5px] tabular-nums text-[var(--text-secondary)]">{m.value} of {m.target}</span>}

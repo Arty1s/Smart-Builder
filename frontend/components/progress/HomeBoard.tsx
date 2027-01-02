@@ -23,7 +23,7 @@ export default function HomeBoard({ progress: p }: { progress: Progress }) {
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       {settled || p.recent_chats.length ? <Resume progress={p} /> : <Setup progress={p} done={setupDone} />}
-      <section className="tile tone-violet flex flex-col justify-between gap-5 p-5" aria-label="Your momentum">
+      <section className="tile flex flex-col justify-between gap-5 p-5" aria-label="Your momentum">
         <div className="flex items-center gap-4">
           <Ring share={levelShare(p)} size={76} stroke={7} label={`Progress to level ${p.level.number + 1}`}>
             <span className="block text-[24px] font-semibold leading-none tabular-nums">{p.level.number}</span>
@@ -35,7 +35,7 @@ export default function HomeBoard({ progress: p }: { progress: Progress }) {
               {week >= goal ? `Weekly goal reached: ${plural(week, "task")} done` : `${week} of ${goal} tasks this week`}
             </p>
             {p.streak.current > 1 ? (
-              <p className="mt-1 flex items-center gap-1.5 text-[13px] font-medium text-[#fcd34d]">
+              <p className="mt-1 flex items-center gap-1.5 text-[13px] font-medium text-[var(--text)]">
                 <Flame size={14} /> {plural(p.streak.current, "day")} in a row
               </p>
             ) : null}
@@ -52,7 +52,7 @@ function Resume({ progress }: { progress: Progress }) {
   const [last, ...others] = progress.recent_chats;
   if (!last) {
     return (
-      <section className="tile tone-blue flex flex-col justify-center p-5">
+      <section className="tile flex flex-col justify-center p-5">
         <p className="text-[19px] font-semibold tracking-[-0.02em]">Your next chat lands here</p>
         <p className="mt-1 text-[13.5px] text-[var(--text-secondary)]">So you can pick it up again in one tap.</p>
       </section>
@@ -60,7 +60,7 @@ function Resume({ progress }: { progress: Progress }) {
   }
   const failed = last.status === "FAILED";
   return (
-    <section className="tile tone-blue flex flex-col p-5" aria-label="Pick up where you left off">
+    <section className="tile flex flex-col p-5" aria-label="Pick up where you left off">
       <p className="text-[13px] font-medium text-[var(--text-secondary)]">Pick up where you left off</p>
       <Link href={`/chat?conversationId=${last.conversation_id}`} className="press group mt-1.5 block flex-1 rounded-lg">
         <span className="flex items-start justify-between gap-3">
@@ -91,7 +91,7 @@ function Resume({ progress }: { progress: Progress }) {
 function Setup({ progress, done, wide = false }: { progress: Progress; done: number; wide?: boolean }) {
   const next = progress.setup.find((s) => !s.done)?.id;
   return (
-    <section className="tile tone-green p-5" aria-label="Getting started">
+    <section className="tile p-5" aria-label="Getting started">
       <div className="flex items-baseline justify-between gap-3">
         <p className="text-[17px] font-semibold tracking-[-0.02em]">{done === 1 ? "You’ve already started" : "Getting set up"}</p>
         <p className="text-[13px] tabular-nums text-[var(--text-secondary)]">{done} of {progress.setup.length}</p>

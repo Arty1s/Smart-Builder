@@ -16,14 +16,7 @@ import Dialog from "@/components/ui/Dialog";
 import EvidenceBadge from "@/components/efficiency/EvidenceBadge";
 import type { Model, Provider } from "@/lib/types";
 
-function providerBrand(provider?: Provider | null) {
-  const name = (provider?.name || "").toLowerCase();
-  if (name.includes("anthropic") || name.includes("claude")) return { initial: "A", color: "#d97706" };
-  if (name.includes("openai") || name.includes("gpt") || name.includes("codex")) return { initial: "O", color: "#10a37f" };
-  if (name.includes("google") || name.includes("gemini")) return { initial: "G", color: "#4285f4" };
-  if (name.includes("deepseek")) return { initial: "D", color: "#4d6bfe" };
-  return { initial: (provider?.name || "?").charAt(0).toUpperCase() || "?", color: "#6b7280" };
-}
+const providerInitial = (provider?: Provider | null) => (provider?.name || "?").charAt(0).toUpperCase() || "?";
 
 function formatContext(ctx?: number | null) {
   if (!ctx) return "Not published";
@@ -178,7 +171,6 @@ export default function ModelsPage() {
         title="Explore models"
         description="Every model Skept can route to. Compare up to three side by side."
         icon={<Layers size={20} />}
-        tone="cyan"
       />
       {error && <div className="text-sm text-red-600 dark:text-red-400">{error}</div>}
 
@@ -253,18 +245,16 @@ export default function ModelsPage() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {filtered.map((m) => {
             const provider = providerFor(m.provider_id);
-            const brand = providerBrand(provider);
             const available = isAvailable(m, provider);
             const selected = compare.includes(m.id);
             return (
               <Card key={m.id} className="flex flex-col">
                 <div className="flex items-start gap-3">
                   <div
-                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-[17px] font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]"
-                    style={{ background: `linear-gradient(140deg, color-mix(in srgb, ${brand.color} 70%, white), ${brand.color} 60%)` }}
+                    className="chip-icon h-11 w-11 rounded-2xl text-[17px] font-semibold"
                     aria-hidden="true"
                   >
-                    {brand.initial}
+                    {providerInitial(provider)}
                   </div>
                   <div className="min-w-0 flex-1">
                     <h2 className="truncate text-[15.5px] font-semibold">{m.display_name || m.name}</h2>
@@ -328,10 +318,9 @@ export default function ModelsPage() {
           <div className="space-y-2">
             <div className="flex items-center gap-2">
               <div
-                className="w-8 h-8 rounded-md flex items-center justify-center text-white font-semibold"
-                style={{ backgroundColor: providerBrand(detailProvider).color }}
+                className="chip-icon h-8 w-8 rounded-md font-semibold"
               >
-                {providerBrand(detailProvider).initial}
+                {providerInitial(detailProvider)}
               </div>
               <div className="text-xs text-[var(--text-secondary)]">{providerName(detailModel.provider_id)}</div>
             </div>
@@ -376,7 +365,7 @@ export default function ModelsPage() {
               <EvidenceBadge evidence="DECLARED" />
             </div>
             {isMock(detailModel, detailProvider) && (
-              <div className="text-xs text-amber-600 dark:text-amber-400">Simulated — mock provider</div>
+              <div className="text-xs text-[var(--warning)]">Simulated — mock provider</div>
             )}
             {!hasVerificationDate(detailModel, detailProvider) && (
               <div className="text-xs text-[var(--text-secondary)]">Unverified — no verification date</div>

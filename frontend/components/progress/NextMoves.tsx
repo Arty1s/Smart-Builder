@@ -18,7 +18,7 @@ export default function NextMoves({ onPick }: { onPick: (prompt: string) => void
         {MOVES.map((m) => (
           <button key={m.title} type="button" onClick={() => onPick(m.prompt)} title={m.prompt} className="move press flex items-center justify-between gap-2 rounded-xl px-3.5 py-3 text-left text-[13.5px] font-medium">
             {m.title}
-            <ArrowUpRight size={15} className="shrink-0 text-[#9dbbff]" />
+            <ArrowUpRight size={15} className="shrink-0 text-[var(--text)]" />
           </button>
         ))}
       </div>

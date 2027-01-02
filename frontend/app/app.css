@@ -5,31 +5,53 @@
    Two ideas carry the look:
    1. One night sea behind the whole window, a seamless video loop;
       the sidebar and cards are tinted glass on top of it.
-   2. "Tones": a tile picks a hue with .tone-*, and the shared recipes
-      (.tile, .chip-icon, .cover, .meter) read it from --t1 / --t2.
+   2. One tone: black, white and the greys between. Brightness shows what
+      matters, white is the accent, and red is kept for things that failed.
    ================================================================== */
 
 .app {
-  --t1: 47 107 255;
-  --t2: 56 189 248;
-  --card-top: rgba(24, 33, 58, 0.82);
-  --card-bottom: rgba(12, 17, 32, 0.82);
-  --hairline: rgba(148, 170, 230, 0.13);
-  --hairline-strong: rgba(148, 170, 230, 0.26);
-  --muted: #8b95ae;
+  --bg: #08090a;
+  --sidebar: #0c0d0e;
+  --panel: #121315;
+  --panel-2: #1a1b1e;
+  --composer: #0f1012;
+  --border: #26272b;
+  --border-strong: #3d3f45;
+  --hover: #1c1d20;
+  --text: #f5f5f6;
+  --text-secondary: #b3b4b9;
+  --muted: #8d8f96;
+  --accent: #f5f5f6;
+  --accent-hover: #ffffff;
+  --accent-text: #ffffff;
+  --accent-subtle: rgba(255, 255, 255, 0.1);
+  --accent-ring: rgba(255, 255, 255, 0.34);
+  --on-accent: #0b0c0d;
+  /* Done and careful read by icon and wording; only failure gets a colour. */
+  --success: #f5f5f6;
+  --success-bg: rgba(255, 255, 255, 0.12);
+  --success-line: rgba(255, 255, 255, 0.24);
+  --warning: #d6d7db;
+  --warning-bg: rgba(255, 255, 255, 0.06);
+  --warning-line: rgba(255, 255, 255, 0.3);
+  --chart-1: #f5f5f6;
+  --chart-2: #a9abb2;
+  --chart-3: #74767e;
+  --chart-4: #4c4e55;
+  --chart-5: #303238;
+  /* Dim and bright ends of every gradient. */
+  --t1: 122 125 133;
+  --t2: 240 241 244;
+  --card-top: rgba(28, 29, 32, 0.8);
+  --card-bottom: rgba(15, 16, 18, 0.84);
+  --hairline: rgba(255, 255, 255, 0.09);
+  --hairline-strong: rgba(255, 255, 255, 0.18);
   /* color-scheme: dark already draws a light picker icon. */
   --picker-filter: none;
   position: relative;
   isolation: isolate;
+  color: var(--text);
 }
-
-.tone-blue { --t1: 47 107 255; --t2: 56 189 248; }
-.tone-cyan { --t1: 8 145 178; --t2: 34 211 238; }
-.tone-violet { --t1: 124 92 255; --t2: 217 70 239; }
-.tone-pink { --t1: 217 70 239; --t2: 251 113 133; }
-.tone-amber { --t1: 245 130 32; --t2: 250 204 21; }
-.tone-green { --t1: 5 150 105; --t2: 52 211 153; }
-.tone-slate { --t1: 71 88 140; --t2: 148 170 220; }
 
 /* ------------------------------ Sea ------------------------------ */
 /* Looping night water, see components/layout/SeaBackdrop.tsx. */
@@ -39,7 +61,7 @@
   z-index: -1;
   overflow: hidden;
   pointer-events: none;
-  background: #060a14;
+  background: #08090a;
 }
 .app-sea video,
 .app-sea canvas {
@@ -54,14 +76,14 @@
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(5, 8, 17, 0.42), rgba(5, 8, 17, 0.3) 45%, rgba(5, 8, 17, 0.62));
+  background: linear-gradient(180deg, rgba(8, 9, 10, 0.5), rgba(8, 9, 10, 0.42) 45%, rgba(8, 9, 10, 0.68));
 }
 .app-sea::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: 1;
-  background: rgba(6, 10, 21, 0.74);
+  background: rgba(8, 9, 10, 0.78);
   opacity: 0;
   transition: opacity 600ms ease;
 }
@@ -83,22 +105,22 @@
 }
 .app .app-sidebar {
   border-right: 1px solid var(--hairline);
-  background: linear-gradient(180deg, rgba(9, 14, 28, 0.8), rgba(6, 9, 19, 0.9));
+  background: linear-gradient(180deg, rgba(14, 15, 17, 0.82), rgba(9, 10, 11, 0.9));
 }
 /* The drawer sits over page content on phones, so it has to be opaque. */
 .app .app-drawer .app-sidebar {
-  background: linear-gradient(180deg, #111a34, #090e1b);
+  background: linear-gradient(180deg, #161719, #0c0d0e);
 }
 
-/* A card tinted by its tone: colour pools in the top-left corner. */
+/* A headline card: light pools in the top-left corner. */
 .app .tile {
   position: relative;
   overflow: hidden;
   border: 0;
   border-radius: 18px;
   background:
-    radial-gradient(130% 120% at 0% 0%, rgb(var(--t1) / 0.34), rgb(var(--t2) / 0.08) 48%, transparent 72%),
-    linear-gradient(180deg, rgba(16, 23, 43, 0.86), rgba(9, 13, 26, 0.86));
+    radial-gradient(130% 120% at 0% 0%, rgb(var(--t2) / 0.11), rgb(var(--t2) / 0.03) 48%, transparent 72%),
+    linear-gradient(180deg, rgba(24, 25, 28, 0.84), rgba(13, 14, 16, 0.86));
 }
 /* Gradient hairline on a see-through panel: masked so only the edge paints. */
 .app .tile::before,
@@ -109,17 +131,17 @@
   padding: 1px;
   border-radius: inherit;
   pointer-events: none;
-  background: linear-gradient(150deg, rgb(var(--t2) / 0.6), var(--hairline-strong) 45%, var(--hairline));
+  background: linear-gradient(150deg, rgb(var(--t2) / 0.42), var(--hairline-strong) 45%, var(--hairline));
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
 }
 .app .tile-press:hover {
   transform: translateY(-2px);
-  box-shadow: 0 18px 36px -20px rgb(var(--t1) / 0.75);
+  box-shadow: 0 18px 36px -20px rgba(0, 0, 0, 0.9);
 }
 .app .tile-press[aria-checked="true"] {
-  box-shadow: 0 0 0 1.5px rgb(var(--t2) / 0.95), 0 18px 40px -18px rgb(var(--t1) / 0.9);
+  box-shadow: 0 0 0 1.5px rgb(var(--t2) / 0.95);
 }
 
 .app .chip-icon {
@@ -127,9 +149,9 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  color: #fff;
-  background: linear-gradient(140deg, rgb(var(--t2)), rgb(var(--t1)) 65%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 8px 18px -8px rgb(var(--t1) / 0.9);
+  color: var(--text);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.17), rgba(255, 255, 255, 0.06));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
 }
 
 /* Project covers and other image-less headers. */
@@ -137,17 +159,16 @@
   position: relative;
   overflow: hidden;
   background:
-    radial-gradient(70% 130% at 88% 0%, rgb(var(--t2) / 0.75), transparent 70%),
-    radial-gradient(90% 150% at 0% 100%, rgb(var(--t1) / 0.85), transparent 72%),
-    linear-gradient(120deg, rgb(var(--t1) / 0.4), rgb(var(--t2) / 0.22)),
-    #0d1428;
+    radial-gradient(70% 130% at 88% 0%, rgb(var(--t2) / 0.3), transparent 70%),
+    radial-gradient(90% 150% at 0% 100%, rgb(var(--t1) / 0.4), transparent 72%),
+    #17181b;
 }
 
 .app .meter {
   height: 8px;
   overflow: hidden;
   border-radius: 999px;
-  background: rgba(148, 170, 230, 0.12);
+  background: rgba(255, 255, 255, 0.12);
 }
 .app .meter > span {
   display: block;
@@ -158,42 +179,46 @@
 
 /* ------------------------------ Controls ------------------------------ */
 .app .btn-primary {
-  background: linear-gradient(135deg, #2560f5, #3d6cff 55%, #6f5bff);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 10px 24px -10px rgba(61, 108, 255, 0.85);
+  color: var(--on-accent);
+  background: linear-gradient(180deg, #ffffff, #dfe0e3);
+  box-shadow: 0 10px 28px -14px rgba(255, 255, 255, 0.5);
 }
 .app .btn-primary:hover {
-  filter: brightness(1.08);
+  background: #ffffff;
 }
 .app .btn-secondary {
   border-color: var(--hairline-strong);
-  background: rgba(148, 170, 230, 0.08);
+  background: rgba(255, 255, 255, 0.08);
 }
 .app .btn-secondary:hover {
-  background: rgba(148, 170, 230, 0.16);
+  background: rgba(255, 255, 255, 0.16);
 }
+/* Quiet until pointed at, so a list of them does not turn a page red. */
 .app .btn-danger {
-  color: #fda4a4;
-  border: 1px solid rgba(248, 113, 113, 0.32);
-  background: rgba(248, 113, 113, 0.1);
+  color: var(--text-secondary);
+  border: 1px solid var(--hairline-strong);
+  background: transparent;
 }
-.app .btn-danger:hover {
+.app .btn-danger:hover,
+.app .btn-danger:focus-visible {
   color: #fff;
+  border-color: transparent;
   background: #dc2626;
 }
 .app .nav-item:hover {
-  background: rgba(148, 170, 230, 0.09);
+  background: rgba(255, 255, 255, 0.09);
 }
 .app .nav-item[aria-current="page"],
 .app .nav-item[aria-selected="true"] {
   color: var(--text);
-  background: linear-gradient(90deg, rgba(61, 108, 255, 0.36), rgba(124, 92, 255, 0.12));
-  box-shadow: inset 0 0 0 1px rgba(124, 160, 255, 0.22);
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
 }
 
 .app select {
   appearance: none;
   padding-right: 34px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='none' stroke='%238b95ae' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='none' stroke='%238d8f96' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 12px center;
 }
@@ -207,7 +232,7 @@
   flex-shrink: 0;
   cursor: pointer;
   border-radius: 999px;
-  background: rgba(148, 170, 230, 0.24);
+  background: rgba(255, 255, 255, 0.24);
 }
 .app .switch::after {
   content: "";
@@ -221,9 +246,10 @@
   transition: transform 160ms cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 .app .switch:checked {
-  background: linear-gradient(90deg, #2560f5, #38bdf8);
+  background: var(--accent);
 }
 .app .switch:checked::after {
+  background: var(--on-accent);
   transform: translateX(16px);
 }
 .app input[type="checkbox"]:not(.switch) {
@@ -235,14 +261,14 @@
   position: relative;
   border: 0;
   border-radius: 22px;
-  background: rgba(10, 15, 30, 0.66);
-  -webkit-backdrop-filter: blur(22px) saturate(1.3);
-  backdrop-filter: blur(22px) saturate(1.3);
+  background: rgba(14, 15, 17, 0.68);
+  -webkit-backdrop-filter: blur(22px);
+  backdrop-filter: blur(22px);
   box-shadow: 0 30px 70px -30px rgba(0, 0, 0, 0.9);
 }
 .app .composer::before {
   padding: 1.5px;
-  background: linear-gradient(110deg, #38bdf8, #3d6cff 35%, #7c5cff 70%, #d946ef);
+  background: linear-gradient(110deg, #ffffff, #8d8f96 35%, #55575e 65%, #d6d7db);
   opacity: 0.55;
   transition: opacity 200ms ease;
 }
@@ -251,7 +277,7 @@
 }
 
 .app .text-aurora {
-  background: linear-gradient(95deg, #a5dcff, #86aaff 45%, #b9a2ff 75%, #f0a0ff);
+  background: linear-gradient(180deg, #ffffff 20%, #85878f 95%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -261,8 +287,8 @@
 }
 
 .app .bubble-user {
-  background: linear-gradient(135deg, #2560f5, #4a63ff 60%, #6d57f5);
-  box-shadow: 0 14px 30px -18px rgba(61, 108, 255, 0.95);
+  background: #2b2c30;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
 }
 
 /* ------------------------------ Momentum ------------------------------
@@ -276,11 +302,11 @@
 }
 .app .move {
   border: 1px solid var(--hairline-strong);
-  background: rgba(12, 18, 36, 0.7);
+  background: rgba(18, 19, 21, 0.7);
 }
 .app .move:hover {
-  border-color: rgba(124, 196, 255, 0.6);
-  background: rgba(30, 42, 76, 0.85);
+  border-color: rgba(255, 255, 255, 0.45);
+  background: rgba(40, 41, 45, 0.85);
 }
 
 /* The button wakes up once there is something to send. */
@@ -298,23 +324,22 @@
 .app .composer[data-brief="3"]::before { opacity: 0.9; }
 .app .composer[data-brief="4"]::before {
   opacity: 1;
-  background: linear-gradient(110deg, #34d399, #38bdf8 35%, #3d6cff 65%, #a78bfa);
+  background: linear-gradient(110deg, #ffffff, #c9cacf 50%, #ffffff);
 }
 .app .composer {
   transition: box-shadow 400ms ease;
 }
 .app .composer[data-brief="4"] {
-  box-shadow: 0 30px 70px -30px rgba(0, 0, 0, 0.9), 0 0 60px -14px rgba(56, 189, 248, 0.55);
+  box-shadow: 0 30px 70px -30px rgba(0, 0, 0, 0.9), 0 0 60px -14px rgba(255, 255, 255, 0.32);
 }
 .app .brief-bar {
   width: 26px;
   height: 5px;
   border-radius: 999px;
-  background: rgba(148, 170, 230, 0.2);
+  background: rgba(255, 255, 255, 0.2);
   transition: background 240ms ease;
 }
-.app .brief-bar.is-on { background: linear-gradient(90deg, #3d6cff, #38bdf8); }
-.app .brief-bar.is-on:nth-child(4) { background: #34d399; }
+.app .brief-bar.is-on { background: var(--accent); }
 
 .app .ring-fill {
   transition: stroke-dashoffset 900ms cubic-bezier(0.2, 0.7, 0.2, 1);
@@ -322,16 +347,17 @@
 
 .app .week-dot {
   color: #fff;
-  background: rgba(148, 170, 230, 0.1);
+  background: rgba(255, 255, 255, 0.1);
 }
 .app .week-dot.is-lit {
-  background: linear-gradient(140deg, rgb(var(--t2)), rgb(var(--t1)) 70%);
+  color: var(--on-accent);
+  background: var(--accent);
 }
 .app .week-dot.is-today {
-  box-shadow: 0 0 0 2px #0c1224, 0 0 0 3.5px rgb(var(--t2) / 0.85);
+  box-shadow: 0 0 0 2px #141517, 0 0 0 3.5px rgb(var(--t2) / 0.85);
 }
 
-.app .win { animation: skept-win 520ms cubic-bezier(0.2, 0.9, 0.3, 1.25) both; box-shadow: 0 24px 60px -18px rgb(var(--t1) / 0.8); background-color: #0c1224; }
+.app .win { animation: skept-win 520ms cubic-bezier(0.2, 0.9, 0.3, 1.25) both; box-shadow: 0 24px 60px -18px rgba(0, 0, 0, 0.9); background-color: #141517; }
 .app .win-icon { animation: skept-pop 560ms 120ms cubic-bezier(0.2, 0.9, 0.3, 1.5) both; }
 @keyframes skept-win {
   from { opacity: 0; transform: translateY(-18px) scale(0.94); }
@@ -351,17 +377,17 @@
   height: 8px;
   overflow: hidden;
   border-radius: 999px;
-  background: rgba(148, 170, 230, 0.1);
+  background: rgba(255, 255, 255, 0.1);
 }
 .app .rank-bar > span {
   display: block;
   height: 100%;
   border-radius: 999px;
-  background: rgba(148, 170, 230, 0.42);
+  background: rgba(255, 255, 255, 0.42);
   transform-origin: left;
   animation: skept-grow 620ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
-.app .rank-bar.is-picked > span { background: linear-gradient(90deg, #3d6cff, #5fd0ff); }
+.app .rank-bar.is-picked > span { background: var(--accent); }
 @keyframes skept-grow {
   from { transform: scaleX(0); }
 }
@@ -372,15 +398,15 @@
   flex: 1;
   overflow: hidden;
   border-radius: 999px;
-  background: rgba(148, 170, 230, 0.16);
+  background: rgba(255, 255, 255, 0.16);
 }
-.app .run-step.is-done { background: linear-gradient(90deg, #3d6cff, #38bdf8); }
+.app .run-step.is-done { background: var(--accent); }
 .app .run-step.is-now::after {
   content: "";
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: linear-gradient(90deg, transparent, #7cc4ff, transparent);
+  background: linear-gradient(90deg, transparent, #ffffff, transparent);
   animation: skept-sweep 1.3s ease-in-out infinite;
 }
 @keyframes skept-sweep {
@@ -388,7 +414,7 @@
   to { transform: translateX(100%); }
 }
 .app .run-shimmer {
-  background: linear-gradient(90deg, #c5d3f5 35%, #fff 50%, #c5d3f5 65%) 0 0 / 220% 100%;
+  background: linear-gradient(90deg, #8d8f96 35%, #fff 50%, #8d8f96 65%) 0 0 / 220% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -399,9 +425,9 @@
   to { background-position: -110% 0; }
 }
 
-/* Activity map: one hue, darker to brighter. */
-.app .act { border-radius: 3px; background: rgba(148, 170, 230, 0.1); }
-.app .act-1 { background: #1f3f8f; }
-.app .act-2 { background: #2f6bff; }
-.app .act-3 { background: #4ea3ff; }
-.app .act-4 { background: #a5dcff; }
+/* Activity map: darker to brighter. */
+.app .act { border-radius: 3px; background: rgba(255, 255, 255, 0.06); }
+.app .act-1 { background: #3b3d42; }
+.app .act-2 { background: #6f7178; }
+.app .act-3 { background: #adafb5; }
+.app .act-4 { background: #ffffff; }

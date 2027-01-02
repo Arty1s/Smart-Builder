@@ -367,7 +367,7 @@ function ChatPage() {
     <div className="relative flex h-full min-h-0 flex-col">
       {/* Answers are for reading, so the water steps back once a chat starts. */}
       <div
-        className={`pointer-events-none absolute inset-0 bg-[rgba(6,10,21,0.68)] transition-opacity duration-700 ${isEmpty ? "opacity-0" : "opacity-100"}`}
+        className={`pointer-events-none absolute inset-0 bg-[rgba(8,9,10,0.68)] transition-opacity duration-700 ${isEmpty ? "opacity-0" : "opacity-100"}`}
         aria-hidden="true"
       />
       <Celebration wins={wins} onClose={closeWins} />
