@@ -68,7 +68,11 @@ export default function SiteFooter() {
           ))}
         </div>
         <div className="mt-12 flex flex-col gap-2 border-t border-[var(--border)] pt-6 text-[12.5px] text-[var(--muted)] sm:flex-row sm:items-center sm:justify-between">
-          <span>&copy; {new Date().getFullYear()} Skept. All rights reserved.</span>
+          <span>
+            {/* Built pages keep the year they were built in. Without the flag, a new year fails
+                hydration, and links to other pages stop working across the whole site. */}
+            &copy; <span suppressHydrationWarning>{new Date().getFullYear()}</span> Skept. All rights reserved.
+          </span>
           <span>Prices and performance figures are provisional unless labelled otherwise.</span>
         </div>
       </div>
