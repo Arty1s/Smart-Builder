@@ -209,28 +209,35 @@
   animation: lx-blink 2.4s ease-in-out infinite;
 }
 @keyframes lx-blink { 50% { opacity: 0.45; } }
-.lx-h1 {
-  margin-top: 0;
+/* The font size sits on the wrapper so the intro can measure in headline ems. */
+.lx-title {
+  position: relative;
   font-size: clamp(42px, 7.2vw, 88px);
   line-height: 0.98;
   font-weight: 600;
   letter-spacing: -0.055em;
-  text-wrap: balance;
 }
-.lx-blind {
-  display: inline-block;
+.lx-h1 {
+  margin: 0;
+  font: inherit;
+  letter-spacing: inherit;
+}
+.lx-h1-a,
+.lx-h1-b {
+  display: block;
+  width: fit-content;
+  margin: 0 auto;
+}
+.lx-h1-b {
+  position: relative;
+  z-index: 2;
+  /* Room for the descender of the g, which the text clip would cut flat. */
+  padding: 0 0.06em 0.16em;
+  margin-bottom: -0.16em;
   background: linear-gradient(100deg, var(--lx-sky), var(--lx-blue) 55%, var(--lx-pink));
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: blur(10px);
-  opacity: 0.4;
-  transition: filter 1.4s cubic-bezier(0.2, 0.7, 0.2, 1) 0.9s, opacity 1.4s ease 0.9s;
-  padding: 0 0.04em;
-}
-.lx-ready .lx-blind {
-  filter: blur(0);
-  opacity: 1;
 }
 .lx-lead {
   margin-top: 22px;
@@ -347,186 +354,131 @@
 }
 @keyframes lx-bob { 50% { transform: translateY(4px); } }
 
-/* Hero entrance: staggered once the engine is ready. */
-.lx-enter {
-  opacity: 0;
-  transform: translateY(18px);
-  filter: blur(6px);
-  transition:
-    opacity 0.9s cubic-bezier(0.2, 0.7, 0.2, 1),
-    transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1),
-    filter 0.9s ease;
-  transition-delay: calc(var(--d, 0) * 110ms + 120ms);
-}
-.lx-ready .lx-enter {
-  opacity: 1;
-  transform: none;
-  filter: none;
-}
-
-/* ------------------------------ Engine intro ------------------------------ */
-.lx-lock,
-.lx-lock body {
-  overflow: hidden;
-}
-.lx-intro-skip .lx-intro {
+/* ------------------------------ Opening titles ------------------------------
+   Runs only while <html> has lx-intro-play or lx-intro-quick (set before first
+   paint by EngineIntro.tsx, removed by fx.ts at the end). Without them every
+   element below simply has its normal, visible style.
+   Every keyframe is named lx-in-*: fx.ts finds them by that prefix. */
+.lx-reel,
+.lx-reel-shade {
   display: none;
 }
-.lx-intro {
-  --t: 0;
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 34px;
-  background:
-    radial-gradient(40% 40% at 50% 45%, rgba(47, 107, 255, 0.16), transparent 70%),
-    #05080f;
-  color: #eef2fb;
-  cursor: pointer;
-  transition: opacity 0.8s ease 0.15s, visibility 0s linear 0.95s;
+.lx-intro-play {
+  --reel-pitch: 1.16em;
+  --reel-from: calc(var(--reel-pitch) * 11); /* = number of names in the reel */
+  --reel-ease: cubic-bezier(0.62, 0, 0.1, 1);
+  --t-land: 1.45s; /* "Every AI." is in place */
+  --t-rest: 1.8s; /* headline moves up, page arrives */
 }
-.lx-intro.is-done {
-  opacity: 0;
-  visibility: hidden;
+.lx-intro-quick {
+  --t-rest: 0s;
 }
-.lx-intro-core {
-  position: relative;
-  width: min(320px, 70vw);
-  aspect-ratio: 1;
-  transition: transform 0.9s cubic-bezier(0.7, 0, 0.3, 1), filter 0.9s ease;
+.lx-intro-play .lx {
+  pointer-events: none; /* a click means "skip", not a link nobody can see yet */
 }
-.lx-intro.is-done .lx-intro-core {
-  transform: scale(2.6);
-  filter: blur(14px);
-}
-.lx-intro-svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-.lx-ring {
-  fill: none;
-  transform-origin: 160px 160px;
-}
-.lx-ring-ticks {
-  stroke: rgba(124, 160, 255, 0.35);
-  stroke-width: 6;
-  stroke-dasharray: 1 8.4;
-  animation: lx-spin 18s linear infinite;
-}
-.lx-ring-arc {
-  stroke-width: 2;
-  stroke-dasharray: 180 60 40 60 120 400;
-  stroke-linecap: round;
-  animation: lx-spin 3.2s linear infinite;
-}
-.lx-ring-arc2 {
-  stroke-width: 1.5;
-  stroke-dasharray: 60 40;
-  opacity: 0.6;
-  animation: lx-spin 5s linear infinite reverse;
-}
-@keyframes lx-spin { to { transform: rotate(360deg); } }
-.lx-spoke line {
-  stroke: rgba(124, 196, 255, 0.7);
-  stroke-width: 1;
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-}
-.lx-spoke circle {
-  fill: #0e1424;
-  stroke: rgba(124, 160, 255, 0.4);
-  stroke-width: 1.5;
-}
-.lx-intro.is-running .lx-spoke line {
-  animation: lx-draw 0.5s ease-out forwards;
-  animation-delay: calc(0.15s + var(--i) * 0.22s);
-}
-.lx-intro.is-running .lx-spoke circle {
-  animation: lx-light 0.4s ease-out forwards;
-  animation-delay: calc(0.45s + var(--i) * 0.22s);
-}
-@keyframes lx-draw { to { stroke-dashoffset: 0; } }
-@keyframes lx-light {
-  to {
-    fill: #7cc4ff;
-    stroke: #fff;
-    filter: drop-shadow(0 0 6px #2f6bff);
-  }
-}
-.lx-core-glow {
-  transform-origin: 160px 160px;
-  animation: lx-breathe 1.6s ease-in-out infinite;
-}
-@keyframes lx-breathe { 50% { transform: scale(1.12); opacity: 0.8; } }
-.lx-intro-badge {
+
+/* 1. The reel: names and "Every AI." move as one column. */
+.lx-intro-play .lx-reel {
+  display: block;
   position: absolute;
   left: 50%;
-  top: 50%;
-  width: 34%;
-  height: 34%;
-  transform: translate(-50%, -50%) scale(calc(0.8 + var(--t) * 0.2));
-  filter: drop-shadow(0 0 24px rgba(47, 107, 255, 0.8));
-  opacity: calc(0.3 + var(--t) * 0.7);
+  bottom: 100%;
+  translate: -50% 0;
+  text-align: center;
+  white-space: nowrap;
+  animation: lx-in-roll var(--t-land) var(--reel-ease) both;
 }
-.lx-intro-meta {
-  display: grid;
-  justify-items: center;
-  gap: 8px;
-  font-family: "Geist Mono Variable", ui-monospace, monospace;
-  transition: opacity 0.4s ease;
-}
-.lx-intro.is-done .lx-intro-meta {
-  opacity: 0;
-}
-.lx-intro-pct {
-  font-size: 34px;
-  font-weight: 500;
-  letter-spacing: -0.03em;
-  font-variant-numeric: tabular-nums;
-}
-.lx-intro-status {
-  font-size: 12px;
-  color: #7d879f;
-  min-height: 16px;
-}
-.lx-intro-bar {
-  margin-top: 6px;
-  width: 200px;
-  height: 2px;
-  border-radius: 2px;
-  background: rgba(124, 160, 255, 0.15);
-  overflow: hidden;
-}
-.lx-intro-bar span {
+.lx-intro-play .lx-reel span {
   display: block;
-  height: 100%;
-  width: calc(var(--t) * 100%);
-  background: linear-gradient(90deg, var(--lx-cyan), var(--lx-blue));
-  box-shadow: 0 0 10px var(--lx-blue);
+  height: var(--reel-pitch);
+  line-height: 0.98;
 }
-.lx-intro-skip-hint {
+.lx-intro-play .lx-h1-a {
+  animation: lx-in-roll var(--t-land) var(--reel-ease) both;
+}
+@keyframes lx-in-roll {
+  from { transform: translateY(var(--reel-from)); }
+}
+
+/* 2. Only the line in the middle is lit; the rest sit in the dark. */
+.lx-intro-play .lx-reel-shade {
+  display: block;
   position: absolute;
-  bottom: 28px;
-  font-size: 12px;
-  color: #4d566d;
+  z-index: 1;
+  left: 50%;
+  top: 0.49em; /* centre of the first line */
+  width: 200vw;
+  height: 300vh;
+  translate: -50% -50%;
+  background: linear-gradient(
+    to bottom,
+    var(--bg) calc(50% - 4.2em),
+    color-mix(in srgb, var(--bg) 80%, transparent) calc(50% - 0.95em),
+    transparent calc(50% - 0.5em),
+    transparent calc(50% + 0.5em),
+    color-mix(in srgb, var(--bg) 80%, transparent) calc(50% + 0.95em),
+    var(--bg) calc(50% + 4.2em)
+  );
+  /* Gone before the aura comes up behind it. */
+  animation: lx-in-out 0.4s ease calc(var(--t-land) - 0.3s) both;
+}
+.lx-intro-play .lx-reel span {
+  animation: lx-in-out 0.4s ease calc(var(--t-land) - 0.6s) both;
+}
+@keyframes lx-in-out {
+  to { opacity: 0; }
+}
+
+/* 3. "One engine." is wiped in with a soft edge. */
+.lx-intro-play .lx-h1-b {
+  -webkit-mask: linear-gradient(100deg, #000 40%, transparent 60%) 0 0 / 300% 100% no-repeat;
+  mask: linear-gradient(100deg, #000 40%, transparent 60%) 0 0 / 300% 100% no-repeat;
+  animation: lx-in-wipe 0.75s cubic-bezier(0.3, 0, 0.2, 1) calc(var(--t-land) - 0.45s) both;
+}
+@keyframes lx-in-wipe {
+  from { -webkit-mask-position: 100% 0; mask-position: 100% 0; }
+  to { -webkit-mask-position: 0 0; mask-position: 0 0; }
+}
+
+/* 4. The headline goes from the middle of the screen to its place in the page:
+      64px nav + 88px hero padding + half of its own two lines. */
+.lx-intro-play .lx-title {
+  animation:
+    lx-in-fade 0.3s ease both,
+    lx-in-settle 0.8s cubic-bezier(0.65, 0, 0.15, 1) var(--t-rest) both;
+}
+@keyframes lx-in-settle {
+  from { transform: translateY(calc(50svh - 152px - 0.98em)) scale(1.25); }
+}
+
+/* 5. The page arrives around it. */
+.lx-intro-quick .lx-title,
+.lx-intro-quick .lx-enter,
+.lx-intro-play .lx-enter {
+  animation: lx-in-rise 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) calc(var(--t-rest) + var(--d, 0) * 80ms) both;
+}
+.lx-intro-play .lx-enter {
+  --t-rest: 2.25s; /* not while the headline is still passing over it */
+}
+@keyframes lx-in-rise {
+  from { opacity: 0; transform: translateY(20px); }
+}
+.lx-intro-play :is(.lx-aura, .lx-hero-media) {
+  animation: lx-in-fade 1.3s ease calc(var(--t-land) + 0.1s) both;
+}
+.lx-intro-play .lx > :is(header, footer, section:not(.lx-hero)) {
+  animation: lx-in-fade 0.8s ease calc(var(--t-rest) + 0.3s) both;
+}
+@keyframes lx-in-fade {
+  from { opacity: 0; }
+}
+.lx-intro-hold .lx,
+.lx-intro-hold .lx * {
+  animation-play-state: paused !important;
 }
 
 /* ------------------------------ Reduced motion ------------------------------ */
 @media (prefers-reduced-motion: reduce) {
-  .lx-intro { display: none; }
-  .lx-enter {
-    opacity: 1;
-    transform: none;
-    filter: none;
-  }
-  .lx-blind { filter: none; opacity: 1; }
   .lx-hero-video { display: none; }
 }
 
