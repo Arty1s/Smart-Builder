@@ -136,6 +136,7 @@ for _mod, _name in (
     ("app.api.social", "social_router"),
     ("app.api.content", "content_router"),
     ("app.api.contact", "contact_router"),
+    ("app.api.sharing", "sharing_router"),
 ):
     try:
         _module = __import__(_mod, fromlist=["router"])

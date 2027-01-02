@@ -30,6 +30,7 @@ class ConversationRead(BaseModel):
     user_id: int | None = None
     context: dict[str, Any] | None = None
     pinned: bool = False
+    author_name: str | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
 
@@ -53,5 +54,8 @@ class MessageRead(BaseModel):
     model_id: int | None = None
     provider_id: int | None = None
     execution_id: int | None = None
+    # Who sent it, in a project several people work in.
+    author_id: int | None = None
+    author_name: str | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None

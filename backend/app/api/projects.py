@@ -10,21 +10,23 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
 from pydantic import BaseModel
 from fastapi.responses import Response
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.api._tenant import (
     get_project,
     get_workspace,
+    member_project_ids,
     primary_org_id,
+    project_role,
     resolve_org_id,
-    scope_query_orgs,
     user_org_ids,
 )
 from app.core.deps import get_current_user, get_db
-from app.models import Artifact, Execution, Project, Workspace
+from app.models import Artifact, Execution, Project, ProjectMember, User, Workspace
 from app.services import project_files as pf
 from app.services.audit import log_event
+from app.services.people import display_name
 from app.services.storage import get_storage
 from app.schemas.project import (
     ProjectCreate,
@@ -143,6 +145,25 @@ def _resolve_thumbnail_artifact(db: Session, project: Project):
     return candidates[-1]
 
 
+def _with_people(db: Session, projects: list[Project], user) -> list[Project]:
+    """Add who the project belongs to, what this person may do, and how many collaborators it has."""
+    if not projects:
+        return projects
+    ids = [p.id for p in projects]
+    counts = dict(
+        db.query(ProjectMember.project_id, func.count(ProjectMember.id))
+        .filter(ProjectMember.project_id.in_(ids))
+        .group_by(ProjectMember.project_id)
+        .all()
+    )
+    owners = {u.id: display_name(u) for u in db.query(User).filter(User.id.in_({p.user_id for p in projects}))}
+    for p in projects:
+        p.role = project_role(db, p, user) or "viewer"
+        p.owner_name = owners.get(p.user_id)
+        p.member_count = counts.get(p.id, 0)
+    return projects
+
+
 @router.get("", response_model=list[ProjectRead])
 def list_projects(
     limit: int = Query(100, ge=1, le=500),
@@ -151,9 +172,10 @@ def list_projects(
     db: Session = Depends(get_db),
 ):
     orgs = user_org_ids(db, user)
-    q = db.query(Project)
-    q = scope_query_orgs(q, Project, orgs)
-    return q.order_by(Project.id.desc()).offset(offset).limit(limit).all()
+    q = db.query(Project).filter(
+        or_(Project.organization_id.in_(sorted(orgs)), Project.id.in_(member_project_ids(db, user)))
+    )
+    return _with_people(db, q.order_by(Project.id.desc()).offset(offset).limit(limit).all(), user)
 
 
 @router.post("", response_model=ProjectRead, status_code=status.HTTP_201_CREATED)
@@ -178,12 +200,15 @@ def create_project(payload: ProjectCreate, user=Depends(get_current_user), db: S
 
 @router.get("/{project_id}", response_model=ProjectRead)
 def get_project_route(project_id: int, user=Depends(get_current_user), db: Session = Depends(get_db)):
-    return get_project(db, project_id, user)
+    return _with_people(db, [get_project(db, project_id, user, "viewer")], user)[0]
 
 
 @router.patch("/{project_id}", response_model=ProjectRead)
 def update_project(project_id: int, payload: ProjectUpdate, user=Depends(get_current_user), db: Session = Depends(get_db)):
-    project = get_project(db, project_id, user)
+    project = get_project(db, project_id, user, "editor")
+    # Starring and archiving change the owner's own list.
+    if payload.is_favorite is not None or payload.is_archived is not None:
+        get_project(db, project_id, user)
     if payload.name is not None:
         project.name = payload.name
     if payload.description is not None:
@@ -202,7 +227,7 @@ def update_project(project_id: int, payload: ProjectUpdate, user=Depends(get_cur
         project.icon = payload.icon
     db.commit()
     db.refresh(project)
-    return project
+    return _with_people(db, [project], user)[0]
 
 
 @router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -235,7 +260,7 @@ def duplicate_project(project_id: int, user=Depends(get_current_user), db: Sessi
 
 @router.get("/{project_id}/thumbnail")
 def get_thumbnail(project_id: int, user=Depends(get_current_user), db: Session = Depends(get_db)):
-    project = get_project(db, project_id, user)
+    project = get_project(db, project_id, user, "viewer")
     art = _resolve_thumbnail_artifact(db, project)
     if art is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="no thumbnail")
@@ -286,7 +311,7 @@ async def upload_thumbnail(
 
 @router.get("/{project_id}/preview")
 def get_preview(project_id: int, user=Depends(get_current_user), db: Session = Depends(get_db)):
-    project = get_project(db, project_id, user)
+    project = get_project(db, project_id, user, "viewer")
     allowed = {"website", "app", "preview", "document", "report", "chart", "image", "deliverable"}
     candidates = [a for a in _project_artifacts(db, project) if str(a.kind or "").lower() in allowed]
     if not candidates:
@@ -324,16 +349,13 @@ def refresh_thumbnail(project_id: int, user=Depends(get_current_user), db: Sessi
 
 @router.get("/{project_id}/workspaces", response_model=list[WorkspaceRead])
 def list_workspaces(project_id: int, user=Depends(get_current_user), db: Session = Depends(get_db)):
-    get_project(db, project_id, user)
-    orgs = user_org_ids(db, user)
-    q = db.query(Workspace).filter(Workspace.project_id == project_id)
-    q = scope_query_orgs(q, Workspace, orgs)
-    return q.all()
+    get_project(db, project_id, user, "viewer")
+    return db.query(Workspace).filter(Workspace.project_id == project_id).all()
 
 
 @router.post("/{project_id}/workspaces", response_model=WorkspaceRead, status_code=status.HTTP_201_CREATED)
 def create_workspace(project_id: int, payload: WorkspaceCreate, user=Depends(get_current_user), db: Session = Depends(get_db)):
-    project = get_project(db, project_id, user)
+    project = get_project(db, project_id, user, "editor")
     org_id = project.organization_id if project.organization_id is not None else primary_org_id(db, user)
     ws = Workspace(
         name=payload.name,
@@ -350,8 +372,8 @@ def create_workspace(project_id: int, payload: WorkspaceCreate, user=Depends(get
 
 @router.patch("/{project_id}/workspaces/{workspace_id}", response_model=WorkspaceRead)
 def update_workspace(project_id: int, workspace_id: int, payload: WorkspaceUpdate, user=Depends(get_current_user), db: Session = Depends(get_db)):
-    get_project(db, project_id, user)
-    ws = get_workspace(db, workspace_id, project_id, user)
+    get_project(db, project_id, user, "editor")
+    ws = get_workspace(db, workspace_id, project_id, user, "editor")
     if payload.name is not None:
         ws.name = payload.name
     if payload.path is not None:
@@ -365,8 +387,8 @@ def update_workspace(project_id: int, workspace_id: int, payload: WorkspaceUpdat
 
 @router.delete("/{project_id}/workspaces/{workspace_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_workspace(project_id: int, workspace_id: int, user=Depends(get_current_user), db: Session = Depends(get_db)):
-    get_project(db, project_id, user)
-    ws = get_workspace(db, workspace_id, project_id, user)
+    get_project(db, project_id, user, "editor")
+    ws = get_workspace(db, workspace_id, project_id, user, "editor")
     db.delete(ws)
     db.commit()
     return None
@@ -401,7 +423,7 @@ async def upload_project_file(
     user=Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    project = get_project(db, project_id, user)
+    project = get_project(db, project_id, user, "editor")
     pf.ensure_table(db)
 
     max_bytes = int(os.getenv("PROJECT_FILE_MAX_BYTES", str(10 * 1024 * 1024)))
@@ -503,7 +525,7 @@ def list_project_files(
     user=Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    project = get_project(db, project_id, user)
+    project = get_project(db, project_id, user, "viewer")
     pf.ensure_table(db)
 
     q = select(pf.project_files).where(pf.project_files.c.project_id == project.id)
@@ -530,7 +552,7 @@ def download_project_file(
     user=Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    project = get_project(db, project_id, user)
+    project = get_project(db, project_id, user, "viewer")
     pf.ensure_table(db)
     row = _project_file_row(db, project, file_id)
     m = row._mapping
@@ -569,7 +591,7 @@ def update_project_file(
     user=Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    project = get_project(db, project_id, user)
+    project = get_project(db, project_id, user, "editor")
     pf.ensure_table(db)
     row = _project_file_row(db, project, file_id)
     m = row._mapping
@@ -658,7 +680,7 @@ async def update_project_file_content(
     user=Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    project = get_project(db, project_id, user)
+    project = get_project(db, project_id, user, "editor")
     pf.ensure_table(db)
     row = _project_file_row(db, project, file_id)
     m = row._mapping
@@ -729,7 +751,7 @@ def list_project_file_versions(
     user=Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    project = get_project(db, project_id, user)
+    project = get_project(db, project_id, user, "viewer")
     pf.ensure_table(db)
     _project_file_row(db, project, file_id)
 
@@ -767,7 +789,7 @@ def rollback_project_file(
     user=Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    project = get_project(db, project_id, user)
+    project = get_project(db, project_id, user, "editor")
     pf.ensure_table(db)
     row = _project_file_row(db, project, file_id)
     m = row._mapping
@@ -835,7 +857,7 @@ def delete_project_file(
     user=Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    project = get_project(db, project_id, user)
+    project = get_project(db, project_id, user, "editor")
     pf.ensure_table(db)
     row = _project_file_row(db, project, file_id)
     m = row._mapping
