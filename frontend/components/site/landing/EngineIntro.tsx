@@ -1,58 +1,45 @@
 import { INTRO_SEEN_KEY } from "./fx";
 
 /**
- * Full-screen "engine boot" shown once per browser session before the hero.
- * The inline script hides it before first paint on repeat visits; fx.ts drives
- * the counter, the status line and the exit.
+ * Opening titles. There is no loading screen: the hero headline is the intro.
+ * AI names roll through in headline type and land on "Every AI.", "One engine."
+ * follows, and the headline settles into the page while the rest fades in.
+ *
+ * It is all CSS (see "Opening titles" in landing.css), so it starts at first
+ * paint instead of waiting for React. This script only picks the version:
+ *   lx-intro-play   first page load of a browser session
+ *   lx-intro-quick  later loads: a short fade-up
+ *   (neither)       no JS, reduced motion, a #section link, or in-app navigation
+ * lx-intro-hold pauses it until the headline font is in, for 0.8 s at most.
  */
-const ORBIT = Array.from({ length: 8 }, (_, i) => {
-  const a = (i / 8) * Math.PI * 2 - Math.PI / 2;
-  return { x: 160 + Math.cos(a) * 118, y: 160 + Math.sin(a) * 118, i };
-});
+const BOOT = `(function(){try{
+var c=document.documentElement.classList;
+if(location.hash||matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+var k=${JSON.stringify(INTRO_SEEN_KEY)},seen=false;
+try{seen=sessionStorage.getItem(k)==="1";sessionStorage.setItem(k,"1")}catch(e){}
+c.add(seen?"lx-intro-quick":"lx-intro-play","lx-intro-hold");
+var go=function(){c.remove("lx-intro-hold")};
+setTimeout(go,800);
+document.fonts.load('600 1em "Geist Variable"').then(go,go);
+}catch(e){document.documentElement.classList.remove("lx-intro-hold")}})()`;
 
-export default function EngineIntro() {
+export function IntroBoot() {
+  return <script dangerouslySetInnerHTML={{ __html: BOOT }} />;
+}
+
+/** Read top to bottom; the last ones pass slowly enough to read. */
+const NAMES = ["Llama", "Grok", "Mistral", "Kimi", "DeepSeek", "Qwen", "Perplexity", "Copilot", "Gemini", "Claude", "ChatGPT"];
+
+/** Sits right before the h1 inside .lx-title and travels with its first line. */
+export function IntroReel() {
   return (
     <>
-      <script
-        dangerouslySetInnerHTML={{
-          __html: `try{if(sessionStorage.getItem(${JSON.stringify(INTRO_SEEN_KEY)})==="1"||matchMedia("(prefers-reduced-motion: reduce)").matches)document.documentElement.classList.add("lx-intro-skip")}catch(e){}`,
-        }}
-      />
-      <div className="lx-intro" data-intro role="status" aria-label="Loading Skept">
-        <div className="lx-intro-core">
-          <svg viewBox="0 0 320 320" className="lx-intro-svg" aria-hidden="true">
-            <defs>
-              <radialGradient id="lxCoreGlow" cx="50%" cy="50%" r="50%">
-                <stop offset="0" stopColor="#79a1ff" stopOpacity="0.9" />
-                <stop offset="0.45" stopColor="#2f6bff" stopOpacity="0.35" />
-                <stop offset="1" stopColor="#2f6bff" stopOpacity="0" />
-              </radialGradient>
-              <linearGradient id="lxRing" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stopColor="#22d3ee" />
-                <stop offset="1" stopColor="#2f6bff" />
-              </linearGradient>
-            </defs>
-            <circle cx="160" cy="160" r="150" className="lx-ring lx-ring-ticks" />
-            <circle cx="160" cy="160" r="132" className="lx-ring lx-ring-arc" stroke="url(#lxRing)" />
-            <circle cx="160" cy="160" r="96" className="lx-ring lx-ring-arc2" stroke="url(#lxRing)" />
-            {ORBIT.map(({ x, y, i }) => (
-              <g key={i} className="lx-spoke" style={{ ["--i" as string]: i }}>
-                <line x1="160" y1="160" x2={x} y2={y} pathLength={1} />
-                <circle cx={x} cy={y} r="5" />
-              </g>
-            ))}
-            <circle cx="160" cy="160" r="90" fill="url(#lxCoreGlow)" className="lx-core-glow" />
-          </svg>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/owl-badge.webp" alt="" className="lx-intro-badge" draggable={false} />
-        </div>
-        <div className="lx-intro-meta">
-          <span className="lx-intro-pct"><span data-intro-pct>00</span>%</span>
-          <span className="lx-intro-status" data-intro-status>Booting routing engine</span>
-          <span className="lx-intro-bar"><span /></span>
-        </div>
-        <span className="lx-intro-skip-hint">Click to skip</span>
+      <div className="lx-reel" aria-hidden="true">
+        {NAMES.map((n) => (
+          <span key={n}>{n}</span>
+        ))}
       </div>
+      <div className="lx-reel-shade" aria-hidden="true" />
     </>
   );
 }

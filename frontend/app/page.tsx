@@ -8,7 +8,7 @@ import { useAuth } from "@/lib/auth";
 import Mascot from "@/components/chat/Mascot";
 import SiteNav from "@/components/site/SiteNav";
 import SiteFooter from "@/components/site/SiteFooter";
-import EngineIntro from "@/components/site/landing/EngineIntro";
+import { IntroBoot, IntroReel } from "@/components/site/landing/EngineIntro";
 import Pipeline from "@/components/site/landing/Pipeline";
 import EngineDemo from "@/components/site/landing/EngineDemo";
 import TryBox from "@/components/site/landing/TryBox";
@@ -45,7 +45,7 @@ export default function Home() {
 
   return (
     <div ref={rootRef} className="lx min-h-screen text-[var(--text)]">
-      <EngineIntro />
+      <IntroBoot />
 
       {/* One continuous aura behind every section. */}
       <div className="lx-aura" aria-hidden="true">
@@ -75,11 +75,12 @@ export default function Home() {
         </div>
 
         <div className="lx-hero-inner">
-          <h1 className="lx-h1 lx-enter" style={{ ["--d" as string]: 1 }}>
-            Every AI.
-            <br />
-            <span className="lx-blind">One engine.</span>
-          </h1>
+          <div className="lx-title">
+            <IntroReel />
+            <h1 className="lx-h1">
+              <span className="lx-h1-a">Every AI.</span> <span className="lx-h1-b">One engine.</span>
+            </h1>
+          </div>
           <p className="lx-lead lx-enter" style={{ ["--d" as string]: 2 }}>
             Skept reads your task, scores every model for quality, cost and speed, and runs the best one, or a whole
             team of them. Better answers, lower bills, one workspace.

@@ -1,7 +1,7 @@
 /**
  * Landing page motion, kept framework-free so the page stays a thin React
- * shell: the engine boot intro, the live pipeline (paused off screen) and
- * the typing placeholder. Nothing runs on scroll.
+ * shell: the end of the opening titles, the live pipeline (paused off screen)
+ * and the typing placeholder. Nothing runs on scroll.
  *
  * Call `initLanding(root)` once the markup is mounted; it returns a cleanup.
  * Everything degrades to a static, fully visible page without JS and under
@@ -10,14 +10,6 @@
 
 export const INTRO_SEEN_KEY = "skept:intro-seen";
 
-const STATUS = [
-  "Booting routing engine",
-  "Loading model graph",
-  "Calibrating cost and quality scores",
-  "Warming up agents",
-  "Engine online",
-];
-
 export function initLanding(root: HTMLElement): () => void {
   const doc = root.ownerDocument;
   const win = doc.defaultView || window;
@@ -25,66 +17,31 @@ export function initLanding(root: HTMLElement): () => void {
   const cleanups: Array<() => void> = [];
   const timers: number[] = [];
 
-  /* ---------------- Engine intro ---------------- */
-  const intro = root.querySelector<HTMLElement>("[data-intro]");
-  const ready = () => {
-    root.classList.add("lx-ready");
-    doc.documentElement.classList.remove("lx-lock");
-  };
-  let seen = false;
-  try {
-    seen = win.sessionStorage.getItem(INTRO_SEEN_KEY) === "1";
-  } catch {}
-
-  if (!intro || reduce || seen) {
-    intro?.remove();
-    ready();
-  } else {
-    doc.documentElement.classList.add("lx-lock");
-    const pct = intro.querySelector<HTMLElement>("[data-intro-pct]");
-    const status = intro.querySelector<HTMLElement>("[data-intro-status]");
-    const total = 2300;
-    const start = win.performance.now();
-    let raf = 0;
-    let finished = false;
-    const finish = () => {
-      if (finished) return;
-      finished = true;
-      win.cancelAnimationFrame(raf);
-      try {
-        win.sessionStorage.setItem(INTRO_SEEN_KEY, "1");
-      } catch {}
-      if (pct) pct.textContent = "100";
-      intro.classList.add("is-done");
-      ready();
-      timers.push(win.setTimeout(() => intro.remove(), 900));
+  /* ---------------- Opening titles: skip and clean up ---------------- */
+  const html = doc.documentElement;
+  const endIntro = () => html.classList.remove("lx-intro-play", "lx-intro-quick", "lx-intro-hold");
+  if (html.classList.contains("lx-intro-play") || html.classList.contains("lx-intro-quick")) {
+    const anims = (root.getAnimations?.({ subtree: true }) ?? []).filter((a) =>
+      (a as CSSAnimation).animationName?.startsWith("lx-in-"),
+    );
+    // Any input fast-forwards to the page instead of cutting to it.
+    const skip = () => {
+      html.classList.remove("lx-intro-hold");
+      anims.forEach((a) => a.updatePlaybackRate(6));
     };
-    const tick = (now: number) => {
-      const t = Math.min(1, (now - start) / total);
-      // Ease so the counter races, hesitates on "routing", then lands.
-      const e = 1 - Math.pow(1 - t, 2.2);
-      if (pct) pct.textContent = String(Math.round(e * 100)).padStart(2, "0");
-      if (status) status.textContent = STATUS[Math.min(STATUS.length - 1, Math.floor(t * STATUS.length))];
-      intro.style.setProperty("--t", t.toFixed(3));
-      if (t >= 1) {
-        timers.push(win.setTimeout(finish, 220));
-        return;
-      }
-      raf = win.requestAnimationFrame(tick);
-    };
-    intro.classList.add("is-running");
-    raf = win.requestAnimationFrame(tick);
-    const skip = () => finish();
-    intro.addEventListener("click", skip);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" || e.key === "Enter" || e.key === " ") finish();
-    };
-    win.addEventListener("keydown", onKey);
+    const inputs = ["pointerdown", "keydown", "wheel", "touchmove"] as const;
+    const unlisten = () => inputs.forEach((n) => win.removeEventListener(n, skip));
+    inputs.forEach((n) => win.addEventListener(n, skip, { passive: true }));
+    void Promise.allSettled(anims.map((a) => a.finished)).then(() => {
+      unlisten();
+      endIntro();
+    });
     cleanups.push(() => {
-      win.cancelAnimationFrame(raf);
-      intro.removeEventListener("click", skip);
-      win.removeEventListener("keydown", onKey);
-      doc.documentElement.classList.remove("lx-lock");
+      unlisten();
+      // Left the page midway. (Strict mode also runs this, with the page still there.)
+      win.setTimeout(() => {
+        if (!root.isConnected) endIntro();
+      }, 0);
     });
   }
 
