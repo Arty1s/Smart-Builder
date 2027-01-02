@@ -22,7 +22,7 @@ export default function SeaBackdrop({ calm = false }: { calm?: boolean }) {
         video.pause();
         return;
       }
-      if (!video.src) video.src = "/media/sea-loop-mono.mp4";
+      if (!video.src) video.src = "/media/sea-loop.mp4";
       // Autoplay can be refused (battery saver); the poster stays up.
       video.play()?.catch(() => {});
     };
@@ -37,7 +37,7 @@ export default function SeaBackdrop({ calm = false }: { calm?: boolean }) {
 
   return (
     <div className={`app-sea ${calm ? "is-calm" : ""}`} aria-hidden="true">
-      <video ref={videoRef} poster="/media/sea-loop-mono.jpg" muted loop playsInline preload="none" tabIndex={-1} />
+      <video ref={videoRef} poster="/media/sea-loop.jpg" muted loop playsInline preload="none" tabIndex={-1} />
       {calm ? null : <Specks />}
     </div>
   );
@@ -83,7 +83,7 @@ function Specks() {
       if (dt < 1 / 32) return; // about 30 fps is plenty for a slow drift
       last = now;
       ctx.clearRect(0, 0, w, h);
-      ctx.fillStyle = "#ffffff";
+      ctx.fillStyle = "#dbe8ff";
       for (const s of specks) {
         s.y = (s.y + s.fall * Math.min(dt, 0.1)) % 1;
         const sway = Math.sin(now / 2600 + s.phase) * 12;

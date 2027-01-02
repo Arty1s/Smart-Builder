@@ -164,7 +164,7 @@ export default function LoginPage() {
           <h2 className="max-w-lg text-[40px] font-semibold leading-[1.08] tracking-[-0.035em]">
             We challenge your <span className="text-aurora">blind loyalty</span> towards AIs.
           </h2>
-          <ul className="mt-8 space-y-3 text-left text-[15px] text-[var(--text-secondary)]">
+          <ul className="mt-8 space-y-3 text-left text-[15px] text-[var(--text)]">
             {["The right model for each task, picked automatically", "Single model, agent teams or multi-model, as needed", "A receipt for every run: models, cost and checks"].map((t) => (
               <li key={t} className="flex items-center gap-2.5">
                 <CheckCircle2 size={16} className="shrink-0 text-[var(--text)]" /> {t}
