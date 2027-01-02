@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { api, ApiError } from "@/lib/api";
 import Logo from "@/components/brand/Logo";
 import Button from "@/components/ui/Button";
@@ -17,7 +16,6 @@ type Invite = {
 };
 
 export default function JoinProject({ token }: { token: string }) {
-  const router = useRouter();
   const [invite, setInvite] = useState<Invite | null>(null);
   const [me, setMe] = useState<{ email: string } | null>(null);
   const [ready, setReady] = useState(false);
@@ -43,7 +41,8 @@ export default function JoinProject({ token }: { token: string }) {
     setError(null);
     try {
       const { project_id } = await api.post<{ project_id: number }>(`/invites/${token}/accept`);
-      router.replace(`/projects/${project_id}`);
+      // A full load: public pages don't look up who is signed in, and the project page needs to know.
+      window.location.assign(`/projects/${project_id}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "That didn't work. Try again.");
       setBusy(false);
@@ -69,7 +68,7 @@ export default function JoinProject({ token }: { token: string }) {
                   : "This link has expired. Ask for a new one."
                 : error}
             </p>
-            <Button className="mt-6" variant="secondary" onClick={() => router.push("/projects")}>Go to your projects</Button>
+            <Button className="mt-6" variant="secondary" onClick={() => window.location.assign("/projects")}>Go to your projects</Button>
           </>
         ) : (
           <>

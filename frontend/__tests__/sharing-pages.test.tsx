@@ -3,8 +3,7 @@ import JoinProject from "@/components/share/JoinProject";
 import SharedPage from "@/components/share/SharedPage";
 import { api, ApiError } from "@/lib/api";
 
-const replace = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, push: vi.fn() }) }));
+const assign = vi.fn();
 vi.mock("@/lib/api", async (original) => ({ ...(await original<object>()), api: { get: vi.fn(), post: vi.fn() } }));
 
 const answers = (map: Record<string, unknown>) =>
@@ -14,7 +13,11 @@ const answers = (map: Record<string, unknown>) =>
   });
 const invite = { project: "Lamp shop", invited_by: "Dana", role: "editor", state: "open", for_one_address: false };
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.stubGlobal("location", { ...window.location, assign });
+});
+afterEach(() => vi.unstubAllGlobals());
 
 describe("invite page", () => {
   it("sends someone signed out to sign in and back", async () => {
@@ -29,7 +32,7 @@ describe("invite page", () => {
     (api.post as any).mockResolvedValue({ project_id: 4 });
     render(<JoinProject token="abc" />);
     fireEvent.click(await screen.findByRole("button", { name: "Join project" }));
-    await waitFor(() => expect(replace).toHaveBeenCalledWith("/projects/4"));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/projects/4"));
   });
 
   it("says when a link was used", async () => {

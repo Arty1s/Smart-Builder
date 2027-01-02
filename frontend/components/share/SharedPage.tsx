@@ -72,9 +72,9 @@ export default function SharedPage({ token }: { token: string }) {
         <Link href="/" aria-label="Skept home" className="shrink-0"><Logo size={26} /></Link>
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-sm font-semibold tracking-normal">{share.title}</h1>
-          <p className="truncate text-[12px] text-[var(--muted)]">
-            {MADE_BY[share.kind]}.{" "}
-            <Link href={`/contact?topic=bug&shared=${encodeURIComponent(token)}`} className="underline hover:text-[var(--text)]">Report it</Link>
+          <p className="flex gap-1.5 text-[12px] text-[var(--muted)]">
+            <span className="truncate">{MADE_BY[share.kind]}.</span>
+            <Link href={`/contact?topic=bug&shared=${encodeURIComponent(token)}`} className="shrink-0 underline hover:text-[var(--text)]">Report it</Link>
           </p>
         </div>
         {share.kind === "preview" ? (
